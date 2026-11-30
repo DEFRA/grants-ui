@@ -1,0 +1,4588 @@
+{
+  "consumer": {
+    "name": "grants-ui"
+  },
+  "interactions": [
+    {
+      "description": "a calculate request for a valid parcel and action",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              },
+              {
+                "parcelId": "8084",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "parcel": [
+              {
+                "actions": [
+                  {
+                    "code": "UPL1",
+                    "quantity": 1.4869
+                  },
+                  {
+                    "code": "CMOR1",
+                    "quantity": 1.4869
+                  }
+                ],
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              },
+              {
+                "actions": [
+                  {
+                    "code": "UPL2",
+                    "quantity": 0.8123
+                  }
+                ],
+                "parcelId": "8084",
+                "sheetId": "SD6743"
+              }
+            ],
+            "startDate": "01-01-2026"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/payments/calculate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "payment": {
+              "agreementEndDate": "2029-02-01",
+              "agreementLevelItems": {
+                "1": {
+                  "annualPaymentPence": 27200,
+                  "code": "CMOR1",
+                  "description": "Assess moorland and produce a written record",
+                  "version": "1.0.0"
+                }
+              },
+              "agreementStartDate": "2026-02-01",
+              "agreementTotalPence": 108165,
+              "annualTotalPence": 36055,
+              "explanations": [
+                {
+                  "content": [
+                    "Agreement duration: 3 years"
+                  ],
+                  "title": "Schedule Information"
+                }
+              ],
+              "frequency": "Quarterly",
+              "parcelItems": {
+                "1": {
+                  "annualPaymentPence": 2973,
+                  "code": "UPL1",
+                  "description": "Moderate livestock grazing on moorland",
+                  "parcelId": "8083",
+                  "quantity": 1.4869,
+                  "rateInPence": 2000,
+                  "sheetId": "SD6743",
+                  "unit": "ha",
+                  "version": "1.0.0"
+                }
+              },
+              "payments": [
+                {
+                  "lineItems": [
+                    {
+                      "parcelItemId": 1,
+                      "paymentPence": 743
+                    },
+                    {
+                      "agreementLevelItemId": 1,
+                      "paymentPence": 6800
+                    }
+                  ],
+                  "paymentDate": "2026-05-05",
+                  "totalPaymentPence": 9022
+                }
+              ]
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.explanations": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.payment.explanations[*].content": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.payment.parcelItems": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.parcelItems[1].version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.payments": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.payment.payments[*].lineItems": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.parcelItemId": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.paymentPence": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.agreementLevelItemId": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.paymentPence": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a calculate request for an invalid action",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "parcel": [
+              {
+                "actions": [
+                  {
+                    "code": "INVALID_ACTION",
+                    "quantity": 1
+                  }
+                ],
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/payments/calculate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "Actions not found: INVALID_ACTION",
+            "statusCode": 400
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a calculate request for an invalid parcel",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": []
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "parcel": [
+              {
+                "actions": [
+                  {
+                    "code": "CMOR1",
+                    "quantity": 1
+                  }
+                ],
+                "parcelId": "PARCEL",
+                "sheetId": "INVALID"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/payments/calculate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "Land parcels not found: INVALID-PARCEL",
+            "statusCode": 400
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a calculate request with a negative quantity",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "parcel": [
+              {
+                "actions": [
+                  {
+                    "code": "UPL1",
+                    "quantity": -5
+                  }
+                ],
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/payments/calculate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Unprocessable Entity",
+            "message": "Quantity must be a positive number",
+            "statusCode": 422
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 422
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a calculate request with invalid quantity",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "parcel": [
+              {
+                "actions": [
+                  {
+                    "code": "UPL1",
+                    "quantity": "invalid quantity provided"
+                  }
+                ],
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/payments/calculate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Unprocessable Entity",
+            "message": "Quantity must be a positive number",
+            "statusCode": 422
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 422
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v1 wmp calculate request for a valid parcel",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has woodland parcels",
+          "params": {
+            "parcelIds": [
+              "SD6346-3387"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "newWoodlandAreaHa": 0,
+            "oldWoodlandAreaHa": 126.3397,
+            "parcelIds": [
+              "SD6346-3387"
+            ],
+            "startDate": "2025-08-05"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v1/wmp/payments/calculate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "payment": {
+              "agreementEndDate": "2035-08-31",
+              "agreementLevelItems": {
+                "1": {
+                  "activePaymentTier": 3,
+                  "activeTierFlatRatePence": 300000,
+                  "activeTierRatePence": 1500,
+                  "agreementTotalPence": 339510,
+                  "code": "PA3",
+                  "description": "Woodland management plan",
+                  "parcelIds": [
+                    "SD6346-3387"
+                  ],
+                  "quantity": 126.3397,
+                  "quantityInActiveTier": 26.3397,
+                  "unit": "ha",
+                  "version": "1.0.0"
+                }
+              },
+              "agreementStartDate": "2025-09-01",
+              "agreementTotalPence": 339510,
+              "explanations": [],
+              "frequency": "Single",
+              "parcelItems": {},
+              "payments": [
+                {
+                  "lineItems": [
+                    {
+                      "agreementLevelItemId": 1,
+                      "paymentPence": 339510
+                    }
+                  ],
+                  "paymentDate": null,
+                  "totalPaymentPence": 339510
+                }
+              ]
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementEndDate": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].activePaymentTier": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].activeTierFlatRatePence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].activeTierRatePence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].agreementTotalPence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].description": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].parcelIds": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].quantityInActiveTier": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].unit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementStartDate": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementTotalPence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.frequency": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.parcelItems": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.payments": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.payment.payments[*].lineItems": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.payment.payments[*].lineItems[*].agreementLevelItemId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.payments[*].lineItems[*].paymentPence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.payments[*].totalPaymentPence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v1 wmp calculate request with missing woodland area fields",
+      "pending": false,
+      "request": {
+        "body": {
+          "content": {
+            "parcelIds": [
+              "SD6346-3387"
+            ],
+            "startDate": "2025-08-05"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v1/wmp/payments/calculate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "\"oldWoodlandAreaHa\" is required. \"newWoodlandAreaHa\" is required",
+            "statusCode": 400,
+            "validation": {
+              "keys": [
+                "oldWoodlandAreaHa",
+                "newWoodlandAreaHa"
+              ],
+              "source": "payload"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.validation": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v1 wmp calculate-by-total-area request for a valid total area",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has woodland parcels",
+          "params": {
+            "parcelIds": [
+              "SD6346-3387"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "applicationId": "APP-123",
+            "crn": "1234567890",
+            "sbi": "123456789",
+            "totalAreaHa": 126.3397
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v1/wmp/payments/calculate-by-total-area"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "payment": {
+              "agreementEndDate": "2035-08-31",
+              "agreementLevelItems": {
+                "1": {
+                  "activePaymentTier": 3,
+                  "activeTierFlatRatePence": 300000,
+                  "activeTierRatePence": 1500,
+                  "agreementTotalPence": 339510,
+                  "code": "PA3",
+                  "description": "Woodland management plan",
+                  "parcelIds": [],
+                  "quantity": 126.3397,
+                  "quantityInActiveTier": 26.3397,
+                  "unit": "ha",
+                  "version": "1.0.0"
+                }
+              },
+              "agreementStartDate": "2025-09-01",
+              "agreementTotalPence": 339510,
+              "explanations": [],
+              "frequency": "Single",
+              "parcelItems": {},
+              "payments": [
+                {
+                  "lineItems": [
+                    {
+                      "agreementLevelItemId": 1,
+                      "paymentPence": 339510
+                    }
+                  ],
+                  "paymentDate": null,
+                  "totalPaymentPence": 339510
+                }
+              ]
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementEndDate": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].activePaymentTier": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].activeTierFlatRatePence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].activeTierRatePence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].agreementTotalPence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].description": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].parcelIds": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].quantityInActiveTier": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].unit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementLevelItems[1].version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementStartDate": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.agreementTotalPence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.frequency": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.parcelItems": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.payments": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.payment.payments[*].lineItems": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.payment.payments[*].lineItems[*].agreementLevelItemId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.payments[*].lineItems[*].paymentPence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.payment.payments[*].totalPaymentPence": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v1 wmp calculate-by-total-area request with missing required fields",
+      "pending": false,
+      "request": {
+        "body": {
+          "content": {
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v1/wmp/payments/calculate-by-total-area"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "\"totalAreaHa\" is required. \"applicationId\" is required",
+            "statusCode": 400,
+            "validation": {
+              "keys": [
+                "totalAreaHa",
+                "applicationId"
+              ],
+              "source": "payload"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.validation": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v1 wmp validate request with missing required fields",
+      "pending": false,
+      "request": {
+        "body": {
+          "content": {
+            "parcelIds": [
+              "SD7560-9193"
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v1/wmp/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "\"oldWoodlandAreaHa\" is required",
+            "statusCode": 400,
+            "validation": {
+              "keys": [
+                "oldWoodlandAreaHa"
+              ],
+              "source": "payload"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.validation": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v1 wmp validate request with sufficient woodland area",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has woodland parcels",
+          "params": {
+            "parcelIds": [
+              "SD7560-9193"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "newWoodlandAreaHa": 0.5,
+            "oldWoodlandAreaHa": 0.5,
+            "parcelIds": [
+              "SD7560-9193"
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v1/wmp/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "result": {
+              "actionConfigVersion": "1.0.0",
+              "code": "PA3",
+              "hasPassed": true,
+              "rules": [
+                {
+                  "description": "Is the parcel eligible for the woodland management plan action?",
+                  "explanations": [
+                    {
+                      "lines": [
+                        "The minimum required woodland area over 10 years old is (0.5 ha), the holding has (0.5 ha)"
+                      ],
+                      "title": "Woodland minimum eligibility"
+                    }
+                  ],
+                  "name": "parcel-has-minimum-eligibility-for-woodland-management-plan",
+                  "passed": true,
+                  "reason": "The woodland area over 10 years old (0.5 ha) meets the minimum required area of (0.5 ha)"
+                }
+              ]
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.actionConfigVersion": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.result.rules[*].description": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules[*].explanations": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.result.rules[*].explanations[*].lines": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.result.rules[*].explanations[*].title": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules[*].passed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules[*].reason": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v1 wmp validate request with zero woodland area",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has woodland parcels",
+          "params": {
+            "parcelIds": [
+              "SD7560-9193"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "newWoodlandAreaHa": 0,
+            "oldWoodlandAreaHa": 0,
+            "parcelIds": [
+              "SD7560-9193"
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v1/wmp/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "result": {
+              "actionConfigVersion": "1.0.0",
+              "code": "PA3",
+              "hasPassed": false,
+              "rules": [
+                {
+                  "description": "Is the parcel eligible for the woodland management plan action?",
+                  "explanations": [
+                    {
+                      "lines": [
+                        "The minimum required woodland area over 10 years old is (0.5 ha), the holding has (0 ha)"
+                      ],
+                      "title": "Woodland minimum eligibility"
+                    }
+                  ],
+                  "name": "parcel-has-minimum-eligibility-for-woodland-management-plan",
+                  "passed": false,
+                  "reason": "No woodland area over 10 years old has been provided"
+                }
+              ]
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.actionConfigVersion": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.result.rules[*].description": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules[*].explanations": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.result.rules[*].explanations[*].lines": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.result.rules[*].explanations[*].title": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules[*].passed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.result.rules[*].reason": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for a malformed parcel with actions and size",
+      "pending": false,
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "actions",
+              "size"
+            ],
+            "parcelIds": [
+              "MALFORMED-PARCEL"
+            ],
+            "plannedActions": [],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "\"parcelIds[0]\" with value \"MALFORMED-PARCEL\" fails to match the required pattern: /^[A-Za-z0-9]{6}-[0-9]{4}$/",
+            "statusCode": 400
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for a malformed parcel with size field",
+      "pending": false,
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "size"
+            ],
+            "parcelIds": [
+              "BADFORMAT-91977"
+            ],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "\"parcelIds[0]\" with value \"BADFORMAT-91977\" fails to match the required pattern: /^[A-Za-z0-9]{6}-[0-9]{4}$/",
+            "statusCode": 400
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for a not found parcel with actions and size",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": []
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "actions",
+              "size"
+            ],
+            "parcelIds": [
+              "SD1234-5678"
+            ],
+            "plannedActions": [],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Not Found",
+            "message": "Land parcel not found: SD1234-5678",
+            "statusCode": 404
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 404
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for a not found parcel with size field",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": []
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "size"
+            ],
+            "parcelIds": [
+              "SD6843-1234"
+            ],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Not Found",
+            "message": "Land parcel not found: SD6843-1234",
+            "statusCode": 404
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 404
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for a single parcel with SSSI consent information",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "actions",
+              "size",
+              "actions.sssiConsentRequired",
+              "actions.heferRequired"
+            ],
+            "parcelIds": [
+              "SD6743-8083"
+            ],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "parcels": [
+              {
+                "actions": [
+                  {
+                    "availability": {
+                      "unit": "ha",
+                      "value": 10.5
+                    },
+                    "code": "CLIG3",
+                    "description": "Manage grassland with very low nutrient inputs",
+                    "isAvailable": true,
+                    "quantityRequired": false,
+                    "ratePerUnitGbp": 151
+                  },
+                  {
+                    "availability": {
+                      "unit": "count",
+                      "value": null
+                    },
+                    "code": "WBD1",
+                    "description": "Manage ponds",
+                    "displayUnit": "pond",
+                    "displayUnitPlural": "ponds",
+                    "isAvailable": true,
+                    "quantityRequired": true,
+                    "ratePerUnitGbp": 257
+                  },
+                  {
+                    "heferRequired": true,
+                    "sssiConsentRequired": false
+                  }
+                ],
+                "parcelId": "SD6743",
+                "sheetId": "8083",
+                "size": {
+                  "unit": "ha",
+                  "value": 23.3424
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.parcels": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.parcels[*].actions": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.unit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.value": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        },
+                        "$.code": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.description": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.isAvailable": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.quantityRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.ratePerUnitGbp": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.unit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.value": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "null"
+                            }
+                          ]
+                        },
+                        "$.code": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.description": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.displayUnit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.displayUnitPlural": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.isAvailable": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.quantityRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.ratePerUnitGbp": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 2,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.heferRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.sssiConsentRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "$.parcels[*].parcelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].sheetId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].size.unit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].size.value": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for a single parcel with actions and size",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "actions",
+              "size"
+            ],
+            "parcelIds": [
+              "SD6743-8083"
+            ],
+            "plannedActions": [],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "parcels": [
+              {
+                "actions": [
+                  {
+                    "availability": {
+                      "unit": "ha",
+                      "value": 10.5
+                    },
+                    "code": "CLIG3",
+                    "description": "Manage grassland with very low nutrient inputs",
+                    "isAvailable": true,
+                    "quantityRequired": false,
+                    "ratePerUnitGbp": 151
+                  },
+                  {
+                    "availability": {
+                      "unit": "count",
+                      "value": null
+                    },
+                    "code": "WBD1",
+                    "description": "Manage ponds",
+                    "displayUnit": "pond",
+                    "displayUnitPlural": "ponds",
+                    "isAvailable": true,
+                    "quantityRequired": true,
+                    "ratePerUnitGbp": 257
+                  }
+                ],
+                "parcelId": "SD6743",
+                "sheetId": "8083",
+                "size": {
+                  "unit": "ha",
+                  "value": 23.3424
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.parcels": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.parcels[*].actions": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.unit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.value": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        },
+                        "$.code": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.description": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.isAvailable": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.quantityRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.ratePerUnitGbp": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.unit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.value": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "null"
+                            }
+                          ]
+                        },
+                        "$.code": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.description": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.displayUnit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.displayUnitPlural": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.isAvailable": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.quantityRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.ratePerUnitGbp": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "$.parcels[*].parcelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].sheetId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].size.unit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].size.value": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for a single parcel with actions and size, competing against a planned selection",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "actions",
+              "size"
+            ],
+            "parcelIds": [
+              "SD6743-8083"
+            ],
+            "plannedActions": [
+              {
+                "actionCode": "UPL1",
+                "quantity": 1,
+                "unit": "ha"
+              }
+            ],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "parcels": [
+              {
+                "actions": [
+                  {
+                    "availability": {
+                      "unit": "ha",
+                      "value": 10.5
+                    },
+                    "code": "CLIG3",
+                    "description": "Manage grassland with very low nutrient inputs",
+                    "isAvailable": true,
+                    "quantityRequired": false,
+                    "ratePerUnitGbp": 151
+                  },
+                  {
+                    "availability": {
+                      "unit": "count",
+                      "value": null
+                    },
+                    "code": "WBD1",
+                    "description": "Manage ponds",
+                    "displayUnit": "pond",
+                    "displayUnitPlural": "ponds",
+                    "isAvailable": true,
+                    "quantityRequired": true,
+                    "ratePerUnitGbp": 257
+                  }
+                ],
+                "parcelId": "SD6743",
+                "sheetId": "8083",
+                "size": {
+                  "unit": "ha",
+                  "value": 4.5341
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.parcels": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.parcels[*].actions": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.unit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.value": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        },
+                        "$.code": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.description": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.isAvailable": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.quantityRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.ratePerUnitGbp": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.unit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.value": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "null"
+                            }
+                          ]
+                        },
+                        "$.code": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.description": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.displayUnit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.displayUnitPlural": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.isAvailable": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.quantityRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.ratePerUnitGbp": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "$.parcels[*].parcelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].sheetId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].size.unit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].size.value": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for a single parcel with actions and size, expecting numeric and unrestricted availability",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "actions",
+              "size"
+            ],
+            "parcelIds": [
+              "SD6743-8083"
+            ],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "parcels": [
+              {
+                "actions": [
+                  {
+                    "availability": {
+                      "unit": "ha",
+                      "value": 10.5
+                    },
+                    "code": "CLIG3",
+                    "description": "Manage grassland with very low nutrient inputs",
+                    "isAvailable": true,
+                    "quantityRequired": false,
+                    "ratePerUnitGbp": 151
+                  },
+                  {
+                    "availability": {
+                      "unit": "count",
+                      "value": null
+                    },
+                    "code": "WBD1",
+                    "description": "Manage ponds",
+                    "displayUnit": "pond",
+                    "displayUnitPlural": "ponds",
+                    "isAvailable": true,
+                    "quantityRequired": true,
+                    "ratePerUnitGbp": 257
+                  }
+                ],
+                "parcelId": "SD6743",
+                "sheetId": "8083",
+                "size": {
+                  "unit": "ha",
+                  "value": 23.3424
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.parcels": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.parcels[*].actions": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.unit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.value": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        },
+                        "$.code": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.description": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.isAvailable": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.quantityRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.ratePerUnitGbp": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.unit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.availability.value": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "null"
+                            }
+                          ]
+                        },
+                        "$.code": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.description": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.displayUnit": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.displayUnitPlural": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.isAvailable": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.quantityRequired": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.ratePerUnitGbp": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "number"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "$.parcels[*].parcelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].sheetId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].size.unit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels[*].size.value": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for a wrong field name",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "WRONG"
+            ],
+            "parcelIds": [
+              "SD6743-8083"
+            ],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "\"fields[0]\" must be one of [size, actions, actions.results]",
+            "statusCode": 400
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for multiple parcels with SSSI consent information",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              },
+              {
+                "parcelId": "8084",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "actions",
+              "size",
+              "actions.sssiConsentRequired"
+            ],
+            "parcelIds": [
+              "SD6743-8083",
+              "SD6743-8084"
+            ],
+            "plannedActions": [],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "SSSI consent required is not supported for multiple parcels.",
+            "statusCode": 400
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 request for specific parcels with size field",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "fields": [
+              "size"
+            ],
+            "parcelIds": [
+              "SD6743-8083"
+            ],
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/parcels"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "message": "success",
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743",
+                "size": {
+                  "unit": "ha",
+                  "value": 23.3424
+                }
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.parcels": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 validation request for a non-existent parcel",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": []
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "applicantCrn": "1100014934",
+            "applicationId": "34E-8CA-45D",
+            "landActions": [
+              {
+                "actions": [
+                  {
+                    "code": "CMOR1",
+                    "quantity": 0.14472089
+                  }
+                ],
+                "parcelId": "9999",
+                "sheetId": "NONEXIST"
+              }
+            ],
+            "requester": "grants-ui",
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/application/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "Land parcels not found: NONEXIST-9999",
+            "statusCode": 400
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 validation request for an action with SSSI caveat",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "5677",
+                "sheetId": "SD7861"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "applicantCrn": "crn",
+            "applicationId": "123",
+            "landActions": [
+              {
+                "actions": [
+                  {
+                    "code": "UPL1",
+                    "quantity": 12.4034
+                  }
+                ],
+                "parcelId": "5677",
+                "sheetId": "SD7861"
+              }
+            ],
+            "requester": "local",
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/application/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "actions": [
+              {
+                "actionCode": "UPL1",
+                "hasPassed": true,
+                "parcelId": "5677",
+                "rules": [
+                  {
+                    "name": "parcel-has-intersection-with-data-layer-moorland",
+                    "passed": true,
+                    "reason": "This parcel is majority on the moorland"
+                  },
+                  {
+                    "name": "applied-for-total-available-area",
+                    "passed": true,
+                    "reason": "There is sufficient available area"
+                  },
+                  {
+                    "caveat": {
+                      "code": "sssi-consent-required",
+                      "description": "A consent is required from Natural England",
+                      "metadata": {
+                        "overlapAreaHectares": 1.9015,
+                        "percentageOverlap": 15.33
+                      }
+                    },
+                    "name": "sssi-consent-required-sssi",
+                    "passed": true,
+                    "reason": "A consent is required from Natural England"
+                  }
+                ],
+                "sheetId": "SD7861"
+              }
+            ],
+            "id": 22,
+            "message": "Application validated successfully",
+            "valid": true
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[0]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[0].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[0].passed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[0].reason": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[1]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[1].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[1].passed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[1].reason": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2].caveat": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2].caveat.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2].caveat.description": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2].caveat.metadata": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2].caveat.metadata.overlapAreaHectares": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2].caveat.metadata.percentageOverlap": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2].passed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[2].reason": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 validation request for invalid quantity",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "applicantCrn": "1100014934",
+            "applicationId": "34E-8CA-45D",
+            "landActions": [
+              {
+                "actions": [
+                  {
+                    "code": "CMOR1",
+                    "quantity": "invalid quantity provided"
+                  }
+                ],
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ],
+            "requester": "grants-ui",
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/application/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Unprocessable Entity",
+            "message": "Quantity must be a positive number",
+            "statusCode": 422
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 422
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 validation request for multiple actions with no caveat",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "5677",
+                "sheetId": "SD7861"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "applicantCrn": "crn",
+            "applicationId": "123",
+            "landActions": [
+              {
+                "actions": [
+                  {
+                    "code": "CMOR1",
+                    "quantity": 12.4034
+                  },
+                  {
+                    "code": "UPL1",
+                    "quantity": 12.4034
+                  }
+                ],
+                "parcelId": "5677",
+                "sheetId": "SD7861"
+              }
+            ],
+            "requester": "local",
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/application/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "actions": [
+              {
+                "actionCode": "CMOR1",
+                "hasPassed": true,
+                "parcelId": "SD7861",
+                "rules": [
+                  {
+                    "name": "parcel-has-intersection-with-data-layer-moorland",
+                    "passed": true,
+                    "reason": "This parcel is majority on the moorland"
+                  },
+                  {
+                    "name": "applied-for-total-available-area",
+                    "passed": true,
+                    "reason": "There is sufficient available area (12.4034 ha) for the applied figure (12.4034 ha)"
+                  }
+                ],
+                "sheetId": "SD7861"
+              },
+              {
+                "actionCode": "UPL1",
+                "hasPassed": true,
+                "parcelId": "5677",
+                "rules": [
+                  {
+                    "name": "parcel-has-intersection-with-data-layer-moorland",
+                    "passed": true,
+                    "reason": "This parcel is majority on the moorland"
+                  },
+                  {
+                    "name": "applied-for-total-available-area",
+                    "passed": true,
+                    "reason": "There is sufficient available area (12.4034 ha) for the applied figure (12.4034 ha)"
+                  },
+                  {
+                    "name": "sssi-consent-required-sssi",
+                    "passed": true,
+                    "reason": "No consent is required from Natural England"
+                  }
+                ],
+                "sheetId": "SD7861"
+              }
+            ],
+            "id": 33,
+            "message": "Application validated successfully",
+            "valid": true
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.name": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.passed": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.reason": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.name": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.passed": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.reason": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "$.actions[1]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[1].rules": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.name": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.passed": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.reason": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.name": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.passed": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.reason": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 2,
+                      "rules": {
+                        "$": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.name": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.passed": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.reason": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 validation request for negative quantity",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "applicantCrn": "1100014934",
+            "applicationId": "34E-8CA-45D",
+            "landActions": [
+              {
+                "actions": [
+                  {
+                    "code": "CMOR1",
+                    "quantity": -0.14472089
+                  }
+                ],
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ],
+            "requester": "grants-ui",
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/application/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Unprocessable Entity",
+            "message": "Quantity must be a positive number",
+            "statusCode": 422
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 422
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 validation request that fails moorland check without SSSI caveat",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "4262",
+                "sheetId": "SK0971"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "applicantCrn": "crn",
+            "applicationId": "123",
+            "landActions": [
+              {
+                "actions": [
+                  {
+                    "code": "CMOR1",
+                    "quantity": 1
+                  }
+                ],
+                "parcelId": "4262",
+                "sheetId": "SK0971"
+              }
+            ],
+            "requester": "local",
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/application/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "actions": [
+              {
+                "actionCode": "CMOR1",
+                "hasPassed": false,
+                "parcelId": "4262",
+                "rules": [
+                  {
+                    "name": "parcel-has-intersection-with-data-layer-moorland",
+                    "passed": false,
+                    "reason": "This parcel is not majority on the moorland"
+                  }
+                ],
+                "sheetId": "SK0971"
+              },
+              {
+                "actionCode": "UPL1",
+                "hasPassed": false,
+                "parcelId": "4262",
+                "rules": [
+                  {
+                    "name": "parcel-has-intersection-with-data-layer-moorland",
+                    "passed": false,
+                    "reason": "This parcel is not majority on the moorland"
+                  }
+                ],
+                "sheetId": "SK0971"
+              }
+            ],
+            "id": 23,
+            "message": "Application validated successfully",
+            "valid": false
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.actions[0].rules[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[*].passed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[0].rules[*].reason": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[1].rules": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.actions[1].rules[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[1].rules[*].passed": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.actions[1].rules[*].reason": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a v2 validation request with missing required fields",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "has parcels",
+          "params": {
+            "parcels": [
+              {
+                "parcelId": "8083",
+                "sheetId": "SD6743"
+              }
+            ]
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "applicationId": "34E-8CA-45D",
+            "requester": "grants-ui",
+            "sbi": "123456789"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "x-forwarded-authorization": [
+            "defra-id-access-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/api/v2/application/validate"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "\"applicantCrn\" is required",
+            "statusCode": 400
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pact-js": {
+      "version": "17.1.4"
+    },
+    "pactRust": {
+      "ffi": "0.5.7",
+      "models": "1.3.15"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "land-grants-api"
+  }
+}

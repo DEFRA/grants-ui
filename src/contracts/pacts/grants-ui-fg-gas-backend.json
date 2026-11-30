@@ -1,0 +1,895 @@
+{
+  "consumer": {
+    "name": "grants-ui"
+  },
+  "interactions": [
+    {
+      "description": "a request for a non-existent application status",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "frps-private-beta is configured in fg-gas-backend"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": [
+            "Bearer 00000000-0000-0000-0000-000000000000"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/grants/frps-private-beta/applications/non-existent-ref/status"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Not Found",
+            "message": "Application with clientRef \"non-existent-ref\" and code \"frps-private-beta\" not found",
+            "statusCode": 404
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.message": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 404
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a request to get the status of an frps-private-beta application with client reference 710-877-8fd",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "frps-private-beta is configured in fg-gas-backend with a client reference 710-877-8fd"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": [
+            "Bearer 00000000-0000-0000-0000-000000000000"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/grants/frps-private-beta/applications/710-877-8fd/status"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "status": "RECEIVED"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a woodland application",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "woodland is configured in fg-gas-backend"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "answers": {
+              "appLandHasExistingWmp": true,
+              "applicant": {
+                "business": {
+                  "address": {
+                    "city": "Coventry",
+                    "line1": "69 Church Lane",
+                    "line2": "Barns",
+                    "line3": "Coventry",
+                    "line4": "Lancashire",
+                    "line5": "",
+                    "postalCode": "LN19 9JR",
+                    "street": "Church Lane"
+                  },
+                  "email": {
+                    "address": "contact+300000068@example.test"
+                  },
+                  "name": "Elm Acres",
+                  "phone": {
+                    "mobile": "07300000068"
+                  },
+                  "reference": "0300000068"
+                },
+                "customer": {
+                  "name": {
+                    "first": "Ruby",
+                    "last": "Reed",
+                    "middle": "David",
+                    "title": "Mr"
+                  }
+                }
+              },
+              "applicationConfirmation": true,
+              "businessDetailsUpToDate": true,
+              "centreGridReference": "NG12345678",
+              "detailsConfirmedAt": "2026-05-05T08:51:55.586Z",
+              "existingWmps": "1234",
+              "fcTeamCode": "EAST_AND_EAST_MIDLANDS",
+              "guidanceRead": true,
+              "hectaresTenOrOverYearsOld": 2,
+              "hectaresUnderTenYearsOld": 2,
+              "includedAllEligibleWoodland": true,
+              "intendToApplyHigherTier": true,
+              "landHasGrazingRights": true,
+              "landManagementControl": true,
+              "landParcels": [
+                {
+                  "areaHa": 2.2142,
+                  "parcelId": "SD8460-6537"
+                },
+                {
+                  "areaHa": 3.3466,
+                  "parcelId": "SD6350-6541"
+                },
+                {
+                  "areaHa": 4.8834,
+                  "parcelId": "SD5361-6542"
+                }
+              ],
+              "landRegisteredWithRpa": true,
+              "payments": {
+                "agreement": [
+                  {
+                    "activePaymentTier": 1,
+                    "activeTierFlatRatePence": 150000,
+                    "activeTierRatePence": 0,
+                    "agreementTotalPence": 150000,
+                    "code": "PA3",
+                    "description": "Woodland management plan",
+                    "quantity": 2.8,
+                    "quantityInActiveTier": 2.8,
+                    "unit": "ha"
+                  }
+                ]
+              },
+              "publicBodyTenant": true,
+              "tenantObligations": false,
+              "totalAgreementPaymentPence": 150000,
+              "totalHectaresForSelectedParcels": 10.4442,
+              "woodlandName": "dfsfds"
+            },
+            "metadata": {
+              "clientRef": "44e-85c-692",
+              "configVersion": "1.0.0",
+              "crn": "1102760349",
+              "frn": "2396577132",
+              "sbi": "121428499",
+              "submittedAt": "2026-02-12T09:29:00.297Z"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer 00000000-0000-0000-0000-000000000000"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "method": "POST",
+        "path": "/grants/woodland/applications"
+      },
+      "response": {
+        "status": 204
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a woodland application with invalid hectares",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "woodland validation fails due to invalid hectares"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "answers": {
+              "appLandHasExistingWmp": true,
+              "applicant": {
+                "business": {
+                  "address": {
+                    "city": "Coventry",
+                    "line1": "69 Church Lane",
+                    "line2": "Barns",
+                    "line3": "Coventry",
+                    "line4": "Lancashire",
+                    "line5": "",
+                    "postalCode": "LN19 9JR",
+                    "street": "Church Lane"
+                  },
+                  "email": {
+                    "address": "contact+300000068@example.test"
+                  },
+                  "name": "Elm Acres",
+                  "phone": {
+                    "mobile": "07300000068"
+                  },
+                  "reference": "0300000068"
+                },
+                "customer": {
+                  "name": {
+                    "first": "Ruby",
+                    "last": "Reed",
+                    "middle": "David",
+                    "title": "Mr"
+                  }
+                }
+              },
+              "applicationConfirmation": true,
+              "businessDetailsUpToDate": true,
+              "centreGridReference": "NG12345678",
+              "detailsConfirmedAt": "2026-05-05T08:51:55.586Z",
+              "existingWmps": "1234",
+              "fcTeamCode": "EAST_AND_EAST_MIDLANDS",
+              "guidanceRead": true,
+              "hectaresTenOrOverYearsOld": 0.1,
+              "hectaresUnderTenYearsOld": 2,
+              "includedAllEligibleWoodland": true,
+              "intendToApplyHigherTier": true,
+              "landHasGrazingRights": true,
+              "landManagementControl": true,
+              "landParcels": [
+                {
+                  "areaHa": 2.2142,
+                  "parcelId": "SD8460-6537"
+                },
+                {
+                  "areaHa": 3.3466,
+                  "parcelId": "SD6350-6541"
+                },
+                {
+                  "areaHa": 4.8834,
+                  "parcelId": "SD5361-6542"
+                }
+              ],
+              "landRegisteredWithRpa": true,
+              "payments": {
+                "agreement": [
+                  {
+                    "activePaymentTier": 1,
+                    "activeTierFlatRatePence": 150000,
+                    "activeTierRatePence": 0,
+                    "agreementTotalPence": 150000,
+                    "code": "PA3",
+                    "description": "Woodland management plan",
+                    "quantity": 2.8,
+                    "quantityInActiveTier": 2.8,
+                    "unit": "ha"
+                  }
+                ]
+              },
+              "publicBodyTenant": true,
+              "tenantObligations": false,
+              "totalAgreementPaymentPence": 150000,
+              "totalHectaresForSelectedParcels": 10.4442,
+              "woodlandName": "dfsfds"
+            },
+            "metadata": {
+              "clientRef": "44e-85c-692",
+              "configVersion": "1.0.0",
+              "crn": "1102760349",
+              "frn": "2396577132",
+              "sbi": "121428499",
+              "submittedAt": "2026-02-12T09:29:00.297Z"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer 00000000-0000-0000-0000-000000000000"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "method": "POST",
+        "path": "/grants/woodland/applications"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "error": "Bad Request",
+            "message": "Some validation error",
+            "statusCode": 400
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.message": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "an amendment application",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "frps-private-beta is configured in fg-gas-backend"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "answers": {
+              "applicant": {
+                "business": {
+                  "address": {
+                    "city": "Clitheroe",
+                    "line1": "Catlow Road",
+                    "line2": "Groovy Park",
+                    "line3": null,
+                    "line4": null,
+                    "postalCode": "BB7 4LQ"
+                  },
+                  "email": "cliffspencetasabbeyfarmf@mrafyebbasatecnepsffilcm.com.test",
+                  "landlinePhoneNumber": "01697 751072",
+                  "mobilePhoneNumber": "+44 7900 123456",
+                  "name": "John Woodcock",
+                  "reference": "2396577132"
+                },
+                "customer": {
+                  "name": {
+                    "first": "Antony",
+                    "last": "Williams",
+                    "middle": null,
+                    "title": "Mr."
+                  }
+                }
+              },
+              "application": {
+                "agreement": [],
+                "parcel": [
+                  {
+                    "actions": [
+                      {
+                        "appliedFor": {
+                          "quantity": 681.6133,
+                          "unit": "ha"
+                        },
+                        "code": "CMOR1",
+                        "durationYears": 1,
+                        "version": "1.0.0"
+                      }
+                    ],
+                    "area": {
+                      "quantity": 681.6199,
+                      "unit": "ha"
+                    },
+                    "parcelId": "6060",
+                    "sheetId": "SD5949"
+                  },
+                  {
+                    "actions": [
+                      {
+                        "appliedFor": {
+                          "quantity": 13.7223,
+                          "unit": "ha"
+                        },
+                        "code": "UPL2",
+                        "durationYears": 1,
+                        "version": "2.0.0"
+                      }
+                    ],
+                    "area": {
+                      "quantity": 13.7223,
+                      "unit": "ha"
+                    },
+                    "parcelId": "1073",
+                    "sheetId": "SD6352"
+                  }
+                ]
+              },
+              "payments": {
+                "agreement": [
+                  {
+                    "annualPaymentPence": 27200,
+                    "code": "CMOR1",
+                    "description": "Assess moorland and produce a written record",
+                    "durationYears": 1,
+                    "paymentRates": 27200
+                  }
+                ],
+                "parcel": [
+                  {
+                    "actions": [
+                      {
+                        "annualPaymentPence": 722510,
+                        "appliedFor": {
+                          "quantity": 681.6133,
+                          "unit": "ha"
+                        },
+                        "code": "CMOR1",
+                        "description": "Assess moorland and produce a written record",
+                        "durationYears": 1,
+                        "eligible": {
+                          "quantity": 681.6133,
+                          "unit": "ha"
+                        },
+                        "paymentRates": 1060
+                      }
+                    ],
+                    "area": {
+                      "quantity": 681.6199,
+                      "unit": "ha"
+                    },
+                    "parcelId": "6060",
+                    "sheetId": "SD5949"
+                  },
+                  {
+                    "actions": [
+                      {
+                        "annualPaymentPence": 72728,
+                        "appliedFor": {
+                          "quantity": 13.7223,
+                          "unit": "ha"
+                        },
+                        "code": "UPL2",
+                        "description": "Low livestock grazing on moorland",
+                        "durationYears": 1,
+                        "eligible": {
+                          "quantity": 13.7223,
+                          "unit": "ha"
+                        },
+                        "paymentRates": 5300
+                      }
+                    ],
+                    "area": {
+                      "quantity": 13.7223,
+                      "unit": "ha"
+                    },
+                    "parcelId": "1073",
+                    "sheetId": "SD6352"
+                  }
+                ]
+              },
+              "rulesCalculations": {
+                "date": "2026-02-12T09:29:00.297Z",
+                "id": 3,
+                "message": "Application validated successfully",
+                "valid": true
+              },
+              "scheme": "SFI",
+              "totalAnnualPaymentPence": 822438
+            },
+            "metadata": {
+              "clientRef": "55f-12a-999",
+              "configVersion": "1.0.0",
+              "crn": "1102760349",
+              "frn": "2396577132",
+              "previousClientRef": "44e-85c-692",
+              "sbi": "121428499",
+              "submittedAt": "2026-02-12T09:29:00.297Z"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer 00000000-0000-0000-0000-000000000000"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "method": "POST",
+        "path": "/grants/frps-private-beta/applications"
+      },
+      "response": {
+        "status": 204
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "an frps-private-beta application",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "frps-private-beta is configured in fg-gas-backend"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "answers": {
+              "applicant": {
+                "business": {
+                  "address": {
+                    "city": "Clitheroe",
+                    "line1": "Catlow Road",
+                    "line2": "Groovy Park",
+                    "line3": null,
+                    "line4": null,
+                    "postalCode": "BB7 4LQ"
+                  },
+                  "email": "cliffspencetasabbeyfarmf@mrafyebbasatecnepsffilcm.com.test",
+                  "landlinePhoneNumber": "01697 751072",
+                  "mobilePhoneNumber": "+44 7900 123456",
+                  "name": "John Woodcock",
+                  "reference": "2396577132"
+                },
+                "customer": {
+                  "name": {
+                    "first": "Antony",
+                    "last": "Williams",
+                    "middle": null,
+                    "title": "Mr."
+                  }
+                }
+              },
+              "application": {
+                "agreement": [],
+                "parcel": [
+                  {
+                    "actions": [
+                      {
+                        "appliedFor": {
+                          "quantity": 681.6133,
+                          "unit": "ha"
+                        },
+                        "code": "CMOR1",
+                        "durationYears": 1,
+                        "version": "1.0.0"
+                      }
+                    ],
+                    "area": {
+                      "quantity": 681.6199,
+                      "unit": "ha"
+                    },
+                    "parcelId": "6060",
+                    "sheetId": "SD5949"
+                  },
+                  {
+                    "actions": [
+                      {
+                        "appliedFor": {
+                          "quantity": 13.7223,
+                          "unit": "ha"
+                        },
+                        "code": "UPL2",
+                        "durationYears": 1,
+                        "version": "2.0.0"
+                      }
+                    ],
+                    "area": {
+                      "quantity": 13.7223,
+                      "unit": "ha"
+                    },
+                    "parcelId": "1073",
+                    "sheetId": "SD6352"
+                  }
+                ]
+              },
+              "payments": {
+                "agreement": [
+                  {
+                    "annualPaymentPence": 27200,
+                    "code": "CMOR1",
+                    "description": "Assess moorland and produce a written record",
+                    "durationYears": 1,
+                    "paymentRates": 27200
+                  }
+                ],
+                "parcel": [
+                  {
+                    "actions": [
+                      {
+                        "annualPaymentPence": 722510,
+                        "appliedFor": {
+                          "quantity": 681.6133,
+                          "unit": "ha"
+                        },
+                        "code": "CMOR1",
+                        "description": "Assess moorland and produce a written record",
+                        "durationYears": 1,
+                        "eligible": {
+                          "quantity": 681.6133,
+                          "unit": "ha"
+                        },
+                        "paymentRates": 1060
+                      }
+                    ],
+                    "area": {
+                      "quantity": 681.6199,
+                      "unit": "ha"
+                    },
+                    "parcelId": "6060",
+                    "sheetId": "SD5949"
+                  },
+                  {
+                    "actions": [
+                      {
+                        "annualPaymentPence": 72728,
+                        "appliedFor": {
+                          "quantity": 13.7223,
+                          "unit": "ha"
+                        },
+                        "code": "UPL2",
+                        "description": "Low livestock grazing on moorland",
+                        "durationYears": 1,
+                        "eligible": {
+                          "quantity": 13.7223,
+                          "unit": "ha"
+                        },
+                        "paymentRates": 5300
+                      }
+                    ],
+                    "area": {
+                      "quantity": 13.7223,
+                      "unit": "ha"
+                    },
+                    "parcelId": "1073",
+                    "sheetId": "SD6352"
+                  }
+                ]
+              },
+              "rulesCalculations": {
+                "date": "2026-02-12T09:29:00.297Z",
+                "id": 3,
+                "message": "Application validated successfully",
+                "valid": true
+              },
+              "scheme": "SFI",
+              "totalAnnualPaymentPence": 822438
+            },
+            "metadata": {
+              "clientRef": "44e-85c-692",
+              "configVersion": "1.0.0",
+              "crn": "1102760349",
+              "frn": "2396577132",
+              "sbi": "121428499",
+              "submittedAt": "2026-02-12T09:29:00.297Z"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer 00000000-0000-0000-0000-000000000000"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "method": "POST",
+        "path": "/grants/frps-private-beta/applications"
+      },
+      "response": {
+        "status": 204
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "an frps-private-beta application with only required properties",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "frps-private-beta is configured in fg-gas-backend"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "answers": {
+              "applicant": {
+                "business": {
+                  "address": {
+                    "city": "Clitheroe",
+                    "line1": "Catlow Road",
+                    "line2": "Groovy Park",
+                    "postalCode": "BB7 4LQ"
+                  },
+                  "name": "John Woodcock"
+                },
+                "customer": {
+                  "name": {
+                    "first": "Antony",
+                    "last": "Williams",
+                    "title": "Mr."
+                  }
+                }
+              },
+              "application": {
+                "agreement": [],
+                "parcel": [
+                  {
+                    "actions": [
+                      {
+                        "code": "CMOR1",
+                        "durationYears": 1,
+                        "version": "1.0.0"
+                      }
+                    ],
+                    "parcelId": "6060",
+                    "sheetId": "SD5949"
+                  },
+                  {
+                    "actions": [
+                      {
+                        "code": "UPL2",
+                        "durationYears": 1,
+                        "version": "2.0.0"
+                      }
+                    ],
+                    "parcelId": "1073",
+                    "sheetId": "SD6352"
+                  }
+                ]
+              },
+              "payments": {
+                "agreement": [
+                  {
+                    "code": "CMOR1"
+                  }
+                ],
+                "parcel": [
+                  {
+                    "actions": [
+                      {
+                        "code": "CMOR1"
+                      }
+                    ],
+                    "parcelId": "6060",
+                    "sheetId": "SD5949"
+                  },
+                  {
+                    "actions": [
+                      {
+                        "code": "UPL2"
+                      }
+                    ],
+                    "parcelId": "1073",
+                    "sheetId": "SD6352"
+                  }
+                ]
+              },
+              "rulesCalculations": {
+                "date": "2026-02-12T09:29:00.297Z",
+                "id": 3,
+                "message": "Application validated successfully",
+                "valid": true
+              },
+              "scheme": "SFI"
+            },
+            "metadata": {
+              "clientRef": "c0c-e5c-017",
+              "configVersion": "1.0.0",
+              "crn": "1102760349",
+              "frn": "2396577132",
+              "sbi": "121428499",
+              "submittedAt": "2026-02-12T09:29:00.297Z"
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer 00000000-0000-0000-0000-000000000000"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "method": "POST",
+        "path": "/grants/frps-private-beta/applications"
+      },
+      "response": {
+        "status": 204
+      },
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pact-js": {
+      "version": "17.1.4"
+    },
+    "pactRust": {
+      "ffi": "0.5.7",
+      "models": "1.3.15"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "fg-gas-backend"
+  }
+}

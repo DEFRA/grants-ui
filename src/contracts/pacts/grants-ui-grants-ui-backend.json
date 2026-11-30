@@ -1,0 +1,57 @@
+{
+  "consumer": {
+    "name": "grants-ui"
+  },
+  "interactions": [
+    {
+      "description": "a submission for a grant application",
+      "pending": false,
+      "request": {
+        "body": {
+          "content": {
+            "crn": "1234567890",
+            "grantCode": "example-grant-with-auth",
+            "grantVersion": 1,
+            "referenceNumber": "XYZ-1234",
+            "sbi": "123456789",
+            "submittedAt": "2024-01-01T00:00:00.000Z"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer some-encrypted-token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "X-Application-Lock-Owner": [
+            "some-lock-token"
+          ]
+        },
+        "method": "POST",
+        "path": "/submissions"
+      },
+      "response": {
+        "status": 201
+      },
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pact-js": {
+      "version": "17.1.4"
+    },
+    "pactRust": {
+      "ffi": "0.5.7",
+      "models": "1.3.15"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "grants-ui-backend"
+  }
+}
