@@ -4,6 +4,9 @@ import { getOidcConfig, resetOidcConfigCache } from './get-oidc-config.js'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 
 vi.mock('@hapi/wreck')
+vi.mock('~/src/server/common/helpers/tracing/outbound-request-tracing.js', () => ({
+  registerTracedOrigins: vi.fn()
+}))
 vi.mock('~/src/config/config.js', () => ({
   config: {
     get: vi.fn()
@@ -45,6 +48,23 @@ describe('getOidcConfig', () => {
       timeout: 10000
     })
     expect(result).toEqual(mockPayload)
+  })
+
+  test('registers the discovered token and JWKS endpoints for request tracing', async () => {
+    const { registerTracedOrigins } = await import('~/src/server/common/helpers/tracing/outbound-request-tracing.js')
+    Wreck.get.mockResolvedValue({
+      payload: {
+        token_endpoint: 'https://login.example.com/token',
+        jwks_uri: 'https://keys.example.com/keys'
+      }
+    })
+
+    await getOidcConfig()
+
+    expect(registerTracedOrigins).toHaveBeenCalledWith([
+      'https://login.example.com/token',
+      'https://keys.example.com/keys'
+    ])
   })
 
   test('retries then succeeds when an early attempt fails', async () => {

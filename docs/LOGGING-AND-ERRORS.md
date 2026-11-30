@@ -17,6 +17,7 @@
   - [Integration Points](#integration-points)
   - [Testing](#testing)
   - [Monitoring and Observability](#monitoring-and-observability)
+  - [Request Tracing](#request-tracing)
   - [Standard Logging Approach](#standard-logging-approach)
   - [Adding New Log Codes](#adding-new-log-codes)
   - [Development Workflow](#development-workflow)
@@ -388,6 +389,15 @@ The structured logging system supports:
 - **Distributed Tracing**: Request correlation across service boundaries
 - **Log Aggregation**: Searchable logs with consistent structure
 - **Alerting**: Structured data enables automated alerting on specific events
+
+### Request Tracing
+
+CDP adds an `x-cdp-request-id` header (configurable through `TRACING_HEADER`) to every incoming request. It is the correlation ID used to follow a request across services in OpenSearch (`trace.id`). See the [CDP tracing guide](https://portal.cdp-int.defra.cloud/documentation/how-to/tracing.md).
+
+- **Forwarding**: `src/server/common/helpers/tracing/outbound-request-tracing.js` adds the header automatically to every outgoing call made during a request, through `fetch`/undici or `node:http` (Wreck, h2o2). It does this only for the services in `TRACED_ENDPOINT_CONFIG_KEYS`: Grants UI Backend, GAS, DAL / Consolidated View, Land Grants, Grant Scoring, Agreements UI and Defra ID. For Defra ID, the token and JWKS endpoints read from its OIDC discovery document are also traced (`registerTracedOrigins` in `get-oidc-config.js`), as they can sit on a different origin from the well-known URL. It is never sent to other third parties (Entra, OS, AWS).
+- **New internal service**: add its endpoint config key to `TRACED_ENDPOINT_CONFIG_KEYS`. Do not add the header by hand or call `withTraceId`.
+- **Log fields**: logs written during a request carry the ID in `trace.id` (logger mixin) and in `req.headers.x-cdp-request-id` (request logger, including the `[response]` completion log).
+- **Outside a request**: logs and calls made at startup or by background jobs have no request ID.
 
 ### Standard Logging Approach
 
