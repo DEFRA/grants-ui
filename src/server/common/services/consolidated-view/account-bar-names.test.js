@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { log, LogCodes } from '../../helpers/logging/log.js'
-import {
-  cacheAccountBarNames,
-  clearAccountBarNames,
-  formatAccountBarNames,
-  readAccountBarNames
-} from './account-bar-names.js'
+import { cacheAccountBarNames, clearAccountBarNames, readAccountBarNames } from './account-bar-names.js'
 
 function createRequest(values = new Map()) {
   return {
@@ -23,170 +18,71 @@ function createRequest(values = new Map()) {
   }
 }
 
-const initialData = {
-  business: { info: { name: 'Original Farm' } },
-  customer: { info: { name: { title: 'Dr', first: 'John', middle: 'James', last: 'Smith' } } }
-}
+const names = { organisationName: 'Original Farm', name: 'John Smith' }
+const key = 'account-bar:session-1:800000001:900000001'
 
-describe('account bar names', () => {
+describe('account bar names cache', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it.each([
-    [{ first: 'Jane' }, 'Jane Smith'],
-    [{ last: 'Jones' }, 'John Jones'],
-    [{ title: 'Mrs', middle: 'Anne' }, 'John Smith'],
-    [{ first: null }, 'Smith'],
-    [{ last: '' }, 'John'],
-    [{ first: '  Jane  ', last: ' Jones ' }, 'Jane Jones'],
-    [null, null]
-  ])('merges returned name parts and always displays first last: %j', async (name, expected) => {
-    const request = createRequest()
-    await cacheAccountBarNames(request, initialData)
-    await cacheAccountBarNames(request, { customer: { info: { name } } })
+  it('stores and reads the whole entry across requests', async () => {
+    const values = new Map()
+    const request = createRequest(values)
+    await cacheAccountBarNames(request, names)
 
-    expect(formatAccountBarNames(await readAccountBarNames(request))).toEqual({
-      name: expected,
-      organisationName: 'Original Farm'
-    })
-    expect(await readAccountBarNames(request)).not.toHaveProperty('title')
-    expect(await readAccountBarNames(request)).not.toHaveProperty('middle')
+    expect(request.server.app.cache.set).toHaveBeenCalledExactlyOnceWith(key, { names }, undefined)
+    expect(await readAccountBarNames(createRequest(values))).toEqual(names)
+    expect(await readAccountBarNames(request)).toEqual(names)
+    expect(request.server.app.cache.get).not.toHaveBeenCalled()
   })
 
-  it('preserves the individual name when the response only contains business data', async () => {
-    const request = createRequest()
-    await cacheAccountBarNames(request, initialData)
-    await cacheAccountBarNames(request, { business: { info: { name: 'Updated Farm' } } })
+  it('remembers a failed lookup locally and in a short-lived shared entry', async () => {
+    const values = new Map()
+    const request = createRequest(values)
+    await cacheAccountBarNames(request, null)
 
-    expect(formatAccountBarNames(await readAccountBarNames(request))).toEqual({
-      name: 'John Smith',
-      organisationName: 'Updated Farm'
-    })
+    expect(request.server.app.cache.set).toHaveBeenCalledExactlyOnceWith(key, { names: null }, 30_000)
+    expect(await readAccountBarNames(request)).toBeNull()
+    expect(await readAccountBarNames(createRequest(values))).toBeNull()
   })
 
-  it('fills missing name parts without replacing previously resolved parts', async () => {
+  it('invalidates the request and shared entry', async () => {
     const request = createRequest()
-    await cacheAccountBarNames(request, { customer: { info: { name: { first: 'Jane' } } } })
-    await cacheAccountBarNames(request, initialData, { fillMissingOnly: true })
-
-    expect(formatAccountBarNames(await readAccountBarNames(request))).toEqual({
-      name: 'Jane Smith',
-      organisationName: 'Original Farm'
-    })
-  })
-
-  it('preserves failed fields while updating successful name parts', async () => {
-    const request = createRequest()
-    await cacheAccountBarNames(request, initialData)
-    await cacheAccountBarNames(
-      request,
-      {
-        business: { info: { name: null } },
-        customer: { info: { name: { first: null, last: 'Jones' } } }
-      },
-      {
-        errors: [{ path: ['business', 'info', 'name'] }, { path: ['customer', 'info', 'name', 'first'] }]
-      }
-    )
-
-    expect(formatAccountBarNames(await readAccountBarNames(request))).toEqual({
-      name: 'John Jones',
-      organisationName: 'Original Farm'
-    })
-  })
-
-  it.each([
-    { path: ['customer'] },
-    { path: ['customer', 'info', 'name'] },
-    { path: ['customer', 'info', 'name', 'first'] }
-  ])('preserves the whole name when a DAL error nulls its parent: $path', async ({ path }) => {
-    const request = createRequest()
-    await cacheAccountBarNames(request, initialData)
-    await cacheAccountBarNames(request, { customer: { info: { name: null } } }, { errors: [{ path }] })
-
-    expect(formatAccountBarNames(await readAccountBarNames(request)).name).toBe('John Smith')
-  })
-
-  it('invalidates both request-local and session-cached names', async () => {
-    const request = createRequest()
-    await cacheAccountBarNames(request, initialData)
+    await cacheAccountBarNames(request, names)
 
     await clearAccountBarNames(request)
 
     expect(request.app).not.toHaveProperty('accountBarNames')
-    for (const field of ['organisationName', 'first', 'last']) {
-      expect(request.server.app.cache.drop).toHaveBeenCalledWith(`account-bar:session-1:800000001:900000001:${field}`)
-    }
+    expect(request.server.app.cache.drop).toHaveBeenCalledExactlyOnceWith(key)
     expect(await readAccountBarNames(request)).toBeUndefined()
   })
 
-  it('merges against shared values when another request has updated a name part', async () => {
-    const values = new Map()
-    const earlierRequest = createRequest(values)
-    await cacheAccountBarNames(earlierRequest, initialData)
-    await cacheAccountBarNames(createRequest(values), { customer: { info: { name: { last: 'Jones' } } } })
-
-    await cacheAccountBarNames(earlierRequest, { customer: { info: { name: { first: 'Jane' } } } })
-
-    expect(formatAccountBarNames(await readAccountBarNames(earlierRequest)).name).toBe('Jane Jones')
-    expect(formatAccountBarNames(await readAccountBarNames(createRequest(values))).name).toBe('Jane Jones')
-  })
-
-  it('preserves both name parts when separate requests update them concurrently', async () => {
-    const values = new Map()
-    await cacheAccountBarNames(createRequest(values), initialData)
-
-    await Promise.all([
-      cacheAccountBarNames(createRequest(values), { customer: { info: { name: { first: 'Jane' } } } }),
-      cacheAccountBarNames(createRequest(values), { customer: { info: { name: { last: 'Jones' } } } })
-    ])
-
-    expect(formatAccountBarNames(await readAccountBarNames(createRequest(values)))).toEqual({
-      name: 'Jane Jones',
-      organisationName: 'Original Farm'
-    })
-  })
-
-  it('logs cache read failures once and returns no cached names', async () => {
+  it('does not access the cache without a signed-in session', async () => {
     const request = createRequest()
-    const error = new Error('Cache read failed')
-    request.server.app.cache.get.mockRejectedValue(error)
+    request.auth.isAuthenticated = false
 
-    await expect(readAccountBarNames(request)).resolves.toBeUndefined()
+    await cacheAccountBarNames(request, names)
+    await clearAccountBarNames(request)
 
-    expect(log).toHaveBeenCalledExactlyOnceWith(
-      { ...LogCodes.SYSTEM.ACCOUNT_BAR_CACHE_ERROR, error },
-      { errorMessage: error.message },
-      request
-    )
+    expect(await readAccountBarNames(request)).toBeUndefined()
+    expect(request.server.app.cache.get).not.toHaveBeenCalled()
+    expect(request.server.app.cache.set).not.toHaveBeenCalled()
+    expect(request.server.app.cache.drop).not.toHaveBeenCalled()
   })
 
-  it('keeps fresh names available for rendering when cache writes fail', async () => {
+  it.each(['get', 'set', 'drop'])('logs a cache %s failure without blocking the page', async (operation) => {
     const request = createRequest()
-    const error = new Error('Cache write failed')
-    request.server.app.cache.set.mockRejectedValue(error)
+    const error = new Error('Cache unavailable')
+    request.server.app.cache[operation].mockRejectedValue(error)
 
-    await cacheAccountBarNames(request, initialData)
+    if (operation === 'get') {
+      await expect(readAccountBarNames(request)).resolves.toBeUndefined()
+    } else if (operation === 'set') {
+      await cacheAccountBarNames(request, names)
+      expect(await readAccountBarNames(request)).toEqual(names)
+    } else {
+      await expect(clearAccountBarNames(request)).resolves.toBeUndefined()
+    }
 
-    expect(formatAccountBarNames(await readAccountBarNames(request))).toEqual({
-      name: 'John Smith',
-      organisationName: 'Original Farm'
-    })
-    expect(log).toHaveBeenCalledExactlyOnceWith(
-      { ...LogCodes.SYSTEM.ACCOUNT_BAR_CACHE_ERROR, error },
-      { errorMessage: error.message },
-      request
-    )
-  })
-
-  it('logs cache invalidation failures once without blocking a redirect or sign-out', async () => {
-    const request = createRequest()
-    await cacheAccountBarNames(request, initialData)
-    const error = new Error('Cache drop failed')
-    request.server.app.cache.drop.mockRejectedValue(error)
-
-    await expect(clearAccountBarNames(request)).resolves.toBeUndefined()
-
-    expect(request.app).not.toHaveProperty('accountBarNames')
     expect(log).toHaveBeenCalledExactlyOnceWith(
       { ...LogCodes.SYSTEM.ACCOUNT_BAR_CACHE_ERROR, error },
       { errorMessage: error.message },

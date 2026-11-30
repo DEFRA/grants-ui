@@ -18,19 +18,24 @@ afterEach(() => {
   config.set('externalLinks', originalExternalLinks)
 })
 
-it('loads DAL names on a cold /home request before check-details and reuses them on the next request', async () => {
+it.each([true, false])('renders /home and reuses the names lookup when DAL is available: %s', async (dalAvailable) => {
   config.set('consolidatedView.apiEndpoint', 'https://dal.example/graphql')
   config.set('consolidatedView.authEnabled', false)
   config.set('externalLinks.sfd.enabled', false)
-  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-    ok: true,
-    json: async () => ({
-      data: {
-        business: { info: { name: 'DAL Farm' } },
-        customer: { info: { name: { first: 'John', last: 'Smith' } } }
-      }
+  const fetch = vi.spyOn(globalThis, 'fetch')
+  if (dalAvailable) {
+    fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          business: { info: { name: 'DAL Farm' } },
+          customer: { info: { name: { first: 'John', last: 'Smith' } } }
+        }
+      })
     })
-  })
+  } else {
+    fetch.mockRejectedValue(new Error('DAL unavailable'))
+  }
   const server = Hapi.server()
   const values = new Map()
   server.app.cache = {
@@ -65,9 +70,16 @@ it('loads DAL names on a cold /home request before check-details and reuses them
       const response = await server.inject('/home')
       expect(response.statusCode).toBe(200)
       const $ = load(response.payload)
-      expect($('.defra-account-bar').text()).toContain('DAL Farm')
-      expect($('.defra-account-bar').text()).toContain('John Smith')
-      expect($('main').text()).toContain('for DAL Farm')
+      expect($('.defra-account-bar').text()).toContain('800000001')
+      expect($('h1').text()).toBe('Grants available to you')
+      if (dalAvailable) {
+        expect($('.defra-account-bar').text()).toContain('DAL Farm')
+        expect($('.defra-account-bar').text()).toContain('John Smith')
+        expect($('main').text()).toContain('for DAL Farm')
+      } else {
+        expect($('.defra-account-bar').text()).not.toMatch(/DAL Farm|John Smith/)
+        expect($('main').text()).toContain('Test grant')
+      }
       expect($.root().text()).not.toContain('Defra ID')
     }
     expect(fetch).toHaveBeenCalledTimes(1)

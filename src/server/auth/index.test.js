@@ -416,9 +416,7 @@ describe('auth router - GRANT_APPLICATION_CONTEXT clearing', () => {
       await contextAfter(server, '/auth/sign-out-oidc?state=xyz')
 
       expect(server.app.cache.drop).toHaveBeenCalledWith('session-abc')
-      for (const field of ['organisationName', 'first', 'last']) {
-        expect(server.app.cache.drop).toHaveBeenCalledWith(`account-bar:session-abc:sbi-1:crn-1:${field}`)
-      }
+      expect(server.app.cache.drop).toHaveBeenCalledWith('account-bar:session-abc:sbi-1:crn-1')
     })
   })
 
