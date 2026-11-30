@@ -31,11 +31,12 @@ let subscribed = false
  * @returns {string | null} The URL origin, or null when the value is not a URL
  */
 const toOrigin = (value) => {
-  if (!value) {
+  const url = value instanceof URL ? value.href : value
+  if (typeof url !== 'string' || !url) {
     return null
   }
   try {
-    return new URL(String(value)).origin
+    return new URL(url).origin
   } catch {
     return null
   }
@@ -78,7 +79,8 @@ export const onUndiciRequestCreate = (message) => {
   const headerName = settings.header.toLowerCase()
   const headers = Array.isArray(request.headers) ? request.headers : []
   for (let i = 0; i < headers.length; i += 2) {
-    if (String(headers[i]).toLowerCase() === headerName) {
+    const name = headers[i]
+    if (typeof name === 'string' && name.toLowerCase() === headerName) {
       return
     }
   }
