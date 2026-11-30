@@ -208,22 +208,32 @@ export function getRunningComposeFiles() {
     .map((f) => f.trim())
 }
 
-function inspectUi(format, statusArgs) {
-  const ps = composePs([...statusArgs, '--quiet', 'grants-ui'])
+function inspectService(service, format, statusArgs) {
+  const ps = composePs([...statusArgs, '--quiet', service])
   const id = ps.stdout?.trim().split('\n')[0]
   if (ps.status !== 0 || !id) return null
   const result = spawnSync('docker', ['inspect', id, '--format', format], { encoding: 'utf8' })
   return result.status === 0 ? result.stdout.trim() : null
 }
 
+function serviceBuildRoot(service) {
+  const root = inspectService(service, '{{ index .Config.Labels "uk.gov.defra.grants-ui.build-root" }}', ['--all'])
+  return resolve(ROOT, root || '.')
+}
+
+export function getBrokerBuildRoot() {
+  return serviceBuildRoot('grants-config-broker')
+}
+
 /** Debug and Tailscale recreate the UI while keeping its current image and source together. */
 export function getUiBuildRoot() {
-  return inspectUi('{{ index .Config.Labels "uk.gov.defra.grants-ui.build-root" }}', ['--all']) || ROOT
+  return serviceBuildRoot('grants-ui')
 }
 
 /** Read only the public URL from the running UI, without exposing other environment values. */
 export function getRunningAppBaseUrl() {
-  const value = inspectUi(
+  const value = inspectService(
+    'grants-ui',
     '{{range .Config.Env}}{{if eq (index (split . "=") 0) "APP_BASE_URL"}}{{println .}}{{end}}{{end}}',
     ['--status', 'running']
   )

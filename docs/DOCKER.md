@@ -21,9 +21,9 @@
 
 `package.json` also registers a second `gtx` bin entry pointing at the same script. It's a fallback alias: `gt` is a common command name (notably the [Graphite](https://graphite.dev/) `gt` CLI), so if `gt` clashes with another tool already on your `PATH`, run `gtx` instead — it's the exact same command.
 
-Run `npm link` in the checkout that owns your local stack. From any directory inside one of its Git worktrees, `gt up` builds the `grants-ui` image from that worktree and mounts its `src` directory for live edits. The linked checkout supplies the Compose project, addons and saved settings. From outside the repository, the linked checkout is also the build target. Use `gt up --dry-run` to see the target path.
+Run `npm link` in the checkout that owns your local stack. From any directory inside one of its Git worktrees, `gt up` builds `grants-ui` from that worktree, mounts its `src` for live edits, and prepares and mounts its `compose/config-broker-local` for the config broker. The linked checkout still supplies the Compose project, addons and saved settings. From outside the repository, the linked checkout is also the build target. Use `gt up --dry-run` to see the target path.
 
-To switch a running UI, change directory to another worktree and run `gt restart grants-ui`. In the TUI, choose **worktree** in the main menu, then **up** to start the stack or **restart → grants-ui** to switch just the UI. The picker applies for that TUI session. Each new invocation defaults to its launch directory.
+To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. If the broker is using another checkout, `gt` recreates it alongside the UI and publishes the new worktree’s examples. `gt refresh-examples` uses the running broker’s worktree regardless of your current directory. In the TUI, choose **worktree**, then **up** or **restart → grants-ui**. The picker applies for that TUI session.
 
 If an older version started a separate Compose project in a worktree, bring that project down from its original checkout before the first shared `gt up`. Both projects use the same host ports.
 

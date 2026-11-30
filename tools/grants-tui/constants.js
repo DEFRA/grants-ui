@@ -93,7 +93,7 @@ export const LOG_RETENTION_MS = 7 * 24 * 60 * 60 * 1000 // sweep grants-tui-*.lo
 // Pre-up script — runs before `docker compose up` every time.
 // Set to null or '' to disable.
 // ---------------------------------------------------------------------------
-export const PRE_UP_SCRIPT = resolve(ROOT, 'tools/setup-local-config.sh')
+export const PRE_UP_SCRIPT = 'tools/setup-local-config.sh'
 
 // ---------------------------------------------------------------------------
 // defradigital services that can be overridden with a locally-built image.

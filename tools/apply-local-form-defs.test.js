@@ -122,6 +122,25 @@ describe('discoverOverrides', () => {
     expect(overrides[0].file).toMatch(/woodland[/\\]grants-ui[/\\]woodland\.yaml$/)
   })
 
+  it('pairs worktree and sibling overrides with versions from the worktree cache', () => {
+    const buildRoot = join(tmp, 'worktrees', 'selected')
+    const localDir = join(buildRoot, 'compose/config-broker/local-form-definitions/woodland/grants-ui')
+    fs.mkdirSync(localDir, { recursive: true })
+    fs.writeFileSync(join(localDir, 'woodland.yaml'), 'engine: V2\nname: Example\n')
+    writeSiblingOverride('grasslands', 'grasslands')
+    for (const directory of ['woodland@2.3.4', 'grasslands@3.4.5']) {
+      fs.mkdirSync(join(buildRoot, 'compose/config-broker-local', directory, 'grants-ui'), { recursive: true })
+    }
+
+    const { overrides, warnings } = discoverOverrides({ buildRoot, siblingReposDir })
+
+    expect(warnings).toEqual([])
+    expect(overrides).toMatchObject([
+      { id: 'woodland::local', file: join(localDir, 'woodland.yaml'), bumpedVersion: '2.3.5' },
+      { id: 'grasslands::grants-config-grasslands', bumpedVersion: '3.4.6' }
+    ])
+  })
+
   it('warns and skips a grant present in overrides but not pulled', () => {
     writeOverride('grasslands')
 

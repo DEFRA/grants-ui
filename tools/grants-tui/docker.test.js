@@ -38,7 +38,11 @@ test('passes the selected source directory to Compose while keeping the same pro
       env: expect.objectContaining({ GRANTS_UI_BUILD_ROOT: worktree })
     })
   )
-  const ui = parse(readFileSync(new URL('../../compose.grants-ui.yml', import.meta.url), 'utf8')).services['grants-ui']
+  const { services } = parse(readFileSync(new URL('../../compose.grants-ui.yml', import.meta.url), 'utf8'))
+  const ui = services['grants-ui']
+  expect(services['grants-config-broker'].volumes).toContainEqual(
+    expect.objectContaining({ source: `${ui.build.context}/compose/config-broker-local`, target: '/home/node/config' })
+  )
   expect(ui.build.context).toBe(`\${GRANTS_UI_BUILD_ROOT:-.}`)
   expect(ui.volumes).toContainEqual(
     expect.objectContaining({ source: `${ui.build.context}/src`, target: '/home/node/src' })

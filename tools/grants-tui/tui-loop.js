@@ -35,6 +35,7 @@ import { viewOutput } from './output.js'
 import {
   buildStatusLine,
   getAllServices,
+  getBrokerBuildRoot,
   getLocalImages,
   getRunningComposeFiles,
   getRunningAppBaseUrl,
@@ -64,7 +65,10 @@ const BACK_HINT = '↑ ↓  navigate    enter → select    esc → back'
 
 export async function pickWorktree(current) {
   const items = listWorktrees().map(({ path, label }) => ({ key: path, label, description: path }))
-  const picked = await radioMenu(items, 'Select the grants-ui build worktree', { initialKey: current, hint: BACK_HINT })
+  const picked = await radioMenu(items, 'Select the grants-ui and broker config worktree', {
+    initialKey: current,
+    hint: BACK_HINT
+  })
   return picked === '__quit__' ? current : picked
 }
 
@@ -76,7 +80,7 @@ export async function pickWorktree(current) {
  */
 export function buildMainMenuItems(savedState, containersRunning, buildRoot = ROOT) {
   const localCount = savedState?.localServices?.length || 0
-  const formDefSelectionCount = getSelectedFormDefIds(savedState).length
+  const formDefSelectionCount = getSelectedFormDefIds(savedState, buildRoot).length
   const localFormDefsOn = formDefSelectionCount > 0
   const localActiveParts = []
   if (localCount) localActiveParts.push(`${localCount} local image${localCount > 1 ? 's' : ''}`)
@@ -107,7 +111,7 @@ export function buildMainMenuItems(savedState, containersRunning, buildRoot = RO
       description: 'Restart selected running containers (--no-deps)',
       disabled: !containersRunning
     },
-    { key: 'worktree', label: 'worktree ⇢', description: `Build grants-ui from ${buildRoot}` },
+    { key: 'worktree', label: 'worktree ⇢', description: `Use grants-ui and broker config from ${buildRoot}` },
     { key: 'local', label: 'local ⇢', description: localDesc },
     // Refresh enabled images and form definitions without toggling them off
     // and on again. Styled using the local/refresh theme colours.
@@ -290,11 +294,16 @@ async function handleUpCommand(dryRun, savedState, buildRoot) {
  * Restart any service whose local-image setting changed (--no-deps).
  * @param {boolean} dryRun
  * @param {string[]} servicesToRestart
+ * @param {string} brokerRoot
  * @returns {Promise<string | null>} an error status line, or null on success
  */
-async function restartChangedLocalServices(dryRun, servicesToRestart) {
+async function restartChangedLocalServices(dryRun, servicesToRestart, brokerRoot) {
   if (!servicesToRestart.length) return null
-  const restartStatus = await runInteractiveAction('restart', [servicesToRestart, dryRun], 'Restarting local services')
+  const restartStatus = await runInteractiveAction(
+    'restart',
+    [servicesToRestart, dryRun, brokerRoot],
+    'Restarting local services'
+  )
   return restartStatus !== 0
     ? `${RED}✖${RESET_COLOR}  Docker exited with code ${restartStatus} — check output above`
     : null
@@ -307,25 +316,30 @@ async function restartChangedLocalServices(dryRun, servicesToRestart) {
  * @param {string[]} addedFormDefIds
  * @param {string[]} removedFormDefIds
  * @param {string[]} newFormDefIds
+ * @param {string} brokerRoot
  * @returns {Promise<boolean>} true on success
  */
-async function reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDefIds, newFormDefIds) {
+async function reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDefIds, newFormDefIds, brokerRoot) {
   let applyStatus = 0
   if (newFormDefIds.length === 0) {
     // Everything turned off — a full disable (marker sweep) reverts every
     // grant to its repo version and clears any leftover override.
-    applyStatus = await runInteractiveAction('form-defs', ['disable', dryRun], 'Removing form-def overrides')
+    applyStatus = await runInteractiveAction(
+      'form-defs',
+      ['disable', dryRun, null, brokerRoot],
+      'Removing form-def overrides'
+    )
   } else {
     if (removedFormDefIds.length)
       applyStatus = await runInteractiveAction(
         'form-defs',
-        ['disable', dryRun, removedFormDefIds],
+        ['disable', dryRun, removedFormDefIds, brokerRoot],
         'Removing form-def overrides'
       )
     if (applyStatus === 0 && addedFormDefIds.length)
       applyStatus = await runInteractiveAction(
         'form-defs',
-        ['enable', dryRun, addedFormDefIds],
+        ['enable', dryRun, addedFormDefIds, brokerRoot],
         'Applying form-def overrides'
       )
   }
@@ -342,6 +356,7 @@ async function reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDef
  * @param {string[]} addedFormDefIds
  * @param {string[]} removedFormDefIds
  * @param {string[]} newFormDefIds
+ * @param {string} brokerRoot
  * @returns {Promise<string | null>}
  */
 async function applyRunningLocalOverrideChanges(
@@ -350,18 +365,19 @@ async function applyRunningLocalOverrideChanges(
   formDefsChanged,
   addedFormDefIds,
   removedFormDefIds,
-  newFormDefIds
+  newFormDefIds,
+  brokerRoot
 ) {
   const messages = []
 
   if (servicesToRestart.length) {
-    const restartError = await restartChangedLocalServices(dryRun, servicesToRestart)
+    const restartError = await restartChangedLocalServices(dryRun, servicesToRestart, brokerRoot)
     if (restartError) return restartError
     messages.push(`Restarted: ${servicesToRestart.join(', ')}`)
   }
 
   if (formDefsChanged) {
-    const ok = await reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDefIds, newFormDefIds)
+    const ok = await reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDefIds, newFormDefIds, brokerRoot)
     if (!ok) return `${RED}✖${RESET_COLOR}  Form-definition override change failed — check output above`
     messages.push(`Form-def overrides: ${newFormDefIds.length} active`)
   }
@@ -375,13 +391,15 @@ async function applyRunningLocalOverrideChanges(
  * @param {boolean} dryRun
  * @param {{ localServices?: string[], localFormDefSelections?: string[], localFormDefs?: boolean } | null} savedState
  * @param {boolean} containersRunning
+ * @param {string} [buildRoot]
  * @returns {Promise<string>}
  */
-export async function handleLocalCommand(dryRun, savedState, containersRunning) {
+export async function handleLocalCommand(dryRun, savedState, containersRunning, buildRoot = ROOT) {
+  const brokerRoot = containersRunning && !dryRun ? getBrokerBuildRoot() : buildRoot
   const localImages = getLocalImages()
   const previousLocalServices = savedState?.localServices ?? []
   const previousLocalServiceSet = new Set(previousLocalServices)
-  const previousFormDefIds = getSelectedFormDefIds(savedState)
+  const previousFormDefIds = getSelectedFormDefIds(savedState, brokerRoot)
   const previousFormDefIdSet = new Set(previousFormDefIds)
   const localServiceItems = LOCAL_SERVICES.map((s) => {
     const hasImage = localImages.has(s.key + ':local')
@@ -403,7 +421,7 @@ export async function handleLocalCommand(dryRun, savedState, containersRunning) 
   // `grants-config-*` repos). The `formdef|` key prefix distinguishes these
   // rows from the local-image service rows when reading the toggle result.
   const FORMDEF_KEY_PREFIX = 'formdef|'
-  const overrideSources = listOverrideSources()
+  const overrideSources = listOverrideSources(brokerRoot)
   const formDefItems = overrideSources.map((o) => ({
     key: `${FORMDEF_KEY_PREFIX}${o.id}`,
     label: `form-def: ${o.grant}`,
@@ -457,7 +475,8 @@ export async function handleLocalCommand(dryRun, savedState, containersRunning) 
       formDefsChanged,
       addedFormDefIds,
       removedFormDefIds,
-      newFormDefIds
+      newFormDefIds,
+      brokerRoot
     )
     if (runningResult !== null) return runningResult
   }
@@ -473,11 +492,17 @@ export async function handleLocalCommand(dryRun, savedState, containersRunning) 
     : `${DIM}Local overrides updated${RESET_COLOR}`
 }
 
-/** @param {boolean} dryRun */
-export async function handleRefreshOverridesCommand(dryRun) {
+/**
+ * @param {boolean} dryRun
+ * @param {string} [buildRoot]
+ */
+export async function handleRefreshOverridesCommand(dryRun, buildRoot = ROOT) {
   const state = loadState()
   const localServices = state?.localServices ?? []
-  const refreshIds = getSelectedFormDefIds(state)
+  const hasFormDefs = state?.localFormDefSelections?.length || state?.localFormDefs
+  const brokerRoot =
+    !dryRun && (hasFormDefs || localServices.includes('grants-config-broker')) ? getBrokerBuildRoot() : buildRoot
+  const refreshIds = getSelectedFormDefIds(state, brokerRoot)
   const messages = []
 
   // Finish all builds before recreating containers, then publish form
@@ -499,7 +524,7 @@ export async function handleRefreshOverridesCommand(dryRun) {
     if (servicesToRestart.length) {
       const status = await runInteractiveAction(
         'restart',
-        [servicesToRestart, dryRun],
+        [servicesToRestart, dryRun, brokerRoot],
         'Restarting services with rebuilt local images'
       )
       if (status !== 0) {
@@ -511,7 +536,7 @@ export async function handleRefreshOverridesCommand(dryRun) {
   if (refreshIds.length) {
     const status = await runInteractiveAction(
       'form-defs',
-      ['enable', dryRun, refreshIds],
+      ['enable', dryRun, refreshIds, brokerRoot],
       'Re-applying form-def overrides'
     )
     if (status !== 0) {
@@ -1349,8 +1374,8 @@ export async function handleTailscaleSharesCommand(dryRun, shareIds) {
 const COMMAND_HANDLERS = {
   restart: (ctx) => handleRestartCommand(ctx.dryRun, ctx.buildRoot),
   up: (ctx) => handleUpCommand(ctx.dryRun, ctx.savedState, ctx.buildRoot),
-  local: (ctx) => handleLocalCommand(ctx.dryRun, ctx.savedState, ctx.containersRunning),
-  'refresh-overrides': (ctx) => handleRefreshOverridesCommand(ctx.dryRun),
+  local: (ctx) => handleLocalCommand(ctx.dryRun, ctx.savedState, ctx.containersRunning, ctx.buildRoot),
+  'refresh-overrides': (ctx) => handleRefreshOverridesCommand(ctx.dryRun, ctx.buildRoot),
   'refresh-examples': (ctx) => handleRefreshExamplesCommand(ctx.dryRun),
   checks: (ctx) => handleChecksCommand(ctx.dryRun),
   tools: (ctx) => handleToolsCommand(ctx.dryRun, ctx),

@@ -165,6 +165,8 @@ services:
   grants-config-broker:
     image: defradigital/grants-config-broker:latest
     pull_policy: always
+    labels:
+      uk.gov.defra.grants-ui.build-root: ${GRANTS_UI_BUILD_ROOT:-.}
     ports:
       - '3012:3012'
     depends_on:
@@ -187,7 +189,11 @@ services:
     networks:
       - grants-ui-net
     volumes:
-      - ./compose/config-broker-local:/home/node/config
+      - type: bind
+        source: ${GRANTS_UI_BUILD_ROOT:-.}/compose/config-broker-local
+        target: /home/node/config
+        bind:
+          create_host_path: false
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:3012/health']
       interval: 30s
