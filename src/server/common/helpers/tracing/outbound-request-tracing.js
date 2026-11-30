@@ -84,7 +84,7 @@ export const onUndiciRequestCreate = (message) => {
       return
     }
   }
-  request.addHeader(settings.header, traceId)
+  request.addHeader(headerName, traceId)
 }
 
 /**
