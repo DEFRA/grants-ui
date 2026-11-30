@@ -2,7 +2,7 @@
 
 import { ADDONS, BLUE, RESET_COLOR } from './constants.js'
 import { loadState, saveState } from './cli-state.js'
-import { getRunningComposeFiles, runCompose, tailscaleComposeArgs } from './docker.js'
+import { getRunningComposeFiles, getUiBuildRoot, runCompose, tailscaleComposeArgs } from './docker.js'
 import { getSelectedFormDefIds } from './form-defs.js'
 import { disableTailscaleServe, enableTailscaleServe } from './tailscale-serve.js'
 import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
@@ -19,10 +19,14 @@ export function tailscaleSharesStatusSegment(count) {
   return `${BLUE}Shares: ${count} active${RESET_COLOR}`
 }
 
-function recreateAuthAndUi(args, dryRun) {
+function recreateAuthAndUi(args, dryRun, buildRoot) {
   // The UI caches OIDC discovery at startup, so wait for the stub first.
   for (const service of ['fcp-defra-id-stub', 'grants-ui']) {
-    const status = runCompose([...args, 'up', '-d', '--no-deps', '--force-recreate', '--wait', service], dryRun)
+    const status = runCompose(
+      [...args, 'up', '-d', '--no-deps', '--force-recreate', '--wait', service],
+      dryRun,
+      buildRoot
+    )
     if (status !== 0) return status
   }
   return 0
@@ -56,11 +60,16 @@ export function cmdTailscale(enabled, dryRun = false) {
     // Reapply even if the UI label already matches: an earlier partial failure
     // may have left the stub and UI using different discovery URLs.
     if (files) {
+      const buildRoot = getUiBuildRoot()
       const args = tailscaleComposeArgs(files, enabled, localServices)
-      const status = recreateAuthAndUi(args, dryRun)
+      const status = recreateAuthAndUi(args, dryRun, buildRoot)
       if (status !== 0) {
         console.error('URL switch failed; restoring the previous app and sign-in configuration.')
-        const rollback = recreateAuthAndUi(tailscaleComposeArgs(files, tailscaleEnabled(files), localServices), dryRun)
+        const rollback = recreateAuthAndUi(
+          tailscaleComposeArgs(files, tailscaleEnabled(files), localServices),
+          dryRun,
+          buildRoot
+        )
         if (rollback === 0) disableTailscaleServe(dryRun, created)
         else
           console.error(

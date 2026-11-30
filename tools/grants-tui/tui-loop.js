@@ -14,6 +14,7 @@ import {
   RED,
   RESET_COLOR,
   RESTART_HIDDEN_SERVICE,
+  ROOT,
   SHOW_CURSOR,
   SNYK,
   SNYK_EXIT,
@@ -53,17 +54,27 @@ import { getTailscaleSharingPolicyStatus } from './tailscale-policy.js'
 import { getTailscaleAvailability } from './tailscale-serve.js'
 import { inspectState } from './state-inspector.js'
 import { getLocalServiceRepo } from './local-images.js'
+import { listWorktrees } from './worktrees.js'
 
 // ---------------------------------------------------------------------------
 // Main menu
 // ---------------------------------------------------------------------------
 
+const BACK_HINT = '↑ ↓  navigate    enter → select    esc → back'
+
+export async function pickWorktree(current) {
+  const items = listWorktrees().map(({ path, label }) => ({ key: path, label, description: path }))
+  const picked = await radioMenu(items, 'Select the grants-ui build worktree', { initialKey: current, hint: BACK_HINT })
+  return picked === '__quit__' ? current : picked
+}
+
 /**
  * @param {{ addons?: string[], localServices?: string[], localFormDefSelections?: string[], localFormDefs?: boolean, tailscaleShareIds?: string[] } | null} savedState
  * @param {boolean} containersRunning
+ * @param {string} [buildRoot]
  * @returns {object[]}
  */
-export function buildMainMenuItems(savedState, containersRunning) {
+export function buildMainMenuItems(savedState, containersRunning, buildRoot = ROOT) {
   const localCount = savedState?.localServices?.length || 0
   const formDefSelectionCount = getSelectedFormDefIds(savedState).length
   const localFormDefsOn = formDefSelectionCount > 0
@@ -96,6 +107,7 @@ export function buildMainMenuItems(savedState, containersRunning) {
       description: 'Restart selected running containers (--no-deps)',
       disabled: !containersRunning
     },
+    { key: 'worktree', label: 'worktree ⇢', description: `Build grants-ui from ${buildRoot}` },
     { key: 'local', label: 'local ⇢', description: localDesc },
     // Refresh enabled images and form definitions without toggling them off
     // and on again. Styled using the local/refresh theme colours.
@@ -194,8 +206,7 @@ async function handleGasCommand(gasStatus) {
   return ok ? '' : `${RED}✖${RESET_COLOR}  Failed to set GAS status — is mockserver running?`
 }
 
-/** @param {boolean} dryRun */
-async function handleRestartCommand(dryRun) {
+async function handleRestartCommand(dryRun, buildRoot) {
   // Let the user pick which containers to restart (none selected by default; non-running are disabled)
   // `mongo-ready` is a one-shot readiness helper, never a restartable container — always hide it
   const runningServices = getRunningServices().filter((s) => s !== RESTART_HIDDEN_SERVICE)
@@ -219,7 +230,11 @@ async function handleRestartCommand(dryRun) {
     return `${DIM}No containers selected — restart cancelled${RESET_COLOR}`
   }
 
-  const restartStatus = await runInteractiveAction('restart', [selectedServices, dryRun], 'Restarting containers')
+  const restartStatus = await runInteractiveAction(
+    'restart',
+    [selectedServices, dryRun, buildRoot],
+    'Restarting containers'
+  )
 
   const postRestartFiles = getRunningComposeFiles()
   return restartStatus !== 0
@@ -230,8 +245,9 @@ async function handleRestartCommand(dryRun) {
 /**
  * @param {boolean} dryRun
  * @param {{ addons: string[], localServices?: string[] } | null} savedState
+ * @param {string} buildRoot
  */
-async function handleUpCommand(dryRun, savedState) {
+async function handleUpCommand(dryRun, savedState, buildRoot) {
   // Show addon toggle menu
   const savedAddonKeys = new Set(savedState ? savedState.addons : [])
   const addonItems = ADDONS.map((a) => ({ ...a, selected: savedAddonKeys.has(a.key) }))
@@ -257,7 +273,7 @@ async function handleUpCommand(dryRun, savedState) {
   const started = Date.now()
   const upStatus = await runInteractiveAction(
     'up',
-    [selectedAddons, scale, dryRun, selectedLocalServices],
+    [selectedAddons, scale, dryRun, selectedLocalServices, buildRoot],
     'Starting containers'
   )
   const elapsedSeconds = ((Date.now() - started) / 1000).toFixed(1)
@@ -278,11 +294,7 @@ async function handleUpCommand(dryRun, savedState) {
  */
 async function restartChangedLocalServices(dryRun, servicesToRestart) {
   if (!servicesToRestart.length) return null
-  const restartStatus = await runInteractiveAction(
-    'restart',
-    [servicesToRestart, dryRun, true],
-    'Restarting local services'
-  )
+  const restartStatus = await runInteractiveAction('restart', [servicesToRestart, dryRun], 'Restarting local services')
   return restartStatus !== 0
     ? `${RED}✖${RESET_COLOR}  Docker exited with code ${restartStatus} — check output above`
     : null
@@ -487,7 +499,7 @@ export async function handleRefreshOverridesCommand(dryRun) {
     if (servicesToRestart.length) {
       const status = await runInteractiveAction(
         'restart',
-        [servicesToRestart, dryRun, true],
+        [servicesToRestart, dryRun],
         'Restarting services with rebuilt local images'
       )
       if (status !== 0) {
@@ -797,7 +809,6 @@ async function runSelectedCheck(selected, dryRun) {
 // ---------------------------------------------------------------------------
 
 const CANCEL_HINT = '↑ ↓  navigate    enter → select    esc → cancel'
-const BACK_HINT = '↑ ↓  navigate    enter → select    esc → back'
 
 /**
  * @typedef {{ chosen: string, crn: string | undefined, mode: string | undefined,
@@ -1331,13 +1342,13 @@ export async function handleTailscaleSharesCommand(dryRun, shareIds) {
 }
 
 /**
- * @typedef {{ dryRun: boolean, savedState: object | null, containersRunning: boolean, tailscaleOn: boolean, tailscaleServiceRunning: boolean, tailscaleAvailable?: boolean, tailscaleAvailabilityDescription?: string, tailscaleSession?: { apiKeyEntered: boolean } }} CommandContext
+ * @typedef {{ dryRun: boolean, buildRoot: string, savedState: object | null, containersRunning: boolean, tailscaleOn: boolean, tailscaleServiceRunning: boolean, tailscaleAvailable?: boolean, tailscaleAvailabilityDescription?: string, tailscaleSession?: { apiKeyEntered: boolean } }} CommandContext
  */
 
 /** @type {Record<string, (ctx: CommandContext) => Promise<string>>} */
 const COMMAND_HANDLERS = {
-  restart: (ctx) => handleRestartCommand(ctx.dryRun),
-  up: (ctx) => handleUpCommand(ctx.dryRun, ctx.savedState),
+  restart: (ctx) => handleRestartCommand(ctx.dryRun, ctx.buildRoot),
+  up: (ctx) => handleUpCommand(ctx.dryRun, ctx.savedState, ctx.buildRoot),
   local: (ctx) => handleLocalCommand(ctx.dryRun, ctx.savedState, ctx.containersRunning),
   'refresh-overrides': (ctx) => handleRefreshOverridesCommand(ctx.dryRun),
   'refresh-examples': (ctx) => handleRefreshExamplesCommand(ctx.dryRun),
@@ -1376,15 +1387,15 @@ function quitTui() {
 
 /**
  * Draw the main menu and wait for a choice.
- * @param {{ savedState: ReturnType<typeof loadState>, statusLine: string }} options
+ * @param {{ savedState: ReturnType<typeof loadState>, statusLine: string, buildRoot: string }} options
  */
-async function promptMainMenu({ savedState, statusLine }) {
+async function promptMainMenu({ savedState, statusLine, buildRoot }) {
   const runningComposeFiles = getRunningComposeFiles()
   const containersRunning = !!runningComposeFiles
   const tailscaleOn = containersRunning
     ? tailscaleEnabled(runningComposeFiles)
     : (savedState?.addons?.includes('tailscale') ?? false)
-  const menuItems = buildMainMenuItems(savedState, containersRunning)
+  const menuItems = buildMainMenuItems(savedState, containersRunning, buildRoot)
   const lastRun = getLastRun()
   if (getActionRuns().length) {
     menuItems.push({ key: 'output', label: 'output ⇢', description: 'Browse output from this session (l → latest)' })
@@ -1446,8 +1457,9 @@ export async function runCommandHandler(handler, context, lastRun, preserveSumma
  * Run the interactive TUI: a menu-driven loop that keeps returning to the main
  * menu until the user quits. Requires a TTY on stdin.
  * @param {boolean} dryRun
+ * @param {string} buildRoot
  */
-export async function runInteractiveLoop(dryRun) {
+export async function runInteractiveLoop(dryRun, buildRoot) {
   if (!process.stdin.isTTY) {
     console.error('No command given and stdin is not a TTY. Run with --help for usage.')
     process.exit(1)
@@ -1470,7 +1482,8 @@ export async function runInteractiveLoop(dryRun) {
     const savedState = loadState()
     const { command, containersRunning, tailscaleOn, lastRun, gasStatus } = await promptMainMenu({
       savedState,
-      statusLine
+      statusLine,
+      buildRoot
     })
 
     if (command === '__output__' || command === 'output') {
@@ -1479,13 +1492,16 @@ export async function runInteractiveLoop(dryRun) {
     }
     statusLine = ''
 
-    if (command === '__gas__') {
+    if (command === 'worktree') {
+      buildRoot = await pickWorktree(buildRoot)
+    } else if (command === '__gas__') {
       statusLine = await handleGasCommand(gasStatus)
     } else if (command === '__quit__') {
       quitRequested = true
     } else if (COMMAND_HANDLERS[command]) {
       const context = {
         dryRun,
+        buildRoot,
         savedState,
         containersRunning,
         tailscaleOn,

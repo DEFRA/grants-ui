@@ -25,13 +25,13 @@ import {
   TEST_TARGETS,
   YELLOW
 } from './constants.js'
-import { composeFileArgs, getLocalImages, getRunningComposeFiles, runCompose } from './docker.js'
+import { composeFileArgs, getLocalImages, getRunningComposeFiles, getUiBuildRoot, runCompose } from './docker.js'
 import { hasLocalFormDefs, getSelectedFormDefIds, runApplyFormDefs, runRefreshExamples } from './form-defs.js'
 import { cmdSonar } from './sonar.js'
 import { getTailscaleShareIds, loadState, saveState, clearState } from './cli-state.js'
 import { cmdTest, testLogPath } from './tests.js'
 import { registerTempFile } from './temp-files.js'
-import { disableTailscaleServe, enableTailscaleServe } from './tailscale-serve.js'
+import { disableTailscaleServe, enableTailscaleServe, getTailscaleHostname } from './tailscale-serve.js'
 import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
 import { cmdTailscale, tailscaleEnabled } from './tailscale.js'
 
@@ -226,9 +226,10 @@ export async function cmdCheck(dryRun = false) {
  * @param {number | null} scale
  * @param {boolean} dryRun
  * @param {string[]} [localServices]
+ * @param {string} [buildRoot]
  * @returns {{ status: number, elapsedSeconds: string | null }}
  */
-export function cmdUp(selectedAddons, scale, dryRun, localServices = []) {
+export function cmdUp(selectedAddons, scale, dryRun, localServices = [], buildRoot = ROOT) {
   if (selectedAddons.includes('tailscale') && selectedAddons.includes('ha')) {
     console.error('Tailscale mode cannot be combined with the HA proxy.')
     return { status: 1, elapsedSeconds: null }
@@ -250,7 +251,7 @@ export function cmdUp(selectedAddons, scale, dryRun, localServices = []) {
     }
   }
   const fileArgs = composeFileArgs(selectedAddons, localServices)
-  const extraArgs = ['-d', '--wait']
+  const extraArgs = ['-d', '--wait', '--build']
   if (scale && selectedAddons.includes('ha')) {
     extraArgs.push('--scale', `grants-ui=${scale}`, '--scale', `grants-ui-backend=${scale}`)
   }
@@ -258,6 +259,7 @@ export function cmdUp(selectedAddons, scale, dryRun, localServices = []) {
   const addonSummary = addonLabels.length ? ` + ${addonLabels.join(', ')}` : ''
   const scaleSuffix = scale ? `  ${DIM}(scale=${scale})${RESET_COLOR}` : ''
   console.log(`  ${BOLD}Starting:${RESET_COLOR} core${addonSummary}${scaleSuffix}\n`)
+  console.log(`  Building grants-ui from ${buildRoot}\n`)
   const preStatus = runPreUpScript(dryRun)
   if (preStatus !== 0) {
     disableTailscaleServe(dryRun, createdPorts)
@@ -265,7 +267,7 @@ export function cmdUp(selectedAddons, scale, dryRun, localServices = []) {
   }
   const startTime = Date.now()
   let elapsedSeconds = null
-  const status = runCompose([...fileArgs, 'up', ...extraArgs], dryRun)
+  const status = runCompose([...fileArgs, 'up', ...extraArgs], dryRun, buildRoot)
   // Keep Serve available after a partial Docker startup so retrying up can
   // recover; removing it could strand an already-recreated UI at its new URL.
   if (status === 0 && !dryRun) {
@@ -367,6 +369,7 @@ export function cmdDebug(dryRun = false) {
   registerTempFile(debugOverridePath)
 
   const fileArgs = composeFileArgs(addonKeys)
+  const buildRoot = getUiBuildRoot()
 
   console.log(`\n  ${DIM}Restarting ${DEBUG_SERVICE} in debug mode (port 9229)…${RESET_COLOR}\n`)
   // Stop the service first so the override takes effect cleanly
@@ -376,20 +379,20 @@ export function cmdDebug(dryRun = false) {
   }
 
   // Start detached with the debug command override — returns immediately
-  const result = spawnSync(
-    'docker',
-    ['compose', ...fileArgs, '-f', debugOverridePath, 'up', '-d', '--no-deps', DEBUG_SERVICE],
-    { cwd: ROOT, stdio: 'inherit' }
+  const status = runCompose(
+    [...fileArgs, '-f', debugOverridePath, 'up', '-d', '--no-deps', DEBUG_SERVICE],
+    false,
+    buildRoot
   )
 
-  if (result.status === 0) {
+  if (status === 0) {
     console.log(
       `\n  ${CYAN}🐛${RESET_COLOR}  ${DEBUG_SERVICE} running in debug mode on port 9229.\n` +
         `  ${DIM}Use 'down' to stop, or attach your debugger to localhost:9229.${RESET_COLOR}\n`
     )
   }
 
-  return result.status ?? 1
+  return status
 }
 
 /**
@@ -524,15 +527,17 @@ export function cmdReset(dryRun) {
 /**
  * @param {string[]} services
  * @param {boolean} dryRun
+ * @param {string} [buildRoot]
  * @returns {number}
  */
-export function cmdRestart(services, dryRun) {
+export function cmdRestart(services, dryRun, buildRoot = ROOT) {
   if (!services?.length) {
     console.log(`\n  ${YELLOW}⚠${RESET_COLOR}  No running containers to restart.\n`)
     return 0
   }
 
   const { addonKeys } = resolveAddonKeys()
+  if (!dryRun && addonKeys.includes('tailscale') && !process.env.TAILSCALE_HOSTNAME) getTailscaleHostname()
   const localImages = getLocalImages()
   const savedState = loadState()
   const localServiceKeys = savedState
@@ -542,7 +547,13 @@ export function cmdRestart(services, dryRun) {
 
   console.log(`\n  ${DIM}Restarting ${services.length} container(s): ${services.join(', ')}…${RESET_COLOR}\n`)
 
-  const status = runCompose([...fileArgs, 'up', '-d', '--no-deps', '--force-recreate', ...services], dryRun)
+  const buildUi = services.includes('grants-ui')
+  if (buildUi) console.log(`  Building grants-ui from ${buildRoot}\n`)
+  const status = runCompose(
+    [...fileArgs, 'up', '-d', '--no-deps', '--force-recreate', ...(buildUi ? ['--build'] : []), ...services],
+    dryRun,
+    buildRoot
+  )
   if (status === 0 && !dryRun) {
     console.log(`  ${GREEN}✔${RESET_COLOR}  Restarted: ${services.join(', ')}.\n`)
   }

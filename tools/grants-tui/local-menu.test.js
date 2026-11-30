@@ -102,7 +102,7 @@ test('reuses existing images without building and restarts the changed running s
   expect(saveState).toHaveBeenCalledWith([], null, ['grants-ui-backend'], [])
   expect(runInteractiveAction).toHaveBeenCalledExactlyOnceWith(
     'restart',
-    [['grants-ui-backend'], false, true],
+    [['grants-ui-backend'], false],
     'Restarting local services'
   )
 })
@@ -148,7 +148,7 @@ test.each([false, true])(
       ['build-local-image', ['grants-scoring-api', dryRun], 'Rebuilding grants-scoring-api:local'],
       [
         'restart',
-        [['grants-ui-backend', 'land-grants-backend'], dryRun, true],
+        [['grants-ui-backend', 'land-grants-backend'], dryRun],
         'Restarting services with rebuilt local images'
       ],
       ['form-defs', ['enable', dryRun, ['woodland::local']], 'Re-applying form-def overrides']
