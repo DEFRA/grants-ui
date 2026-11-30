@@ -48,7 +48,6 @@ describe('homeController', () => {
     expect(fetchAllowedGrantDetails).toHaveBeenCalledWith('1100000001', '106000001')
     expect(h.view).toHaveBeenCalledWith('home', {
       pageTitle: 'Grants available to you',
-      organisationName: 'Test Farm',
       grants: [
         { title: 'Farm payments', description: null, href: '/farm-payments' },
         { title: 'Woodland grant', description: 'Manage woodland', href: '/woodland' }
@@ -67,7 +66,6 @@ describe('homeController', () => {
 
     expect(h.view).toHaveBeenCalledWith('home', {
       pageTitle: 'Grants available to you',
-      organisationName: undefined,
       grants: []
     })
   })

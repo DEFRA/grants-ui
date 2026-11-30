@@ -40,6 +40,7 @@ declare module '@hapi/hapi' {
   // Mirrors @defra/forms-engine-plugin's augmentation, which our tsc can't
   // resolve because the plugin's .d.ts uses path aliases (~/src/...).
   interface RequestApplicationState {
+    accountBarNames?: import('../src/server/common/services/consolidated-view/account-bar-names.js').AccountBarNames
     cspNonce?: string
     /** Extra origins allowed in this response's CSP form-action (set by the sign-out handler). */
     cspFormAction?: string[]

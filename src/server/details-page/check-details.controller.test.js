@@ -3,7 +3,10 @@ import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/Q
 import { TerminalPageController } from '@defra/forms-engine-plugin/controllers/TerminalPageController.js'
 import CheckDetailsController, { UpdateDetailsPageController } from './check-details.controller.js'
 import { buildGraphQLQuery, mapResponse, processSections } from '../common/services/details-page/index.js'
-import { executeConfigDrivenQuery } from '../common/services/consolidated-view/consolidated-view.service.js'
+import {
+  executeConfigDrivenQuery,
+  getAccountBarNames
+} from '../common/services/consolidated-view/consolidated-view.service.js'
 import { log, LogCodes } from '../common/helpers/logging/log.js'
 import { setupControllerMocks } from '~/src/__mocks__/controller-mocks.js'
 import { config } from '~/src/config/config.js'
@@ -295,7 +298,7 @@ describe('CheckDetailsController', () => {
   })
 
   describe('makeGetRouteHandler', () => {
-    it('persists pending detail changes then redirects to SFD for the update-details action', async () => {
+    it.each(['GET', 'POST'])('invalidates account bar names before the %s redirect to SFD', async (method) => {
       vi.mocked(config.get).mockImplementation((key) => {
         if (key === 'externalLinks.sfd.enabled') {
           return true
@@ -308,19 +311,70 @@ describe('CheckDetailsController', () => {
       const sfdModel = { ...mockModel, lists: [], pages: [], def: { ...mockModel.def, pages: [] } }
       const sfdController = new CheckDetailsController(sfdModel, mockPageDef)
       setupControllerMocks(sfdController)
-      mockRequest.query = { updateDetailsOnSfd: 'true' }
+      mockRequest.query = method === 'GET' ? { updateDetailsOnSfd: 'true' } : {}
       mockRequest.auth.credentials.currentRelationshipId = 'REL123'
+      mockRequest.auth.credentials.sessionId = 'session-1'
+      mockRequest.app.accountBarNames = { first: 'John', last: 'Smith', organisationName: 'Original Farm' }
+      const events = []
+      const cache = {
+        drop: vi.fn(async () => {
+          await Promise.resolve()
+          events.push('cleared')
+        })
+      }
+      mockH.redirect.mockImplementation(() => {
+        events.push('redirected')
+        return 'mocked-redirect'
+      })
+      mockRequest.server = { app: { cache } }
       mockContext.state = { someState: 'value', detailsConfirmed: false }
+      mockContext.payload = { detailsConfirmed: false }
 
-      const result = await sfdController.makeGetRouteHandler()(mockRequest, mockContext, mockH)
+      const handler = method === 'GET' ? sfdController.makeGetRouteHandler() : sfdController.makePostRouteHandler()
+      const result = await handler(mockRequest, mockContext, mockH)
 
       expect(sfdController.setState).toHaveBeenCalledWith(mockRequest, {
         someState: 'value',
         checkDetailsChangesPending: true
       })
       expect(mockH.redirect).toHaveBeenCalledWith('http://localhost:3000/sfd/update-sbi?source=grants&ssoOrgId=REL123')
+      for (const field of ['organisationName', 'first', 'last']) {
+        expect(cache.drop).toHaveBeenCalledWith(`account-bar:session-1:SBI123456:9000000603:${field}`)
+      }
+      expect(events).toEqual(['cleared', 'cleared', 'cleared', 'redirected'])
+      expect(mockRequest.app).not.toHaveProperty('accountBarNames')
       expect(mockH.view).not.toHaveBeenCalled()
       expect(result).toBe('mocked-redirect')
+    })
+
+    it('preserves cached account bar names when the SFD URL is invalid', async () => {
+      vi.mocked(config.get).mockReturnValue('invalid-url')
+      mockRequest.auth.credentials.sessionId = 'session-1'
+      const names = { first: 'John', last: 'Smith', organisationName: 'Original Farm' }
+      mockRequest.app.accountBarNames = names
+      const cache = { drop: vi.fn() }
+      mockRequest.server = { app: { cache } }
+
+      await expect(
+        controller.redirectToSfdForDetailsUpdate(mockRequest, mockContext.state, mockH)
+      ).resolves.toBeUndefined()
+
+      expect(cache.drop).not.toHaveBeenCalled()
+      expect(mockRequest.app.accountBarNames).toEqual(names)
+      expect(controller.setState).not.toHaveBeenCalled()
+      expect(mockH.redirect).not.toHaveBeenCalled()
+    })
+
+    it.each([true, false])('forces an account bar refresh only for pending SFD changes: %s', async (pending) => {
+      mockContext.state.checkDetailsChangesPending = pending
+
+      await controller.makeGetRouteHandler()(mockRequest, mockContext, mockH)
+
+      if (pending) {
+        expect(getAccountBarNames).toHaveBeenCalledExactlyOnceWith(mockRequest, { refresh: true })
+      } else {
+        expect(getAccountBarNames).not.toHaveBeenCalled()
+      }
     })
 
     it('provides the scoped SFD update action URL to the view', async () => {
@@ -645,6 +699,35 @@ describe('CheckDetailsController', () => {
   })
 
   describe('fetchAndProcessData', () => {
+    it('refreshes the names for the acting business and signed-in customer', async () => {
+      const cache = { get: vi.fn(), set: vi.fn() }
+      mockRequest.server = { app: { cache } }
+      mockRequest.auth.credentials.sessionId = 'session-1'
+      vi.mocked(executeConfigDrivenQuery).mockResolvedValue({
+        data: {
+          business: { info: { name: 'Updated Farm' } },
+          customer: { info: { name: { first: 'Jane', last: 'Test' } } }
+        }
+      })
+      const detailsConfig = {
+        ...mockConfig,
+        query: {
+          entities: [
+            { name: 'business', variableName: 'sbi', variableSource: 'credentials.sbi' },
+            { name: 'customer', variableName: 'crn', variableSource: 'credentials.crn' }
+          ]
+        }
+      }
+
+      await controller.fetchAndProcessData(mockRequest, detailsConfig)
+
+      const names = { organisationName: 'Updated Farm', first: 'Jane', last: 'Test' }
+      for (const [field, value] of Object.entries(names)) {
+        expect(cache.set).toHaveBeenCalledWith(`account-bar:session-1:SBI123456:9000000603:${field}`, { value })
+      }
+      expect(mockRequest.app.accountBarNames).toEqual(names)
+    })
+
     it('should build query, call API, map response, and process sections', async () => {
       const result = await controller.fetchAndProcessData(mockRequest, mockConfig)
 
@@ -1086,6 +1169,21 @@ describe('UpdateDetailsPageController', () => {
         incorrectDetailsContent: { heading: 'This content must not be rendered' },
         supportEmail: 'support@example.com'
       }
+      mockRequest.auth.isAuthenticated = true
+      Object.assign(mockRequest.auth.credentials, { sessionId: 'session-1', sbi: '800000001', crn: '900000001' })
+      mockRequest.app = { accountBarNames: { first: 'John', last: 'Smith', organisationName: 'Original Farm' } }
+      const events = []
+      const cache = {
+        drop: vi.fn(async () => {
+          await Promise.resolve()
+          events.push('cleared')
+        })
+      }
+      mockH.redirect.mockImplementation(() => {
+        events.push('redirected')
+        return 'mocked-redirect'
+      })
+      mockRequest.server = { app: { cache } }
 
       const result = await updateController.makeGetRouteHandler()(mockRequest, mockContext, mockH)
 
@@ -1093,6 +1191,11 @@ describe('UpdateDetailsPageController', () => {
       expect(redirectUrl.searchParams.get('source')).toBe('grants')
       expect(redirectUrl.searchParams.getAll('ssoOrgId')).toEqual(['REL123'])
       expect(mockH.view).not.toHaveBeenCalled()
+      for (const field of ['organisationName', 'first', 'last']) {
+        expect(cache.drop).toHaveBeenCalledWith(`account-bar:session-1:800000001:900000001:${field}`)
+      }
+      expect(events).toEqual(['cleared', 'cleared', 'cleared', 'redirected'])
+      expect(mockRequest.app).not.toHaveProperty('accountBarNames')
       expect(result).toBe('mocked-redirect')
     })
 

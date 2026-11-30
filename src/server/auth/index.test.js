@@ -410,12 +410,15 @@ describe('auth router - GRANT_APPLICATION_CONTEXT clearing', () => {
       expect(context).toBeNull()
     })
 
-    it('drops the server-side session cache for an authenticated sign-out', async () => {
+    it('drops the auth and account bar session caches for an authenticated sign-out', async () => {
       const server = await buildServer({ authenticated: true })
 
       await contextAfter(server, '/auth/sign-out-oidc?state=xyz')
 
       expect(server.app.cache.drop).toHaveBeenCalledWith('session-abc')
+      for (const field of ['organisationName', 'first', 'last']) {
+        expect(server.app.cache.drop).toHaveBeenCalledWith(`account-bar:session-abc:sbi-1:crn-1:${field}`)
+      }
     })
   })
 

@@ -5,6 +5,8 @@ import { retry } from '~/src/server/common/helpers/retry.js'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import { ConsolidatedViewError } from '~/src/server/common/utils/errors/ConsolidatedViewError.js'
 import { statusCodes } from '../../constants/status-codes.js'
+import { cacheAccountBarNames, formatAccountBarNames, readAccountBarNames } from './account-bar-names.js'
+import { logHandledError } from '../../helpers/logging/handled-error.js'
 
 const SERVER_ERROR_RANGE_END = 600
 
@@ -76,7 +78,7 @@ function hasUsableData(parsed) {
 
 /**
  * Creates request options for Consolidated View API calls
- * @param {AnyFormRequest} request
+ * @param {AnyRequest} request
  * @param {object} params - Request parameters
  * @param {string} [params.method] - HTTP method
  * @param {string} params.query - GraphQL query string
@@ -147,18 +149,19 @@ async function parseConsolidatedViewResponse(response, sbi) {
 
 /**
  * Makes a request to the Consolidated View API
- * @param {AnyFormRequest} request
+ * @param {AnyRequest} request
  * @param {string} query - GraphQL query
  * @param {object} [options] - Options
  * @param {string[]} [options.toleratedPaths] - GraphQL paths tolerated as partial failures
  * @param {(response: GraphQLResponse | undefined) => boolean} [options.hasUsablePartialData] - Required data for partial success
+ * @param {{ maxAttempts: number, timeout: number }} [options.retryOptions]
  * @returns {Promise<GraphQLResponse>} API response JSON
  * @throws {ConsolidatedViewError} - If the API request fails
  */
 async function makeConsolidatedViewRequest(
   request,
   query,
-  { toleratedPaths, hasUsablePartialData = hasUsableData } = {}
+  { toleratedPaths, hasUsablePartialData = hasUsableData, retryOptions } = {}
 ) {
   const sbi = request.auth.credentials.sbi
   const CV_API_ENDPOINT = config.get('consolidatedView.apiEndpoint')
@@ -223,32 +226,46 @@ async function makeConsolidatedViewRequest(
   return retry(fetchOperation, {
     timeout: 30000,
     shouldRetry: isRetryableConsolidatedViewError,
-    serviceName: 'ConsolidatedView.fetchBusinessData'
+    serviceName: 'ConsolidatedView.fetchBusinessData',
+    ...retryOptions
   })
 }
 
 /**
  * Generic function to fetch data from Consolidated View
- * @param {AnyFormRequest} request
+ * @param {AnyRequest} request
  * @param {object} params - Request parameters
  * @param {string} params.query - GraphQL query
  * @param {Function} params.formatResponse - Function to format the response
  * @param {string[]} [params.toleratedPaths] - GraphQL paths tolerated as partial failures
  * @param {(response: GraphQLResponse | undefined) => boolean} [params.hasUsablePartialData] - Required data for partial success
+ * @param {{ maxAttempts: number, timeout: number }} [params.retryOptions]
+ * @param {boolean} [params.refreshAccountBar]
  * @returns {Promise<any>} Formatted response data
  * @throws {ConsolidatedViewError} - If the API request fails
  */
-async function fetchFromConsolidatedView(request, { query, formatResponse, toleratedPaths, hasUsablePartialData }) {
+async function fetchFromConsolidatedView(
+  request,
+  { query, formatResponse, toleratedPaths, hasUsablePartialData, retryOptions, refreshAccountBar }
+) {
   const { credentials: { sbi } = {} } = request.auth ?? {}
 
   try {
-    const responseJson = await makeConsolidatedViewRequest(request, query, { toleratedPaths, hasUsablePartialData })
+    const responseJson = await makeConsolidatedViewRequest(request, query, {
+      toleratedPaths,
+      hasUsablePartialData,
+      retryOptions
+    })
 
     if (!responseJson.errors?.length) {
       log(LogCodes.SYSTEM.CONSOLIDATED_VIEW_SUCCESS, { sbi }, request)
     }
 
-    return formatResponse(responseJson)
+    const result = formatResponse(responseJson)
+    if (refreshAccountBar) {
+      await cacheAccountBarNames(request, responseJson.data, { errors: responseJson.errors })
+    }
+    return result
   } catch (error) {
     if (error instanceof ConsolidatedViewError) {
       throw error
@@ -262,6 +279,54 @@ async function fetchFromConsolidatedView(request, { query, formatResponse, toler
         reason: 'api_error'
       }).from(/** @type {Error} */ (error))
     }
+  }
+}
+
+/**
+ * Load the account bar names on the first signed-in page, then reuse the session's DAL data.
+ * @param {import('@hapi/hapi').Request} request
+ * @param {{ refresh?: boolean }} [options]
+ * @returns {Promise<import('./account-bar-names.js').AccountBarDisplayNames | undefined>}
+ */
+export async function getAccountBarNames(request, { refresh = false } = {}) {
+  const { crn, sbi, sessionId } = request.auth?.credentials ?? {}
+  if (!request.auth?.isAuthenticated || !sbi || !crn || !sessionId) {
+    return undefined
+  }
+
+  const cached = await readAccountBarNames(request)
+  const isComplete = cached?.first !== undefined && cached?.last !== undefined && cached?.organisationName !== undefined
+  if ((!refresh && isComplete) || !config.get('consolidatedView.apiEndpoint')) {
+    return formatAccountBarNames(cached)
+  }
+
+  const query = `
+    query Business {
+      customer(crn: "${escapeGraphQLString(crn)}") {
+        info { name { first last } }
+      }
+      business(sbi: "${escapeGraphQLString(sbi)}") {
+        info { name }
+      }
+    }`
+
+  try {
+    const response = await fetchFromConsolidatedView(request, {
+      query,
+      formatResponse: (/** @type {GraphQLResponse} */ response) => response,
+      retryOptions: { maxAttempts: 1, timeout: 5000 }
+    })
+    const names = await cacheAccountBarNames(request, response.data, {
+      fillMissingOnly: !refresh,
+      errors: response.errors
+    })
+    return formatAccountBarNames(names ?? cached)
+  } catch (error) {
+    logHandledError(error, request, {
+      fallbackCode: LogCodes.SYSTEM.EXTERNAL_API_ERROR,
+      fallbackDetails: { endpoint: 'ConsolidatedView account bar names' }
+    })
+    return formatAccountBarNames(cached)
   }
 }
 
@@ -454,7 +519,7 @@ export async function fetchBusinessAndCustomerInformation(request) {
     return formattedResponse
   }
 
-  return fetchFromConsolidatedView(request, { query, formatResponse })
+  return fetchFromConsolidatedView(request, { query, formatResponse, refreshAccountBar: true })
 }
 
 /**
@@ -545,11 +610,11 @@ export async function fetchBusinessAndCPH(request, { toleratedPaths } = {}) {
     customer: r.data?.customer?.info
   })
 
-  return fetchFromConsolidatedView(request, { query, formatResponse, toleratedPaths })
+  return fetchFromConsolidatedView(request, { query, formatResponse, toleratedPaths, refreshAccountBar: true })
 }
 
 /**
- * @import { AnyFormRequest } from '@defra/forms-engine-plugin/engine/types.js'
+ * @import { AnyFormRequest, AnyRequest } from '@defra/forms-engine-plugin/engine/types.js'
  */
 
 /**

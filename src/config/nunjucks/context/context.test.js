@@ -113,7 +113,10 @@ const createAuthRequest = (credentials, cacheValue = null) => ({
   server: {
     app: {
       cache: {
-        get: vi.fn().mockReturnValue(cacheValue)
+        get: vi.fn((key) => {
+          const value = cacheValue?.[key.split(':').at(-1)]
+          return value !== undefined ? { value } : null
+        })
       }
     }
   }
@@ -295,7 +298,9 @@ describe('context', () => {
         relationshipId: 'rel456',
         sessionId: 'valid-session-id'
       }
-      const request = createAuthRequest(credentials)
+      const names = { first: 'Jane', last: 'Test', organisationName: 'Test Farm' }
+      const request = createAuthRequest(credentials, names)
+      request.path = '/home'
 
       const contextImport = await importContext()
       const contextResult = await contextImport.context(request)
@@ -307,6 +312,11 @@ describe('context', () => {
         name: 'John Doe',
         organisationName: 'Farm 1',
         relationshipId: 'rel456'
+      })
+      expect(contextResult.accountBar).toEqual({
+        sbi: credentials.sbi,
+        name: 'Jane Test',
+        organisationName: 'Test Farm'
       })
     })
 
