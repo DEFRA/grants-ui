@@ -10,6 +10,7 @@ function cacheKey(request) {
     // Keep these writes independent of the auth cache entry and token refresh.
     return `account-bar:${sessionId}:${sbi}:${crn}`
   }
+  return undefined
 }
 
 /**
@@ -45,7 +46,25 @@ async function readSharedNames(request, key) {
     return Object.keys(names).length ? names : undefined
   } catch (error) {
     logCacheError(error, request)
+    return undefined
   }
+}
+
+/**
+ * @param {AccountBarNameParts | null | undefined} customerName
+ * @param {(path: string[]) => boolean} failed
+ * @returns {AccountBarNameParts}
+ */
+function getCustomerNameParts(customerName, failed) {
+  const names = /** @type {AccountBarNameParts} */ ({})
+  const failedName = customerName === null && failed(['customer', 'info', 'name'])
+  for (const part of /** @type {const} */ (['first', 'last'])) {
+    const value = customerName === null ? null : customerName?.[part]
+    if (value !== undefined && !failedName && !failed(['customer', 'info', 'name', part])) {
+      names[part] = typeof value === 'string' ? value.trim() || null : null
+    }
+  }
+  return names
 }
 
 /**
@@ -72,18 +91,11 @@ export async function cacheAccountBarNames(request, data, { fillMissingOnly = fa
           path.every((part, index) => errorPath[index] === part))
     )
 
-  const fresh = /** @type {AccountBarNames} */ ({})
+  const fresh = /** @type {AccountBarNames} */ (getCustomerNameParts(customerName, failed))
   if (businessName !== undefined && !failed(['business', 'info', 'name'])) {
     fresh.organisationName = typeof businessName === 'string' ? businessName.trim() || null : null
   }
 
-  const failedName = customerName === null && failed(['customer', 'info', 'name'])
-  for (const part of /** @type {const} */ (['first', 'last'])) {
-    const value = customerName === null ? null : customerName?.[part]
-    if (value !== undefined && !failedName && !failed(['customer', 'info', 'name', part])) {
-      fresh[part] = typeof value === 'string' ? value.trim() || null : null
-    }
-  }
   if (!Object.keys(fresh).length) {
     return undefined
   }

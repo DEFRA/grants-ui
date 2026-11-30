@@ -283,6 +283,14 @@ async function fetchFromConsolidatedView(
 }
 
 /**
+ * @param {import('./account-bar-names.js').AccountBarNames | undefined} names
+ * @returns {boolean}
+ */
+function hasCompleteAccountBarNames(names) {
+  return names?.first !== undefined && names?.last !== undefined && names?.organisationName !== undefined
+}
+
+/**
  * Load the account bar names on the first signed-in page, then reuse the session's DAL data.
  * @param {import('@hapi/hapi').Request} request
  * @param {{ refresh?: boolean }} [options]
@@ -295,7 +303,7 @@ export async function getAccountBarNames(request, { refresh = false } = {}) {
   }
 
   const cached = await readAccountBarNames(request)
-  const isComplete = cached?.first !== undefined && cached?.last !== undefined && cached?.organisationName !== undefined
+  const isComplete = hasCompleteAccountBarNames(cached)
   if ((!refresh && isComplete) || !config.get('consolidatedView.apiEndpoint')) {
     return formatAccountBarNames(cached)
   }
@@ -313,7 +321,7 @@ export async function getAccountBarNames(request, { refresh = false } = {}) {
   try {
     const response = await fetchFromConsolidatedView(request, {
       query,
-      formatResponse: (/** @type {GraphQLResponse} */ response) => response,
+      formatResponse: (/** @type {GraphQLResponse} */ result) => result,
       retryOptions: { maxAttempts: 1, timeout: 5000 }
     })
     const names = await cacheAccountBarNames(request, response.data, {

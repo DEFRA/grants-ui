@@ -426,10 +426,10 @@ export default class CheckDetailsController extends withTaskContext(QuestionPage
     // Only cache data requested for the signed-in customer and acting business.
     const usesCredential = (entity, identifier) =>
       entities.some(
-        (config) =>
-          config.name === entity &&
-          config.variableName === identifier &&
-          config.variableSource.replace(/^credentials\./, '') === identifier
+        (entityConfig) =>
+          entityConfig.name === entity &&
+          entityConfig.variableName === identifier &&
+          entityConfig.variableSource.replace(/^credentials\./, '') === identifier
       )
     await cacheAccountBarNames(
       request,
