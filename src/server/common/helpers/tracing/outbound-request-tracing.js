@@ -27,14 +27,6 @@ let settings = { header: '', tracedOrigins: new Set() }
 let subscribed = false
 
 /**
- * Origins registered at runtime, such as the Defra ID token and JWKS endpoints
- * read from its OIDC discovery document. Kept apart from `settings` so that
- * re-running setup does not drop them.
- * @type {Set<string>}
- */
-const registeredOrigins = new Set()
-
-/**
  * @param {unknown} value
  * @returns {string | null} The URL origin, or null when the value is not a URL
  */
@@ -64,25 +56,10 @@ const tracedOriginsFromConfig = () =>
  * @returns {string | null} The trace id to send to this origin, if any
  */
 const traceIdFor = (origin) => {
-  if (!origin || !settings.header || !(settings.tracedOrigins.has(origin) || registeredOrigins.has(origin))) {
+  if (!origin || !settings.header || !settings.tracedOrigins.has(origin)) {
     return null
   }
   return getTraceId() || null
-}
-
-/**
- * Adds the origins of the given URLs to the traced origins. Use it for endpoints
- * of a traced service that are only known at runtime (e.g. Defra ID's discovered
- * token and JWKS endpoints). Values that are not URLs are ignored.
- * @param {unknown[]} urls
- */
-export function registerTracedOrigins(urls) {
-  for (const url of urls) {
-    const origin = toOrigin(url)
-    if (origin) {
-      registeredOrigins.add(origin)
-    }
-  }
 }
 
 /**
@@ -145,10 +122,9 @@ export function setupOutboundRequestTracing() {
 }
 
 /**
- * Removes the subscriptions and runtime-registered origins. Used by tests.
+ * Removes the subscriptions. Used by tests.
  */
 export function teardownOutboundRequestTracing() {
-  registeredOrigins.clear()
   if (subscribed) {
     diagnosticsChannel.unsubscribe(UNDICI_REQUEST_CREATE, onUndiciRequestCreate)
     diagnosticsChannel.unsubscribe(HTTP_CLIENT_REQUEST_CREATED, onHttpClientRequestCreated)

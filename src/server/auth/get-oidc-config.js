@@ -1,7 +1,6 @@
 import Wreck from '@hapi/wreck'
 import { config } from '~/src/config/config.js'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
-import { registerTracedOrigins } from '~/src/server/common/helpers/tracing/outbound-request-tracing.js'
 
 // This fetch happens on cold start (auth plugin registration). A
 // single transient blip here crash-loops the container, so give it a bounded
@@ -61,10 +60,6 @@ async function fetchOidcConfig() {
         json: true,
         timeout: OIDC_FETCH_TIMEOUT_MS
       })
-
-      // The token and JWKS endpoints may live on a different origin from the
-      // well-known URL, so trace calls to them as Defra ID calls too.
-      registerTracedOrigins([payload?.token_endpoint, payload?.jwks_uri])
 
       return payload
     } catch (error) {

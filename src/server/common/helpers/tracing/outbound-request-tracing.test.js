@@ -5,7 +5,6 @@ import { tracing } from '@defra/hapi-tracing'
 import { config } from '~/src/config/config.js'
 import {
   onUndiciRequestCreate,
-  registerTracedOrigins,
   setupOutboundRequestTracing,
   teardownOutboundRequestTracing
 } from './outbound-request-tracing.js'
@@ -53,8 +52,6 @@ describe('outbound request tracing', () => {
   let thirdParty
   /** @type {Awaited<ReturnType<typeof startRecordingServer>>} */
   let defraId
-  /** @type {Awaited<ReturnType<typeof startRecordingServer>>} */
-  let defraIdKeys
   /** @type {import('@hapi/hapi').Server} */
   let server
   /** @type {http.Agent} */
@@ -68,7 +65,6 @@ describe('outbound request tracing', () => {
     internal = await startRecordingServer(20)
     thirdParty = await startRecordingServer()
     defraId = await startRecordingServer()
-    defraIdKeys = await startRecordingServer()
     keepAliveAgent = new http.Agent({ keepAlive: true, maxSockets: 1 })
 
     configOverrides = {}
@@ -110,7 +106,6 @@ describe('outbound request tracing', () => {
     await internal.close()
     await thirdParty.close()
     await defraId.close()
-    await defraIdKeys.close()
   })
 
   const injectWithTraceId = (traceId) =>
@@ -161,20 +156,6 @@ describe('outbound request tracing', () => {
     await injectWithTraceId('trace-1')
 
     expect(defraId.received.get('/token')).toBe('trace-1')
-  })
-
-  test('forwards the header to Defra ID endpoints registered from its discovery document', async () => {
-    routeAction = async () => {
-      await Wreck.get(`${defraIdKeys.url}/keys`)
-    }
-
-    await injectWithTraceId('trace-1')
-    expect(defraIdKeys.received.get('/keys')).toBeUndefined()
-
-    registerTracedOrigins([`${defraIdKeys.url}/keys`, undefined, 'not a url'])
-    setupOutboundRequestTracing()
-    await injectWithTraceId('trace-2')
-    expect(defraIdKeys.received.get('/keys')).toBe('trace-2')
   })
 
   test('does not send the header to a third-party service', async () => {
