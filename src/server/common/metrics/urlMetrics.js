@@ -30,8 +30,11 @@ const hostOf = ({ origin, path }) => {
 
 const methodOf = (method) => (typeof method === 'string' && method ? method.toUpperCase() : UNKNOWN)
 
+const ABOVE_STATUS_CODE_RANGE = 600
 const statusClassOf = (statusCode) =>
-  Number.isInteger(statusCode) && statusCode >= 100 && statusCode < 600 ? `${Math.floor(statusCode / 100)}xx` : UNKNOWN
+  Number.isInteger(statusCode) && statusCode >= 100 && statusCode < ABOVE_STATUS_CODE_RANGE
+    ? `${Math.floor(statusCode / 100)}xx`
+    : UNKNOWN
 
 // Undici publishes `request:create` synchronously in the caller's async context, so
 // the Hapi request bound by `bindRequestContext` is available here. As in
@@ -42,43 +45,32 @@ const currentGrantCode = () => currentRequest()?.params?.slug || NON_GRANT_SPECI
 const requestOf = (message) => /** @type {{ request?: object } | undefined} */ (message)?.request
 
 /**
- * Times outbound Undici (and therefore Node `fetch`) requests from creation until the
- * response body is received or the request fails, recording each as a single
- * {@link OUTBOUND_CALL_METRIC} `millis` metric with these dimensions:
- *
- * - `host`: the called host and port, for example `grants-ui-backend:3001`
- * - `method`: the HTTP method
- * - `statusClass`: `2xx` to `5xx`, `error` for failed requests, or `UNKNOWN`
- * - `grantCode`: the grant journey that made the call, or {@link NON_GRANT_SPECIFIC}
- *
- * Each Undici request is tracked separately, so redirects produce one metric per hop.
+ * A throwing diagnostics channel subscriber becomes an uncaught exception, so
+ * metrics failures are logged and never allowed to reach the request.
+ * @param {(message: unknown) => void} handler
+ * @returns {(message: unknown, channelName: string | symbol) => void}
+ */
+const withFailureLogging = (handler) => (message, channelName) => {
+  try {
+    handler(message)
+  } catch (error) {
+    logHandledError(error, undefined, {
+      fallbackCode: LogCodes.SYSTEM.OUTBOUND_CALL_METRICS_FAILED,
+      fallbackDetails: { channel: String(channelName) }
+    })
+  }
+}
+
+/**
+ * Turns Undici request lifecycle events into metrics: tracks each request from
+ * `create`, notes its status code on `headers`, and records it on `trailers` or `error`.
  * @param {object} options
  * @param {Pick<import('@defra/cdp-metrics').Metrics, 'millis'>} options.metrics
- * @param {() => number} [options.now]
- * @param {Pick<typeof diagnosticsChannel, 'subscribe' | 'unsubscribe'>} [options.channels]
+ * @param {() => number} options.now
  */
-export function createOutboundCallMetrics({ metrics, now = () => performance.now(), channels = diagnosticsChannel }) {
+function createRequestTracker({ metrics, now }) {
   /** @type {Map<object, { startedAt: number, host: string, method: string, grantCode: string, statusCode?: number }>} */
   const requests = new Map()
-  /** @type {Array<[string, (message: unknown, channelName: string | symbol) => void]>} */
-  let subscriptions = []
-
-  /**
-   * A throwing diagnostics channel subscriber becomes an uncaught exception, so
-   * metrics failures are logged and never allowed to reach the request.
-   * @param {(message: unknown) => void} handler
-   * @returns {(message: unknown, channelName: string | symbol) => void}
-   */
-  const withFailureLogging = (handler) => (message, channelName) => {
-    try {
-      handler(message)
-    } catch (error) {
-      logHandledError(error, undefined, {
-        fallbackCode: LogCodes.SYSTEM.OUTBOUND_CALL_METRICS_FAILED,
-        fallbackDetails: { channel: String(channelName) }
-      })
-    }
-  }
 
   const record = (request, statusClass) => {
     const entry = request && requests.get(request)
@@ -125,15 +117,45 @@ export function createOutboundCallMetrics({ metrics, now = () => performance.now
     record(requestOf(message), ERROR_STATUS_CLASS)
   })
 
+  return {
+    handleCreateDiagnosticEvent,
+    handleHeadersDiagnosticEvent,
+    handleTrailersDiagnosticEvent,
+    handleErrorDiagnosticEvent,
+    requests
+  }
+}
+
+/**
+ * Times outbound Undici (and therefore Node `fetch`) requests from creation until the
+ * response body is received or the request fails, recording each as a single
+ * {@link OUTBOUND_CALL_METRIC} `millis` metric with these dimensions:
+ *
+ * - `host`: the called host and port, for example `grants-ui-backend:3001`
+ * - `method`: the HTTP method
+ * - `statusClass`: `2xx` to `5xx`, `error` for failed requests, or `UNKNOWN`
+ * - `grantCode`: the grant journey that made the call, or {@link NON_GRANT_SPECIFIC}
+ *
+ * Each Undici request is tracked separately, so redirects produce one metric per hop.
+ * @param {object} options
+ * @param {Pick<import('@defra/cdp-metrics').Metrics, 'millis'>} options.metrics
+ * @param {() => number} [options.now]
+ * @param {Pick<typeof diagnosticsChannel, 'subscribe' | 'unsubscribe'>} [options.channels]
+ */
+export function createOutboundCallMetrics({ metrics, now = () => performance.now(), channels = diagnosticsChannel }) {
+  const tracker = createRequestTracker({ metrics, now })
+  /** @type {Array<[string, (message: unknown, channelName: string | symbol) => void]>} */
+  let subscriptions = []
+
   function install() {
     if (subscriptions.length) {
       return api
     }
     subscriptions = [
-      [CHANNELS.create, handleCreateDiagnosticEvent],
-      [CHANNELS.headers, handleHeadersDiagnosticEvent],
-      [CHANNELS.trailers, handleTrailersDiagnosticEvent],
-      [CHANNELS.error, handleErrorDiagnosticEvent]
+      [CHANNELS.create, tracker.handleCreateDiagnosticEvent],
+      [CHANNELS.headers, tracker.handleHeadersDiagnosticEvent],
+      [CHANNELS.trailers, tracker.handleTrailersDiagnosticEvent],
+      [CHANNELS.error, tracker.handleErrorDiagnosticEvent]
     ]
     for (const [name, handler] of subscriptions) {
       channels.subscribe(name, handler)
@@ -146,18 +168,10 @@ export function createOutboundCallMetrics({ metrics, now = () => performance.now
       channels.unsubscribe(name, handler)
     }
     subscriptions = []
-    requests.clear()
+    tracker.requests.clear()
   }
 
-  const api = {
-    install,
-    uninstall,
-    handleCreateDiagnosticEvent,
-    handleHeadersDiagnosticEvent,
-    handleTrailersDiagnosticEvent,
-    handleErrorDiagnosticEvent,
-    requests
-  }
+  const api = { install, uninstall, ...tracker }
   return api
 }
 
