@@ -3,6 +3,7 @@ import diagnosticsChannel from 'node:diagnostics_channel'
 import Hapi from '@hapi/hapi'
 import { tracing } from '@defra/hapi-tracing'
 import { config } from '~/src/config/config.js'
+import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import {
   onUndiciRequestCreate,
   setupOutboundRequestTracing,
@@ -217,6 +218,28 @@ describe('outbound request tracing', () => {
     await injectWithTraceId('trace-1')
 
     expect(fakeRequest.addHeader).toHaveBeenCalledWith(TRACING_HEADER, 'trace-1')
+  })
+
+  test('logs the resolved allowlist: each traced service with its origin, and those with no URL', () => {
+    configOverrides['consolidatedView.apiEndpoint'] = 'not a url'
+    configOverrides['landGrants.grantsServiceApiEndpoint'] = 'https://land-grants.example/api/v1'
+    configOverrides['scoring.serviceUrl'] = 'https://scoring.example'
+    configOverrides['agreements.uiUrl'] = ''
+    vi.mocked(log).mockClear()
+
+    setupOutboundRequestTracing()
+
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledWith(LogCodes.SYSTEM.OUTBOUND_TRACING_ALLOWLIST, {
+      header: TRACING_HEADER,
+      traced: [
+        `GAS (${internal.url})`,
+        'Land Grants API (https://land-grants.example)',
+        'Grant Scoring API (https://scoring.example)',
+        `Defra ID (${defraId.url})`
+      ],
+      notConfigured: ['Grants UI Backend', 'DAL / Consolidated View', 'Agreements UI']
+    })
   })
 
   test('subscribes only once when set up twice', () => {

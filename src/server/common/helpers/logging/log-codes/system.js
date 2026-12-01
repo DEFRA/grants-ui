@@ -47,6 +47,11 @@ export const SYSTEM = {
     level: 'info',
     messageFunc: (messageOptions) => `Startup phase: ${messageOptions.phase} - ${messageOptions.status}`
   },
+  OUTBOUND_TRACING_ALLOWLIST: {
+    level: 'info',
+    messageFunc: (messageOptions) =>
+      `Outbound request tracing: header=${messageOptions.header} | traced=${messageOptions.traced?.join(', ') || 'none'} | notConfigured=${messageOptions.notConfigured?.join(', ') || 'none'}`
+  },
   PLUGIN_REGISTRATION: {
     level: 'debug',
     messageFunc: (messageOptions) => `Plugin registration: ${messageOptions.pluginName} - ${messageOptions.status}`

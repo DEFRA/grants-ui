@@ -117,6 +117,22 @@ describe('LogCodes', () => {
       ],
       ['STARTUP_PHASE', 'info', { phase: 'plugins', status: 'completed' }, 'Startup phase: plugins - completed'],
       [
+        'OUTBOUND_TRACING_ALLOWLIST',
+        'info',
+        {
+          header: 'x-cdp-request-id',
+          traced: ['GAS (https://gas.example)', 'Defra ID (https://id.example)'],
+          notConfigured: ['Grants UI Backend']
+        },
+        'Outbound request tracing: header=x-cdp-request-id | traced=GAS (https://gas.example), Defra ID (https://id.example) | notConfigured=Grants UI Backend'
+      ],
+      [
+        'OUTBOUND_TRACING_ALLOWLIST with nothing missing',
+        'info',
+        { header: 'x-cdp-request-id', traced: [], notConfigured: [] },
+        'Outbound request tracing: header=x-cdp-request-id | traced=none | notConfigured=none'
+      ],
+      [
         'PLUGIN_REGISTRATION',
         'debug',
         { pluginName: 'auth-plugin', status: 'registered' },

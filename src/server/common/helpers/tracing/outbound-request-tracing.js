@@ -1,22 +1,24 @@
 import diagnosticsChannel from 'node:diagnostics_channel'
 import { getTraceId } from '@defra/hapi-tracing'
 import { config } from '~/src/config/config.js'
+import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 
 /**
- * Config keys holding the endpoints of the services that receive the tracing
- * header: the internal (CDP) services plus Defra ID. Other third-party services
- * (Entra, OS, AWS) are deliberately absent: the header is never sent to them.
- * To trace a new internal service, add its endpoint config key here.
+ * The services that receive the tracing header, by name, with the config key
+ * holding each one's endpoint: the internal (CDP) services plus Defra ID.
+ * Other third-party services (Entra, OS, AWS) are deliberately absent: the
+ * header is never sent to them. To trace a new internal service, add it here.
+ * @type {Readonly<Record<string, string>>}
  */
-export const TRACED_ENDPOINT_CONFIG_KEYS = [
-  'session.cache.apiEndpoint', // Grants UI Backend
-  'gas.apiEndpoint', // GAS
-  'consolidatedView.apiEndpoint', // DAL / Consolidated View
-  'landGrants.grantsServiceApiEndpoint', // Land Grants API
-  'scoring.serviceUrl', // Grant Scoring API
-  'agreements.uiUrl', // Agreements UI
-  'defraId.wellKnownUrl' // Defra ID (OIDC discovery)
-]
+export const TRACED_ENDPOINT_CONFIG_KEYS = Object.freeze({
+  'Grants UI Backend': 'session.cache.apiEndpoint',
+  GAS: 'gas.apiEndpoint',
+  'DAL / Consolidated View': 'consolidatedView.apiEndpoint',
+  'Land Grants API': 'landGrants.grantsServiceApiEndpoint',
+  'Grant Scoring API': 'scoring.serviceUrl',
+  'Agreements UI': 'agreements.uiUrl',
+  'Defra ID': 'defraId.wellKnownUrl'
+})
 
 const UNDICI_REQUEST_CREATE = 'undici:request:create'
 const HTTP_CLIENT_REQUEST_CREATED = 'http.client.request.created'
@@ -43,14 +45,14 @@ const toOrigin = (value) => {
 }
 
 /**
- * @returns {Set<string>} Origins of the configured internal services
+ * @returns {{ name: string, origin: string | null }[]} Each traced service with
+ * the origin of its configured endpoint, or null when it has no URL configured
  */
-const tracedOriginsFromConfig = () =>
-  new Set(
-    TRACED_ENDPOINT_CONFIG_KEYS.map((key) => toOrigin(config.get(key))).filter(
-      /** @returns {origin is string} */ (origin) => origin !== null
-    )
-  )
+const resolveTracedServices = () =>
+  Object.entries(TRACED_ENDPOINT_CONFIG_KEYS).map(([name, key]) => ({
+    name,
+    origin: toOrigin(config.get(key))
+  }))
 
 /**
  * @param {string | null} origin
@@ -108,13 +110,21 @@ export const onHttpClientRequestCreated = (message) => {
  * Forwards the tracing header (by default `x-cdp-request-id`) of the current
  * request on every outgoing HTTP call to a configured traced service, made
  * with fetch/undici or node:http. Calls outside a request carry no header.
- * Safe to call more than once: it subscribes only once and refreshes settings.
+ * Logs the resolved allowlist. Safe to call more than once: it subscribes only
+ * once and refreshes settings.
  */
 export function setupOutboundRequestTracing() {
+  const services = resolveTracedServices()
   settings = {
     header: config.get('tracing.header'),
-    tracedOrigins: tracedOriginsFromConfig()
+    tracedOrigins: new Set(services.flatMap(({ origin }) => (origin ? [origin] : [])))
   }
+
+  log(LogCodes.SYSTEM.OUTBOUND_TRACING_ALLOWLIST, {
+    header: settings.header,
+    traced: services.flatMap(({ name, origin }) => (origin ? [`${name} (${origin})`] : [])),
+    notConfigured: services.flatMap(({ name, origin }) => (origin ? [] : [name]))
+  })
 
   if (!subscribed) {
     diagnosticsChannel.subscribe(UNDICI_REQUEST_CREATE, onUndiciRequestCreate)
