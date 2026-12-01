@@ -278,17 +278,26 @@ async function fetchFromConsolidatedView(
 }
 
 /**
+ * @param {import('@hapi/hapi').Request} request
+ * @returns {boolean}
+ */
+function hasAccountBarIdentity(request) {
+  const { crn, sbi, sessionId } = request.auth?.credentials ?? {}
+  return Boolean(request.auth?.isAuthenticated && sbi && crn && sessionId)
+}
+
+/**
  * Load the account bar names on the first signed-in page, then reuse the session's DAL data.
  * @param {import('@hapi/hapi').Request} request
  * @param {{ refresh?: boolean }} [options]
  * @returns {Promise<import('./account-bar-names.js').AccountBarNames | undefined>}
  */
 export async function getAccountBarNames(request, { refresh = false } = {}) {
-  const { crn, sbi, sessionId } = request.auth?.credentials ?? {}
-  if (!request.auth?.isAuthenticated || !sbi || !crn || !sessionId) {
+  if (!hasAccountBarIdentity(request)) {
     return undefined
   }
 
+  const { crn, sbi } = request.auth.credentials
   const cached = await readAccountBarNames(request)
   // Even an explicit refresh observes the short cooldown after a failed lookup.
   if (cached === null || (!refresh && cached !== undefined) || !config.get('consolidatedView.apiEndpoint')) {

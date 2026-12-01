@@ -67,6 +67,20 @@ describe('Consolidated View Service - Parcels and business', () => {
 
     afterEach(() => vi.useRealTimers())
 
+    it.each([
+      ['unauthenticated', false, {}],
+      ['missing an SBI', true, { sbi: undefined }],
+      ['missing a CRN', true, { crn: undefined }],
+      ['missing a session ID', true, { sessionId: undefined }]
+    ])('skips the lookup when %s', async (_scenario, isAuthenticated, credentials) => {
+      const request = signedInRequest(new Map(), credentials)
+      request.auth.isAuthenticated = isAuthenticated
+
+      await expect(getAccountBarNames(request)).resolves.toBeUndefined()
+      expect(mockFetchInstance).not.toHaveBeenCalled()
+      expect(request.server.app.cache.set).not.toHaveBeenCalled()
+    })
+
     it('fetches only names and reuses one entry across requests', async () => {
       const cache = new Map()
       respondWithNames()
