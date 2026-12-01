@@ -9,6 +9,7 @@ import { buildServiceBranding } from '~/src/config/nunjucks/context/build-servic
 import { pageSubmitButtonText } from '~/src/config/nunjucks/page-config.js'
 import { buildFeedbackSurveyUrl } from '~/src/server/common/helpers/feedback-survey.js'
 import { debug, LogCodes } from '~/src/server/common/helpers/logging/log.js'
+import { getAccountBarNames } from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
 
 const assetPath = config.get('assetPath')
 const manifestPath = path.join(config.get('root'), '.public/assets-manifest.json')
@@ -204,10 +205,15 @@ export async function context(request) {
 
     loadWebpackManifest(request)
     const auth = usersDetails(request)
+    const accountBar =
+      request && auth.isAuthenticated && auth.sbi && request.path !== '/auth/sign-out'
+        ? { sbi: auth.sbi, ...(await getAccountBarNames(request)) }
+        : undefined
 
     return {
       ...buildSuccessContext(auth, request, serviceName, cookiePolicyUrl, cookieConsentExpiryDays, formMetadata),
-      ...serviceBranding
+      ...serviceBranding,
+      ...(accountBar && { accountBar })
     }
   } catch (error) {
     debug(

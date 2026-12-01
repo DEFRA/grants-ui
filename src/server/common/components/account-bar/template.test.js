@@ -14,4 +14,12 @@ describe('Account Bar Component', () => {
     expect($accountBar('.defra-account-bar').text()).toContain('Single business identifier (SBI): 800000602')
     expect($accountBar('.defra-account-bar').text()).toContain('John Doe')
   })
+
+  test('keeps the SBI and sign-out link visible if DAL names are unavailable', () => {
+    const $ = renderAccountBar({ sbi: '800000602' })
+
+    expect($('.defra-account-bar').text()).toContain('Single business identifier (SBI): 800000602')
+    expect($('a[href="/auth/sign-out"]').text()).toBe('Sign out')
+    expect($('.defra-account-bar .govuk-visually-hidden')).toHaveLength(0)
+  })
 })

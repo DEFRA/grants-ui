@@ -90,6 +90,17 @@ describe('parcel view before the page modules load', () => {
 })
 
 describe('map-select-parcel.html', () => {
+  it('uses the DAL business name in both the account bar and parcel sidebar', () => {
+    const $ = renderPage({
+      accountBar: { organisationName: 'DAL Farm', name: 'Jane Test', sbi: '800000001' },
+      auth: { organisationName: 'Defra ID Farm', name: 'Defra ID User' }
+    })
+
+    expect($('#parcel-map-totals caption').text().trim()).toBe('DAL Farm')
+    expect($('.defra-account-bar').text()).toContain('DAL Farm')
+    expect($.root().text()).not.toContain('Defra ID Farm')
+  })
+
   it('shows a list-only hint without JavaScript, with map wording hidden until enhancement', () => {
     const $ = renderPage()
     const hint = $('#parcel-selection-hint').clone()
