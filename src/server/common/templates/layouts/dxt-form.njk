@@ -44,13 +44,7 @@
     {% endif %}
   </div>
 
-  {{
-    defraAccountBar({
-      organisationName: auth.organisationName,
-      sbi: auth.sbi | default(""),
-      name: auth.name
-    })
-  }}
+  {{ defraAccountBar(accountBar) }}
 
   <input type="hidden" id="csrf-token" value="{{ crumb }}" />
 {% endblock %}

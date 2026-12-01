@@ -102,13 +102,7 @@
   {% endif %}
 
   {% if not hideAccountBar %}
-    {{
-      defraAccountBar({
-        organisationName: auth.organisationName,
-        sbi: auth.sbi | default(""),
-        name: auth.name
-      })
-    }}
+    {{ defraAccountBar(accountBar) }}
   {% endif %}
 {% endblock %}
 

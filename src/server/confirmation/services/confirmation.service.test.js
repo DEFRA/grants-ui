@@ -110,9 +110,9 @@ describe('ConfirmationService', () => {
       expect(result.isDevelopmentMode).toBe(true)
       expect(result.formTitle).toBe('Test Form')
       expect(result.formSlug).toBe('/test-form')
-      expect(result.auth.name).toBe('Dev Mode User')
-      expect(result.auth.organisationName).toBe('Dev Mode Organisation')
-      expect(result.auth.sbi).toBe('999999999')
+      expect(result.accountBar.name).toBe('Dev Mode User')
+      expect(result.accountBar.organisationName).toBe('Dev Mode Organisation')
+      expect(result.accountBar.sbi).toBe('999999999')
     })
   })
 
