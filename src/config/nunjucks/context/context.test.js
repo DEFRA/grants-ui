@@ -113,10 +113,7 @@ const createAuthRequest = (credentials, cacheValue = null) => ({
   server: {
     app: {
       cache: {
-        get: vi.fn((key) => {
-          const value = cacheValue?.[key.split(':').at(-1)]
-          return value !== undefined ? { value } : null
-        })
+        get: vi.fn(() => (cacheValue ? { names: cacheValue } : null))
       }
     }
   }
@@ -298,7 +295,7 @@ describe('context', () => {
         relationshipId: 'rel456',
         sessionId: 'valid-session-id'
       }
-      const names = { first: 'Jane', last: 'Test', organisationName: 'Test Farm' }
+      const names = { name: 'Jane Test', organisationName: 'Test Farm' }
       const request = createAuthRequest(credentials, names)
       request.path = '/home'
 

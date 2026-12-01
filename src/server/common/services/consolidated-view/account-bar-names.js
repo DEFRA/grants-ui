@@ -1,49 +1,36 @@
 import { logHandledError } from '../../helpers/logging/handled-error.js'
 import { LogCodes } from '../../helpers/logging/log.js'
 
-const fields = /** @type {const} */ (['organisationName', 'first', 'last'])
+const FAILURE_CACHE_TTL = 30_000
 
 /** @param {AnyRequest} request */
 function cacheKey(request) {
   const { sessionId, sbi, crn } = request.auth?.credentials ?? {}
   if (request.auth?.isAuthenticated && sessionId && sbi && crn) {
-    // Keep these writes independent of the auth cache entry and token refresh.
     return `account-bar:${sessionId}:${sbi}:${crn}`
   }
   return undefined
 }
 
 /**
+ * Undefined is a cache miss; null is a recent failed lookup.
  * @param {AnyRequest} request
- * @returns {Promise<AccountBarNames | undefined>}
+ * @returns {Promise<AccountBarNames | null | undefined>}
  */
 export async function readAccountBarNames(request) {
   const key = cacheKey(request)
   if (!key) {
     return undefined
   }
-
-  return request.app.accountBarNames ?? readSharedNames(request, key)
-}
-
-/**
- * @param {AnyRequest} request
- * @param {string} key
- * @returns {Promise<AccountBarNames | undefined>}
- */
-async function readSharedNames(request, key) {
+  if (request.app.accountBarNames !== undefined) {
+    return request.app.accountBarNames
+  }
   try {
-    const entries = await Promise.all(
-      fields.map(async (field) => {
-        const cached = /** @type {{ value: string | null } | null | undefined} */ (
-          await request.server.app.cache.get(`${key}:${field}`)
-        )
-        // Wrap values so an explicit null is distinct from a cache miss.
-        return cached ? /** @type {const} */ ([field, cached.value]) : undefined
-      })
+    const cached = /** @type {{ names: AccountBarNames | null } | null | undefined} */ (
+      await request.server.app.cache.get(key)
     )
-    const names = Object.fromEntries(entries.filter((entry) => entry !== undefined))
-    return Object.keys(names).length ? names : undefined
+    request.app.accountBarNames = cached?.names
+    return request.app.accountBarNames
   } catch (error) {
     logCacheError(error, request)
     return undefined
@@ -51,88 +38,22 @@ async function readSharedNames(request, key) {
 }
 
 /**
- * @param {AccountBarNameParts | null | undefined} customerName
- * @param {(path: string[]) => boolean} failed
- * @returns {AccountBarNameParts}
- */
-function getCustomerNameParts(customerName, failed) {
-  const names = /** @type {AccountBarNameParts} */ ({})
-  const failedName = customerName === null && failed(['customer', 'info', 'name'])
-  for (const part of /** @type {const} */ (['first', 'last'])) {
-    const value = customerName === null ? null : customerName?.[part]
-    if (value !== undefined && !failedName && !failed(['customer', 'info', 'name', part])) {
-      names[part] = typeof value === 'string' ? value.trim() || null : null
-    }
-  }
-  return names
-}
-
-/**
+ * Only the dedicated names query writes this entry. Cache failures briefly so
+ * subsequent pages can render SBI-only without waiting for another DAL lookup.
  * @param {AnyRequest} request
- * @param {{ business?: { info?: { name?: string | null } }, customer?: { info?: { name?: AccountBarNameParts | null } } } | undefined} data
- * @param {{ fillMissingOnly?: boolean, errors?: GraphQLError[] }} [options]
- * @returns {Promise<AccountBarNames | undefined>}
+ * @param {AccountBarNames | null} names
  */
-export async function cacheAccountBarNames(request, data, { fillMissingOnly = false, errors = [] } = {}) {
+export async function cacheAccountBarNames(request, names) {
   const key = cacheKey(request)
   if (!key) {
-    return undefined
+    return
   }
-
-  const businessName = data?.business?.info?.name
-  const customerName = data?.customer?.info?.name
-  // A failed field (or its parent) must not clear a previously resolved value.
-  /** @param {string[]} path */
-  const failed = (path) =>
-    errors.some(
-      ({ path: errorPath }) =>
-        errorPath &&
-        (errorPath.every((part, index) => path[index] === part) ||
-          path.every((part, index) => errorPath[index] === part))
-    )
-
-  const fresh = /** @type {AccountBarNames} */ (getCustomerNameParts(customerName, failed))
-  if (businessName !== undefined && !failed(['business', 'info', 'name'])) {
-    fresh.organisationName = typeof businessName === 'string' ? businessName.trim() || null : null
-  }
-
-  if (!Object.keys(fresh).length) {
-    return undefined
-  }
-
-  // Use the current shared values for merging, rather than an older request snapshot.
-  const cached = { ...request.app.accountBarNames, ...(await readSharedNames(request, key)) }
-  const names = fillMissingOnly ? { ...fresh, ...cached } : { ...cached, ...fresh }
   request.app.accountBarNames = names
-
   try {
-    // Each field is independent: never write a value absent from this DAL response.
-    await Promise.all(
-      fields
-        .filter((field) => fresh[field] !== undefined && (!fillMissingOnly || cached[field] === undefined))
-        .map((field) => request.server.app.cache.set(`${key}:${field}`, { value: fresh[field] }))
-    )
+    // Wrap null to distinguish a failed lookup from a Catbox cache miss.
+    await request.server.app.cache.set(key, { names }, names === null ? FAILURE_CACHE_TTL : undefined)
   } catch (error) {
     logCacheError(error, request)
-  }
-  return names
-}
-
-/**
- * The account bar always displays first and last, independently of a scheme's query.
- * @param {AccountBarNames | undefined} names
- * @returns {AccountBarDisplayNames | undefined}
- */
-export function formatAccountBarNames(names) {
-  if (!names) {
-    return undefined
-  }
-  return {
-    organisationName: names.organisationName,
-    name:
-      names.first !== undefined || names.last !== undefined
-        ? [names.first, names.last].filter(Boolean).join(' ') || null
-        : undefined
   }
 }
 
@@ -142,10 +63,9 @@ export async function clearAccountBarNames(request) {
   if (!key) {
     return
   }
-
   delete request.app.accountBarNames
   try {
-    await Promise.all(fields.map((field) => request.server.app.cache.drop(`${key}:${field}`)))
+    await request.server.app.cache.drop(key)
   } catch (error) {
     logCacheError(error, request)
   }
@@ -162,7 +82,4 @@ function logCacheError(error, request) {
 }
 
 /** @import { AnyRequest } from '@defra/forms-engine-plugin/engine/types.js' */
-/** @import { GraphQLError } from './consolidated-view.service.js' */
-/** @typedef {{ first?: string | null, last?: string | null }} AccountBarNameParts */
-/** @typedef {AccountBarNameParts & { organisationName?: string | null }} AccountBarNames */
-/** @typedef {{ name?: string | null, organisationName?: string | null }} AccountBarDisplayNames */
+/** @typedef {{ name: string | null, organisationName: string | null }} AccountBarNames */

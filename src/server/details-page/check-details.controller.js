@@ -5,7 +5,7 @@ import {
   executeConfigDrivenQuery,
   getAccountBarNames
 } from '../common/services/consolidated-view/consolidated-view.service.js'
-import { cacheAccountBarNames, clearAccountBarNames } from '../common/services/consolidated-view/account-bar-names.js'
+import { clearAccountBarNames } from '../common/services/consolidated-view/account-bar-names.js'
 import { log, LogCodes } from '../common/helpers/logging/log.js'
 import { logHandledError } from '../common/helpers/logging/handled-error.js'
 import { mergeAdditionalAnswers } from '../common/helpers/state/additional-answers-helper.js'
@@ -421,24 +421,6 @@ export default class CheckDetailsController extends withTaskContext(QuestionPage
     const toleratedPaths = detailsConfig.toleratedFailurePaths ?? this.model.def.metadata?.toleratedFailurePaths
     const query = buildGraphQLQuery(detailsConfig.query, request)
     const response = await executeConfigDrivenQuery(request, query, { toleratedPaths })
-
-    const entities = detailsConfig.query.entities ?? []
-    // Only cache data requested for the signed-in customer and acting business.
-    const usesCredential = (entity, identifier) =>
-      entities.some(
-        (entityConfig) =>
-          entityConfig.name === entity &&
-          entityConfig.variableName === identifier &&
-          entityConfig.variableSource.replace(/^credentials\./, '') === identifier
-      )
-    await cacheAccountBarNames(
-      request,
-      {
-        business: usesCredential('business', 'sbi') ? response.data?.business : undefined,
-        customer: usesCredential('customer', 'crn') ? response.data?.customer : undefined
-      },
-      { errors: response.errors }
-    )
 
     const mappedData = mapResponse(detailsConfig.responseMapping, response)
     const sections = processSections(detailsConfig.displaySections, mappedData, request)

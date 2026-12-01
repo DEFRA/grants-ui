@@ -314,7 +314,7 @@ describe('CheckDetailsController', () => {
       mockRequest.query = method === 'GET' ? { updateDetailsOnSfd: 'true' } : {}
       mockRequest.auth.credentials.currentRelationshipId = 'REL123'
       mockRequest.auth.credentials.sessionId = 'session-1'
-      mockRequest.app.accountBarNames = { first: 'John', last: 'Smith', organisationName: 'Original Farm' }
+      mockRequest.app.accountBarNames = { name: 'John Smith', organisationName: 'Original Farm' }
       const events = []
       const cache = {
         drop: vi.fn(async () => {
@@ -338,10 +338,8 @@ describe('CheckDetailsController', () => {
         checkDetailsChangesPending: true
       })
       expect(mockH.redirect).toHaveBeenCalledWith('http://localhost:3000/sfd/update-sbi?source=grants&ssoOrgId=REL123')
-      for (const field of ['organisationName', 'first', 'last']) {
-        expect(cache.drop).toHaveBeenCalledWith(`account-bar:session-1:SBI123456:9000000603:${field}`)
-      }
-      expect(events).toEqual(['cleared', 'cleared', 'cleared', 'redirected'])
+      expect(cache.drop).toHaveBeenCalledExactlyOnceWith('account-bar:session-1:SBI123456:9000000603')
+      expect(events).toEqual(['cleared', 'redirected'])
       expect(mockRequest.app).not.toHaveProperty('accountBarNames')
       expect(mockH.view).not.toHaveBeenCalled()
       expect(result).toBe('mocked-redirect')
@@ -350,7 +348,7 @@ describe('CheckDetailsController', () => {
     it('preserves cached account bar names when the SFD URL is invalid', async () => {
       vi.mocked(config.get).mockReturnValue('invalid-url')
       mockRequest.auth.credentials.sessionId = 'session-1'
-      const names = { first: 'John', last: 'Smith', organisationName: 'Original Farm' }
+      const names = { name: 'John Smith', organisationName: 'Original Farm' }
       mockRequest.app.accountBarNames = names
       const cache = { drop: vi.fn() }
       mockRequest.server = { app: { cache } }
@@ -699,35 +697,6 @@ describe('CheckDetailsController', () => {
   })
 
   describe('fetchAndProcessData', () => {
-    it('refreshes the names for the acting business and signed-in customer', async () => {
-      const cache = { get: vi.fn(), set: vi.fn() }
-      mockRequest.server = { app: { cache } }
-      mockRequest.auth.credentials.sessionId = 'session-1'
-      vi.mocked(executeConfigDrivenQuery).mockResolvedValue({
-        data: {
-          business: { info: { name: 'Updated Farm' } },
-          customer: { info: { name: { first: 'Jane', last: 'Test' } } }
-        }
-      })
-      const detailsConfig = {
-        ...mockConfig,
-        query: {
-          entities: [
-            { name: 'business', variableName: 'sbi', variableSource: 'credentials.sbi' },
-            { name: 'customer', variableName: 'crn', variableSource: 'credentials.crn' }
-          ]
-        }
-      }
-
-      await controller.fetchAndProcessData(mockRequest, detailsConfig)
-
-      const names = { organisationName: 'Updated Farm', first: 'Jane', last: 'Test' }
-      for (const [field, value] of Object.entries(names)) {
-        expect(cache.set).toHaveBeenCalledWith(`account-bar:session-1:SBI123456:9000000603:${field}`, { value })
-      }
-      expect(mockRequest.app.accountBarNames).toEqual(names)
-    })
-
     it('should build query, call API, map response, and process sections', async () => {
       const result = await controller.fetchAndProcessData(mockRequest, mockConfig)
 
@@ -1171,7 +1140,7 @@ describe('UpdateDetailsPageController', () => {
       }
       mockRequest.auth.isAuthenticated = true
       Object.assign(mockRequest.auth.credentials, { sessionId: 'session-1', sbi: '800000001', crn: '900000001' })
-      mockRequest.app = { accountBarNames: { first: 'John', last: 'Smith', organisationName: 'Original Farm' } }
+      mockRequest.app = { accountBarNames: { name: 'John Smith', organisationName: 'Original Farm' } }
       const events = []
       const cache = {
         drop: vi.fn(async () => {
@@ -1191,10 +1160,8 @@ describe('UpdateDetailsPageController', () => {
       expect(redirectUrl.searchParams.get('source')).toBe('grants')
       expect(redirectUrl.searchParams.getAll('ssoOrgId')).toEqual(['REL123'])
       expect(mockH.view).not.toHaveBeenCalled()
-      for (const field of ['organisationName', 'first', 'last']) {
-        expect(cache.drop).toHaveBeenCalledWith(`account-bar:session-1:800000001:900000001:${field}`)
-      }
-      expect(events).toEqual(['cleared', 'cleared', 'cleared', 'redirected'])
+      expect(cache.drop).toHaveBeenCalledExactlyOnceWith('account-bar:session-1:800000001:900000001')
+      expect(events).toEqual(['cleared', 'redirected'])
       expect(mockRequest.app).not.toHaveProperty('accountBarNames')
       expect(result).toBe('mocked-redirect')
     })

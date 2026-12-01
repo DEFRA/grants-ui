@@ -67,15 +67,11 @@ function createPage(detailsPage = {}, values = new Map()) {
 }
 
 it.each(['layouts/page.njk', 'layouts/dxt-form.njk'])(
-  'renders refreshed DAL names in the account bar and details during the same request with %s',
+  'renders current DAL names in the account bar and details on first load with %s',
   async (baseLayoutPath) => {
     config.set('consolidatedView.apiEndpoint', 'https://dal.example/graphql')
     config.set('consolidatedView.authEnabled', false)
     const { controller, request } = createPage()
-    await cacheAccountBarNames(request, {
-      business: { info: { name: 'Old Farm' } },
-      customer: { info: { name: { first: 'Old', last: 'Name' } } }
-    })
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -134,7 +130,7 @@ it.each(['layouts/page.njk', 'layouts/dxt-form.njk'])(
     expect($('main .govuk-summary-list').text()).toContain('Updated Farm')
     expect($('main .govuk-summary-list').text()).toContain('Dr Jane Alex Test')
     expect($.root().text()).not.toMatch(/Old Farm|Old Name|Defra ID/)
-    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledTimes(2)
   }
 )
 
@@ -156,10 +152,7 @@ it('refreshes the individual name after SFD even if another tab refilled the cac
     responseMapping: { businessName: 'data.business.info.name' },
     displaySections: [{ title: 'Business details', fields: [{ label: 'Business name', sourcePath: 'businessName' }] }]
   })
-  const oldData = {
-    business: { info: { name: 'Old Farm' } },
-    customer: { info: { name: { first: 'John', last: 'Smith' } } }
-  }
+  const oldData = { organisationName: 'Old Farm', name: 'John Smith' }
   await cacheAccountBarNames(request, oldData)
   await clearAccountBarNames(request)
   const otherTab = { ...request, app: { model: request.app.model } }
@@ -193,7 +186,6 @@ it('refreshes the individual name after SFD even if another tab refilled the cac
   expect(JSON.parse(fetch.mock.calls[1][1].body).query).toContain('name { first last }')
   expect(await readAccountBarNames({ ...request, app: {} })).toEqual({
     organisationName: 'Updated Farm',
-    first: 'Jane',
-    last: 'Jones'
+    name: 'Jane Jones'
   })
 })

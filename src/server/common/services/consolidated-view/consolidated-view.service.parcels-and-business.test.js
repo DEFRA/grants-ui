@@ -1,4 +1,6 @@
 import { vi } from 'vitest'
+import { retry } from '../../helpers/retry.js'
+import { log } from '../../helpers/logging/log.js'
 import { mockFetch } from '~/src/__mocks__'
 import {
   fetchBusinessAndCustomerInformation,
@@ -36,18 +38,21 @@ describe('Consolidated View Service - Parcels and business', () => {
   beforeEach(() => resetConsolidatedViewMocks(mockFetchInstance))
 
   describe('getAccountBarNames', () => {
-    function signedInRequest(sessionId = 'session-1', cache = new Map()) {
+    function signedInRequest(cache = new Map(), credentials = {}) {
       return {
         auth: {
           isAuthenticated: true,
-          credentials: { ...mockRequest.auth.credentials, sessionId }
+          credentials: { ...mockRequest.auth.credentials, sessionId: 'session-1', ...credentials }
         },
         app: {},
         server: {
           app: {
             cache: {
-              get: (key) => cache.get(key),
-              set: (key, value) => cache.set(key, value),
+              get: (key) => {
+                const entry = cache.get(key)
+                return entry && entry.expiresAt > Date.now() ? entry.value : undefined
+              },
+              set: vi.fn((key, value, ttl = 3_600_000) => cache.set(key, { value, expiresAt: Date.now() + ttl })),
               drop: (key) => cache.delete(key)
             }
           }
@@ -55,23 +60,23 @@ describe('Consolidated View Service - Parcels and business', () => {
       }
     }
 
-    it('fetches only names and reuses them across requests', async () => {
-      const cache = new Map()
-      mockFetchInstance.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: {
-            business: { info: { name: 'Original Farm' } },
-            customer: { info: { name: { first: 'Jane', last: 'Test' } } }
-          }
-        })
-      })
-      const request = signedInRequest('session-1', cache)
+    const originalNames = { organisationName: 'Original Farm', name: 'Jane Test' }
+    const updatedNames = { organisationName: 'Test Business Ltd', name: 'John Doe' }
+    const respondWithNames = () =>
+      mockFetchInstance.mockResolvedValueOnce({ ok: true, json: async () => mockBusinessCustomerResponse })
 
-      const names = { organisationName: 'Original Farm', name: 'Jane Test' }
-      await expect(getAccountBarNames(request)).resolves.toEqual(names)
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual(names)
+    afterEach(() => vi.useRealTimers())
+
+    it('fetches only names and reuses one entry across requests', async () => {
+      const cache = new Map()
+      respondWithNames()
+      const request = signedInRequest(cache)
+
+      await expect(getAccountBarNames(request)).resolves.toEqual(updatedNames)
+      await expect(getAccountBarNames(request)).resolves.toEqual(updatedNames)
+      await expect(getAccountBarNames(signedInRequest(cache))).resolves.toEqual(updatedNames)
       expect(mockFetchInstance).toHaveBeenCalledTimes(1)
+      expect(cache.size).toBe(1)
 
       const [[, options]] = mockFetchInstance.mock.calls
       const { query } = JSON.parse(options.body)
@@ -81,148 +86,123 @@ describe('Consolidated View Service - Parcels and business', () => {
       expect(query).not.toMatch(/title|middle|address|phone|land|permission/)
     })
 
-    it('refreshes cached names from business details', async () => {
-      const cache = new Map()
-      await cacheAccountBarNames(signedInRequest('session-1', cache), {
-        business: { info: { name: 'Original Farm' } },
-        customer: { info: { name: { first: 'Jane', last: 'Test' } } }
-      })
-      mockFetchInstance.mockResolvedValueOnce({ ok: true, json: async () => mockBusinessCustomerResponse })
-      await fetchBusinessAndCustomerInformation(signedInRequest('session-1', cache))
+    it.each([{ sessionId: 'session-2' }, { sbi: 800000603 }, { crn: 'another-customer' }])(
+      'isolates names when credentials change: %j',
+      async (credentials) => {
+        const cache = new Map()
+        await cacheAccountBarNames(signedInRequest(cache), originalNames)
+        respondWithNames()
 
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual({
-        organisationName: 'Test Business Ltd',
-        name: 'John Doe'
-      })
-      expect(mockFetchInstance).toHaveBeenCalledTimes(1)
-    })
-
-    it('isolates cached names between sessions for the same customer and business', async () => {
-      const cache = new Map()
-      await cacheAccountBarNames(signedInRequest('session-1', cache), {
-        business: { info: { name: 'Original Farm' } },
-        customer: { info: { name: { first: 'Jane', last: 'Test' } } }
-      })
-      mockFetchInstance.mockResolvedValueOnce({ ok: true, json: async () => mockBusinessCustomerResponse })
-
-      await expect(getAccountBarNames(signedInRequest('session-2', cache))).resolves.toEqual({
-        organisationName: 'Test Business Ltd',
-        name: 'John Doe'
-      })
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual({
-        organisationName: 'Original Farm',
-        name: 'Jane Test'
-      })
-      expect(mockFetchInstance).toHaveBeenCalledTimes(1)
-    })
-
-    it('retries on a subsequent request if the DAL lookup failed', async () => {
-      const cache = new Map()
-      mockFetchInstance.mockRejectedValueOnce(new Error('DAL unavailable'))
-      const request = signedInRequest('session-1', cache)
-      await expect(getAccountBarNames(request)).resolves.toBeUndefined()
-      expect(cache.size).toBe(0)
-
-      mockFetchInstance.mockResolvedValueOnce({ ok: true, json: async () => mockBusinessCustomerResponse })
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual({
-        organisationName: 'Test Business Ltd',
-        name: 'John Doe'
-      })
-    })
+        await expect(getAccountBarNames(signedInRequest(cache, credentials))).resolves.toEqual(updatedNames)
+        await expect(getAccountBarNames(signedInRequest(cache))).resolves.toEqual(originalNames)
+        expect(mockFetchInstance).toHaveBeenCalledTimes(1)
+      }
+    )
 
     it.each([
-      [{ business: { info: { name: 'Current Farm' } } }, { organisationName: 'Current Farm', name: 'John Doe' }],
-      [
-        { customer: { info: { name: { first: 'Jane', last: 'Test' } } } },
-        { organisationName: 'Test Business Ltd', name: 'Jane Test' }
-      ],
-      [
-        { business: { info: { name: 'Current Farm' } }, customer: { info: { name: { first: 'Jane' } } } },
-        { organisationName: 'Current Farm', name: 'Jane Doe' }
-      ]
-    ])('fills missing names without replacing already resolved names: %j', async (data, expected) => {
+      ['business and customer', fetchBusinessAndCustomerInformation],
+      ['business and CPH', fetchBusinessAndCPH]
+    ])('leaves cached names alone when fetching %s data', async (_description, fetchDetails) => {
       const cache = new Map()
-      await cacheAccountBarNames(signedInRequest('session-1', cache), data)
-      mockFetchInstance.mockResolvedValueOnce({ ok: true, json: async () => mockBusinessCustomerResponse })
+      await cacheAccountBarNames(signedInRequest(cache), originalNames)
+      respondWithNames()
 
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual(expected)
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual(expected)
+      await fetchDetails(signedInRequest(cache))
+
+      await expect(getAccountBarNames(signedInRequest(cache))).resolves.toEqual(originalNames)
       expect(mockFetchInstance).toHaveBeenCalledTimes(1)
     })
 
-    it('reloads the full account bar after SFD invalidation even when check-details only fetches the business', async () => {
-      const cache = new Map()
-      const outgoingRequest = signedInRequest('session-1', cache)
-      await cacheAccountBarNames(outgoingRequest, {
-        business: { info: { name: 'Original Farm' } },
-        customer: { info: { name: { first: 'Jane', last: 'Test' } } }
-      })
+    it('overwrites the whole entry on an explicit refresh', async () => {
+      const request = signedInRequest()
+      await cacheAccountBarNames(request, originalNames)
+      respondWithNames()
 
-      await clearAccountBarNames(outgoingRequest)
-
-      const returningRequest = signedInRequest('session-1', cache)
-      await cacheAccountBarNames(returningRequest, { business: { info: { name: 'Test Business Ltd' } } })
-      mockFetchInstance.mockResolvedValueOnce({ ok: true, json: async () => mockBusinessCustomerResponse })
-
-      await expect(getAccountBarNames(returningRequest)).resolves.toEqual({
-        organisationName: 'Test Business Ltd',
-        name: 'John Doe'
-      })
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual({
-        organisationName: 'Test Business Ltd',
-        name: 'John Doe'
-      })
+      await expect(getAccountBarNames(request, { refresh: true })).resolves.toEqual(updatedNames)
+      await expect(getAccountBarNames(request)).resolves.toEqual(updatedNames)
       expect(mockFetchInstance).toHaveBeenCalledTimes(1)
     })
 
-    it('keeps partial cached names when loading the missing name fails, then retries', async () => {
+    it('reloads names after SFD invalidation', async () => {
       const cache = new Map()
-      const partial = { organisationName: 'Current Farm' }
-      await cacheAccountBarNames(signedInRequest('session-1', cache), { business: { info: { name: 'Current Farm' } } })
+      const request = signedInRequest(cache)
+      await cacheAccountBarNames(request, originalNames)
+      await clearAccountBarNames(request)
+      respondWithNames()
+
+      await expect(getAccountBarNames(request)).resolves.toEqual(updatedNames)
+      await expect(getAccountBarNames(signedInRequest(cache))).resolves.toEqual(updatedNames)
+      expect(mockFetchInstance).toHaveBeenCalledTimes(1)
+    })
+
+    it('renders SBI-only after a failure without repeated lookups or logs until the cooldown expires', async () => {
+      vi.useFakeTimers()
+      const cache = new Map()
+      const request = signedInRequest(cache)
       mockFetchInstance.mockRejectedValueOnce(new Error('DAL unavailable'))
 
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual(partial)
+      await expect(getAccountBarNames(request)).resolves.toBeUndefined()
+      // A structured error and its cause can each produce a log entry.
+      const failureLogCount = log.mock.calls.length
+      expect(failureLogCount).toBeGreaterThan(0)
+      await expect(getAccountBarNames(request)).resolves.toBeUndefined()
+      await expect(getAccountBarNames(signedInRequest(cache))).resolves.toBeUndefined()
+      await expect(getAccountBarNames(signedInRequest(cache), { refresh: true })).resolves.toBeUndefined()
+      expect(mockFetchInstance).toHaveBeenCalledTimes(1)
+      expect(log).toHaveBeenCalledTimes(failureLogCount)
+      expect(request.server.app.cache.set).toHaveBeenCalledWith(expect.any(String), { names: null }, 30_000)
 
-      mockFetchInstance.mockResolvedValueOnce({ ok: true, json: async () => mockBusinessCustomerResponse })
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual({
-        ...partial,
-        name: 'John Doe'
-      })
+      await vi.advanceTimersByTimeAsync(30_000)
+      respondWithNames()
+      await expect(getAccountBarNames(signedInRequest(cache))).resolves.toEqual(updatedNames)
       expect(mockFetchInstance).toHaveBeenCalledTimes(2)
     })
 
-    it('treats explicit null names as resolved instead of repeatedly fetching them', async () => {
-      const cache = new Map()
-      await cacheAccountBarNames(signedInRequest('session-1', cache), {
-        business: { info: { name: null } },
-        customer: { info: { name: null } }
-      })
+    it('limits a slow names lookup to one second without retrying', async () => {
+      vi.useFakeTimers()
+      const { retry: actualRetry } = await vi.importActual('../../helpers/retry.js')
+      retry.mockImplementationOnce(actualRetry)
+      mockFetchInstance.mockImplementationOnce(() => new Promise(() => {}))
+      const request = signedInRequest()
+      const result = getAccountBarNames(request)
 
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual({
-        organisationName: null,
-        name: null
-      })
-      expect(mockFetchInstance).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1000)
+
+      await expect(result).resolves.toBeUndefined()
+      await expect(getAccountBarNames(request)).resolves.toBeUndefined()
+      expect(mockFetchInstance).toHaveBeenCalledTimes(1)
     })
 
-    it('isolates business names when switching SBI within the same session', async () => {
-      const cache = new Map()
-      const firstBusiness = { organisationName: 'First Farm', name: 'Jane Test' }
-      await cacheAccountBarNames(signedInRequest('session-1', cache), {
-        business: { info: { name: firstBusiness.organisationName } },
-        customer: { info: { name: { first: 'Jane', last: 'Test' } } }
+    it('does not cache a partial GraphQL failure as successful names', async () => {
+      mockFetchInstance.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: { business: { info: { name: 'Farm' } }, customer: null },
+          errors: [{ path: ['customer'], message: 'Unavailable' }]
+        })
       })
-      const secondBusinessRequest = signedInRequest('session-1', cache)
-      secondBusinessRequest.auth.credentials.sbi = 800000603
-      mockFetchInstance.mockResolvedValueOnce({ ok: true, json: async () => mockBusinessCustomerResponse })
+      const request = signedInRequest()
 
-      await expect(getAccountBarNames(secondBusinessRequest)).resolves.toEqual({
-        organisationName: 'Test Business Ltd',
-        name: 'John Doe'
-      })
-      const [[, options]] = mockFetchInstance.mock.calls
-      expect(JSON.parse(options.body).query).toContain('business(sbi: "800000603")')
-      await expect(getAccountBarNames(signedInRequest('session-1', cache))).resolves.toEqual(firstBusiness)
+      await expect(getAccountBarNames(request)).resolves.toBeUndefined()
+      await expect(getAccountBarNames(request)).resolves.toBeUndefined()
+      expect(mockFetchInstance).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      [
+        { business: { info: { name: null } }, customer: { info: { name: null } } },
+        { organisationName: null, name: null }
+      ],
+      [
+        { business: { info: { name: ' Farm ' } }, customer: { info: { name: { first: ' Jane ', last: ' Test ' } } } },
+        { organisationName: 'Farm', name: 'Jane Test' }
+      ]
+    ])('normalises names and caches explicit nulls: %j', async (data, expected) => {
+      const request = signedInRequest()
+      mockFetchInstance.mockResolvedValueOnce({ ok: true, json: async () => ({ data }) })
+
+      await expect(getAccountBarNames(request)).resolves.toEqual(expected)
+      await expect(getAccountBarNames(request)).resolves.toEqual(expected)
       expect(mockFetchInstance).toHaveBeenCalledTimes(1)
     })
   })
