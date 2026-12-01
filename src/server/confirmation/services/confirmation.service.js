@@ -98,7 +98,7 @@ export class ConfirmationService {
         formSlug: url,
         usingSessionData: false,
         // Add dev mode user details as auth strategy is disabled for dev routes
-        auth: {
+        accountBar: {
           name: 'Dev Mode User',
           organisationName: 'Dev Mode Organisation',
           sbi: '999999999'

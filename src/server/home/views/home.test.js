@@ -5,7 +5,8 @@ const renderPage = createPageRenderer(import.meta.url, 'home.njk')
 describe('home.njk', () => {
   test('renders linked grants and their optional descriptions', () => {
     const $ = renderPage({
-      organisationName: 'Test Farm',
+      accountBar: { organisationName: 'Test Farm', name: 'Jane Test', sbi: '800000001' },
+      auth: { organisationName: 'Defra ID Farm', name: 'Defra ID User' },
       grants: [
         { title: 'Farm payments', description: 'Apply for farm payments.', href: '/farm-payments' },
         { title: 'Woodland grant', description: null, href: '/woodland' }
@@ -13,9 +14,12 @@ describe('home.njk', () => {
     })
 
     expect($('h1').text().trim()).toBe('Grants available to you')
-    expect($('.govuk-body').first().text().replace(/\s+/g, ' ').trim()).toBe(
+    expect($('main .govuk-body').first().text().replace(/\s+/g, ' ').trim()).toBe(
       'Select a grant to start or continue an application for Test Farm.'
     )
+    expect($('.defra-account-bar').text()).toContain('Test Farm')
+    expect($('.defra-account-bar').text()).toContain('Jane Test')
+    expect($('.defra-account-bar').text()).not.toContain('Defra ID')
     expect($('a[href="/farm-payments"]').text().trim()).toBe('Farm payments')
     expect($('a[href="/woodland"]').text().trim()).toBe('Woodland grant')
     expect($.root().text()).toContain('Apply for farm payments.')
