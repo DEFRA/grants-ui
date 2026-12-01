@@ -121,8 +121,7 @@ export function setupOutboundRequestTracing() {
   }
 
   log(LogCodes.SYSTEM.OUTBOUND_TRACING_ALLOWLIST, {
-    header: settings.header,
-    traced: services.flatMap(({ name, origin }) => (origin ? [`${name} (${origin})`] : [])),
+    traced: services.flatMap(({ name, origin }) => (origin ? [name] : [])),
     notConfigured: services.flatMap(({ name, origin }) => (origin ? [] : [name]))
   })
 

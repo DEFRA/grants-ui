@@ -220,7 +220,7 @@ describe('outbound request tracing', () => {
     expect(fakeRequest.addHeader).toHaveBeenCalledWith(TRACING_HEADER, 'trace-1')
   })
 
-  test('logs the resolved allowlist: each traced service with its origin, and those with no URL', () => {
+  test('logs the resolved allowlist: each traced service by name, and those with no URL', () => {
     configOverrides['consolidatedView.apiEndpoint'] = 'not a url'
     configOverrides['landGrants.grantsServiceApiEndpoint'] = 'https://land-grants.example/api/v1'
     configOverrides['scoring.serviceUrl'] = 'https://scoring.example'
@@ -231,13 +231,7 @@ describe('outbound request tracing', () => {
 
     expect(log).toHaveBeenCalledTimes(1)
     expect(log).toHaveBeenCalledWith(LogCodes.SYSTEM.OUTBOUND_TRACING_ALLOWLIST, {
-      header: TRACING_HEADER,
-      traced: [
-        `GAS (${internal.url})`,
-        'Land Grants API (https://land-grants.example)',
-        'Grant Scoring API (https://scoring.example)',
-        `Defra ID (${defraId.url})`
-      ],
+      traced: ['GAS', 'Land Grants API', 'Grant Scoring API', 'Defra ID'],
       notConfigured: ['Grants UI Backend', 'DAL / Consolidated View', 'Agreements UI']
     })
   })
