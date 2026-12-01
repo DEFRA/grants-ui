@@ -8,7 +8,7 @@
     {% if grants | length %}
       <p class="govuk-body">
         Select a grant to start or continue an application
-        {% if organisationName %}for {{ organisationName }}{% endif %}.
+        {% if accountBar.organisationName %}for {{ accountBar.organisationName }}{% endif %}.
       </p>
 
       <ul class="govuk-list">

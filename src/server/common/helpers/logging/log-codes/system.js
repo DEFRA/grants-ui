@@ -151,6 +151,10 @@ export const SYSTEM = {
     messageFunc: (messageOptions) =>
       `Failed to clear application state for slug=${messageOptions.slug}, sessionKey=${messageOptions.sessionKey}, error=${messageOptions.errorMessage}`
   },
+  ACCOUNT_BAR_CACHE_ERROR: {
+    level: 'error',
+    messageFunc: (messageOptions) => `Unable to access the account bar session cache: ${messageOptions.errorMessage}`
+  },
   SESSION_STATE_KEY_PARSE_FAILED: {
     level: 'error',
     messageFunc: (messageOptions) =>
