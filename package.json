@@ -100,7 +100,7 @@
     "@aws-sdk/client-sns": "3.1168.0",
     "@babel/runtime": "8.1.2",
     "@defra/fcp-audit-publisher": "1.0.15",
-    "@defra/forms-engine-plugin": "4.23.1",
+    "@defra/forms-engine-plugin": "5.0.2",
     "@defra/hapi-auth-oidc": "0.6.1",
     "@defra/hapi-tracing": "1.30.2",
     "@defra/interactive-map": "0.0.58-alpha",
