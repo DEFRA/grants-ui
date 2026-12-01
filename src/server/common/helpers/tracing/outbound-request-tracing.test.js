@@ -128,13 +128,13 @@ describe('outbound request tracing', () => {
   // Listed explicitly (not read from TRACED_ENDPOINT_CONFIG_KEYS) so that dropping or mistyping a
   // service's config key fails here. Land Grants and Grant Scoring were traced by hand before.
   test.each([
-    ['Grants UI Backend', 'session.cache.apiEndpoint'],
-    ['GAS', 'gas.apiEndpoint'],
-    ['DAL / Consolidated View', 'consolidatedView.apiEndpoint'],
-    ['Land Grants API', 'landGrants.grantsServiceApiEndpoint'],
-    ['Grant Scoring API', 'scoring.serviceUrl'],
-    ['Agreements UI', 'agreements.uiUrl'],
-    ['Defra ID', 'defraId.wellKnownUrl']
+    ['grants-ui-backend', 'session.cache.apiEndpoint'],
+    ['gas', 'gas.apiEndpoint'],
+    ['dal', 'consolidatedView.apiEndpoint'],
+    ['land-grants-api', 'landGrants.grantsServiceApiEndpoint'],
+    ['grant-scoring-api', 'scoring.serviceUrl'],
+    ['agreements-ui', 'agreements.uiUrl'],
+    ['defra-id', 'defraId.wellKnownUrl']
   ])('forwards the header to %s, configured by %s', async (_service, configKey) => {
     configOverrides[configKey] = `${thirdParty.url}/service`
     setupOutboundRequestTracing()
@@ -231,8 +231,8 @@ describe('outbound request tracing', () => {
 
     expect(log).toHaveBeenCalledTimes(1)
     expect(log).toHaveBeenCalledWith(LogCodes.SYSTEM.OUTBOUND_TRACING_ALLOWLIST, {
-      traced: ['GAS', 'Land Grants API', 'Grant Scoring API', 'Defra ID'],
-      notConfigured: ['Grants UI Backend', 'DAL / Consolidated View', 'Agreements UI']
+      traced: ['gas', 'land-grants-api', 'grant-scoring-api', 'defra-id'],
+      notConfigured: ['grants-ui-backend', 'dal', 'agreements-ui']
     })
   })
 

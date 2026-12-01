@@ -11,13 +11,13 @@ import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
  * @type {Readonly<Record<string, string>>}
  */
 export const TRACED_ENDPOINT_CONFIG_KEYS = Object.freeze({
-  'Grants UI Backend': 'session.cache.apiEndpoint',
-  GAS: 'gas.apiEndpoint',
-  'DAL / Consolidated View': 'consolidatedView.apiEndpoint',
-  'Land Grants API': 'landGrants.grantsServiceApiEndpoint',
-  'Grant Scoring API': 'scoring.serviceUrl',
-  'Agreements UI': 'agreements.uiUrl',
-  'Defra ID': 'defraId.wellKnownUrl'
+  'grants-ui-backend': 'session.cache.apiEndpoint',
+  gas: 'gas.apiEndpoint',
+  dal: 'consolidatedView.apiEndpoint',
+  'land-grants-api': 'landGrants.grantsServiceApiEndpoint',
+  'grant-scoring-api': 'scoring.serviceUrl',
+  'agreements-ui': 'agreements.uiUrl',
+  'defra-id': 'defraId.wellKnownUrl'
 })
 
 const UNDICI_REQUEST_CREATE = 'undici:request:create'

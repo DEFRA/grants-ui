@@ -120,10 +120,10 @@ describe('LogCodes', () => {
         'OUTBOUND_TRACING_ALLOWLIST',
         'info',
         {
-          traced: ['GAS', 'Defra ID'],
-          notConfigured: ['Grants UI Backend']
+          traced: ['gas', 'defra-id'],
+          notConfigured: ['grants-ui-backend']
         },
-        'Outbound request tracing: traced=GAS, Defra ID | notConfigured=Grants UI Backend'
+        'Outbound request tracing: traced=gas, defra-id | notConfigured=grants-ui-backend'
       ],
       [
         'OUTBOUND_TRACING_ALLOWLIST with nothing missing',
