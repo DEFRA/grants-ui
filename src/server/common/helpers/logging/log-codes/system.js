@@ -228,5 +228,10 @@ export const SYSTEM = {
   ENTRA_TOKEN_REFRESH_SUCCESS: {
     level: 'info',
     messageFunc: (messageOptions) => `Entra token refresh succeeded via authMethod=${messageOptions.authMethod}`
+  },
+  OUTBOUND_CALL_METRICS_FAILED: {
+    level: 'warn',
+    messageFunc: (messageOptions) =>
+      `Outbound call metrics: failed to handle ${messageOptions.channel} event; metric not recorded | error=${messageOptions.errorMessage}`
   }
 }

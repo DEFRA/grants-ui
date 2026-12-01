@@ -366,6 +366,12 @@ describe('LogCodes', () => {
         'info',
         { authMethod: 'web_identity' },
         'Entra token refresh succeeded via authMethod=web_identity'
+      ],
+      [
+        'OUTBOUND_CALL_METRICS_FAILED',
+        'warn',
+        { channel: 'undici:request:trailers', errorMessage: 'clock broken' },
+        'Outbound call metrics: failed to handle undici:request:trailers event; metric not recorded | error=clock broken'
       ]
     ])
   })

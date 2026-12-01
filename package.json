@@ -95,6 +95,7 @@
   "dependencies": {
     "@aws-sdk/client-sns": "3.1168.0",
     "@babel/runtime": "8.1.2",
+    "@defra/cdp-metrics": "0.6.1",
     "@defra/fcp-audit-publisher": "1.0.15",
     "@defra/forms-engine-plugin": "4.23.1",
     "@defra/hapi-auth-oidc": "0.6.1",

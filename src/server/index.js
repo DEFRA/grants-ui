@@ -81,6 +81,8 @@ import { formsRequestPipeline } from './common/request-pipeline/forms-request-pi
 import { serviceRootRedirect } from './common/request-pipeline/redirects/service-root-redirect.js'
 import { auditPublisher } from '~/src/server/common/helpers/audit/audit.js'
 import { bindRequestContext } from './common/helpers/state/state-with-definition-context.js'
+import { Metrics } from '@defra/cdp-metrics'
+import { installOutboundCallMetrics } from './common/metrics/urlMetrics.js'
 
 const SESSION_CACHE_NAME = 'session.cache.name'
 
@@ -245,7 +247,7 @@ const registerPlugins = async (server) => {
 }
 
 export async function createServer() {
-  const { log, LogCodes } = await import('~/src/server/common/helpers/logging/log.js')
+  const { log, LogCodes, logger } = await import('~/src/server/common/helpers/logging/log.js')
 
   log(LogCodes.SYSTEM.STARTUP_PHASE, {
     phase: 'server_creation',
@@ -257,6 +259,14 @@ export async function createServer() {
     phase: 'proxy_setup',
     status: 'complete'
   })
+
+  if (config.get('isMetricsEnabled')) {
+    installOutboundCallMetrics(new Metrics(logger))
+    log(LogCodes.SYSTEM.STARTUP_PHASE, {
+      phase: 'implicit_call_metrics_setup',
+      status: 'complete'
+    })
+  }
 
   const server = createHapiServer()
   log(LogCodes.SYSTEM.STARTUP_PHASE, {
