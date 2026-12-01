@@ -1,7 +1,7 @@
-# GitHub Project PR review status pilot
+# GitHub Project PR review status
 
-The `pr-review-status.yml` workflow updates the `Status` field for pull
-requests in this repository. It uses the pull request's current aggregate
+The `pr-review-status.yml` workflow runs `scripts/update-pr-review-status.js`
+to update the `Status` field for pull requests in this repository. It uses the pull request's current aggregate
 `reviewDecision`, so a triggering review event is not treated as the final
 decision by itself. If the pull request is not yet in the Project, the workflow
 adds it before setting the field.
@@ -25,8 +25,8 @@ Before enabling the workflow:
 2. Set the repository or organization Actions variable
    `GRANTS_ENABLEMENT_PROJECT_NUMBER` to the project number shown in its URL.
 3. Configure an organization-approved GitHub App with read access to pull
-   requests in `grants-ui` and write access to organization Projects. Install
-   it for `grants-ui`, set its client ID as the
+   requests in this repository and write access to organization Projects. Install
+   it for this repository, set its client ID as the
    `GRANTS_PROJECTS_APP_CLIENT_ID` Actions variable, and store its private key
    as the `GRANTS_PROJECTS_APP_PRIVATE_KEY` Actions secret. The workflow mints a
    short-lived installation token for each run.
@@ -46,13 +46,8 @@ to the PR.
 ## Backfill existing PRs
 
 In the repository's **Actions** tab, select **Update PR review status** and
-choose **Run workflow**. The manual run refreshes all open `grants-ui` PRs in
-the configured Project, adding any missing items. It sets `Status` and fills
+choose **Run workflow**. The manual run refreshes all open PRs from this
+repository in the configured Project, adding any missing items. It sets `Status` and fills
 `PR Author` when that text field is configured. Closed and merged PRs are
 skipped. The manual trigger is available once the workflow is on the default
 branch.
-
-This is a repository-scoped pilot. A workflow in this repository does not
-receive events from other repositories; extending it requires installing
-equivalent automation in those repositories or adopting an organization-level
-GitHub App/webhook.

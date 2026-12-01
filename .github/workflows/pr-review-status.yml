@@ -49,12 +49,17 @@ jobs:
           client-id: ${{ vars.GRANTS_PROJECTS_APP_CLIENT_ID }}
           private-key: ${{ secrets.GRANTS_PROJECTS_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: grants-ui
+          repositories: ${{ github.event.repository.name }}
           permission-pull-requests: read
           permission-organization-projects: write
 
       - name: Update Status
-        run: node tools/update-pr-review-status.js
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request_review" && ! -f scripts/update-pr-review-status.js && -f tools/update-pr-review-status.js ]]; then
+            node tools/update-pr-review-status.js
+          else
+            node scripts/update-pr-review-status.js
+          fi
         env:
           GRANTS_ENABLEMENT_PROJECT_NUMBER: ${{ vars.GRANTS_ENABLEMENT_PROJECT_NUMBER }}
           GRANTS_PROJECTS_TOKEN: ${{ steps.project-token.outputs.token }}
