@@ -291,6 +291,18 @@ describe('LogCodes', () => {
         `Permission check successful for grantCode=${TEST_GRANT_TYPES.EXAMPLE_GRANT_WITH_AUTH}, permission=submit, CRN=${TEST_USER_IDS.MASKED}, authorised=true, path=test-start`
       ],
       [
+        'MISSING_SBI',
+        'warn',
+        {
+          sbiValue: '"undefined"',
+          userId: TEST_USER_IDS.DEFAULT,
+          relationshipFieldCount: 6,
+          sessionVersion: 2,
+          path: '/apply'
+        },
+        `Fetching permissions with a missing signed-in SBI, sbi="undefined", CRN=${TEST_USER_IDS.MASKED}, relationshipFieldCount=6, sessionVersion=2, path=/apply`
+      ],
+      [
         'FAILURE',
         'warn',
         {
