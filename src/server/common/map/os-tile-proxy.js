@@ -3,6 +3,52 @@ import { statusCodes } from '~/src/server/common/constants/status-codes.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
 import { buildOsTileUrl } from './os-maps.js'
 
+const bodylessStatuses = new Set([statusCodes.noContent, statusCodes.resetContent])
+
+/** @param {number | undefined} status */
+function isSuccessfulTileResponse(status) {
+  return (
+    status !== undefined &&
+    status >= statusCodes.ok &&
+    status < statusCodes.multipleChoices &&
+    !bodylessStatuses.has(status)
+  )
+}
+
+/**
+ * @param {import('@hapi/boom').Boom | null} err
+ * @param {import('node:http').IncomingMessage | undefined} res
+ * @param {import('@hapi/hapi').Request} request
+ * @param {import('@hapi/hapi').ResponseToolkit} h
+ */
+const createTileErrorResponse = (err, res, request, h) => {
+  // onResponse owns discarded streams. Wreck errors can contain the full
+  // key-bearing URL in their trace, so log only our query-free endpoint and
+  // a fixed diagnostic, never the upstream error object or response body.
+  res?.destroy()
+  const { z, x, y } = request.params
+  const upstreamStatus = res?.statusCode
+  logUpstreamError(
+    {
+      endpoint: buildOsTileUrl(z, x, y).split('?')[0],
+      service: 'os-maps',
+      upstreamStatus: upstreamStatus ?? null,
+      errorMessage:
+        err?.output?.statusCode === statusCodes.gatewayTimeout
+          ? 'OS basemap tile request timed out'
+          : 'OS basemap tile request failed'
+    },
+    request
+  )
+  if (err || !res) {
+    return h.response().code(statusCodes.serviceUnavailable)
+  }
+  if (upstreamStatus !== undefined && bodylessStatuses.has(upstreamStatus)) {
+    return h.response().code(statusCodes.badGateway)
+  }
+  return h.response().code(upstreamStatus ?? statusCodes.badGateway)
+}
+
 /**
  * Keep the OS-specific response policy while h2o2 owns the HTTP request,
  * streaming and cancellation when the browser disconnects.
@@ -15,32 +61,8 @@ const osTileProxy = {
   // Do not expose an upstream Location (which could contain the API key).
   redirects: false,
   onResponse(err, res, request, h) {
-    const upstreamStatus = res?.statusCode
-    const ok = upstreamStatus !== undefined && upstreamStatus >= 200 && upstreamStatus < 300
-    const empty = upstreamStatus === 204 || upstreamStatus === 205
-    if (err || !res || !ok || empty) {
-      // onResponse owns discarded streams. Wreck errors can contain the full
-      // key-bearing URL in their trace, so log only our query-free endpoint and
-      // a fixed diagnostic, never the upstream error object or response body.
-      res?.destroy()
-      const { z, x, y } = request.params
-      logUpstreamError(
-        {
-          endpoint: buildOsTileUrl(z, x, y).split('?')[0],
-          service: 'os-maps',
-          upstreamStatus: upstreamStatus ?? null,
-          errorMessage:
-            err?.output?.statusCode === 504 ? 'OS basemap tile request timed out' : 'OS basemap tile request failed'
-        },
-        request
-      )
-      let status = upstreamStatus ?? statusCodes.badGateway
-      if (err || !res) {
-        status = statusCodes.serviceUnavailable
-      } else if (empty) {
-        status = statusCodes.badGateway
-      }
-      return h.response().code(status)
+    if (err || !isSuccessfulTileResponse(res?.statusCode)) {
+      return createTileErrorResponse(err, res, request, h)
     }
 
     const response = h.response(res)
