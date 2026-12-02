@@ -1,7 +1,6 @@
 import { config } from '~/src/config/config.js'
 import { retry } from '~/src/server/common/helpers/retry.js'
 import { getScoringServiceToken } from '~/src/server/common/helpers/auth/scoring-service-token.js'
-import { withTraceId } from '@defra/hapi-tracing'
 import { GrantScoringServiceError } from '~/src/server/common/utils/errors/GrantScoringServiceError.js'
 
 /**
@@ -38,10 +37,10 @@ async function buildRequestOptions(method) {
   /** @type {RequestInit} */
   return {
     method,
-    headers: withTraceId(config.get('tracing.header'), {
+    headers: {
       Authorization: `Bearer ${authToken}`,
       'Content-Type': 'application/json'
-    })
+    }
   }
 }
 

@@ -26,6 +26,7 @@ import { setupProxy } from '~/src/server/common/helpers/proxy/setup-proxy.js'
 import { pulse } from '~/src/server/common/helpers/pulse.js'
 import { updateVisitedSections } from '~/src/server/common/helpers/visited-sections-guard.js'
 import { requestTracing } from '~/src/server/common/helpers/request-tracing.js'
+import { setupOutboundRequestTracing } from '~/src/server/common/helpers/tracing/outbound-request-tracing.js'
 import { secureContext } from '~/src/server/common/helpers/secure-context/index.js'
 import { getCacheEngine } from '~/src/server/common/helpers/session-cache/cache-engine.js'
 import { sessionCache } from '~/src/server/common/helpers/session-cache/session-cache.js'
@@ -260,6 +261,11 @@ export async function createServer() {
     status: 'complete'
   })
 
+  setupOutboundRequestTracing()
+  log(LogCodes.SYSTEM.STARTUP_PHASE, {
+    phase: 'outbound_request_tracing',
+    status: 'complete'
+  })
   if (config.get('isMetricsEnabled')) {
     installOutboundCallMetrics(new Metrics(logger))
     log(LogCodes.SYSTEM.STARTUP_PHASE, {

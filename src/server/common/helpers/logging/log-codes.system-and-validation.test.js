@@ -117,6 +117,21 @@ describe('LogCodes', () => {
       ],
       ['STARTUP_PHASE', 'info', { phase: 'plugins', status: 'completed' }, 'Startup phase: plugins - completed'],
       [
+        'OUTBOUND_TRACING_ALLOWLIST',
+        'info',
+        {
+          traced: ['gas', 'defra-id'],
+          notConfigured: ['grants-ui-backend']
+        },
+        'Outbound request tracing: traced=gas, defra-id | notConfigured=grants-ui-backend'
+      ],
+      [
+        'OUTBOUND_TRACING_ALLOWLIST with nothing missing',
+        'info',
+        { traced: [], notConfigured: [] },
+        'Outbound request tracing: traced=none | notConfigured=none'
+      ],
+      [
         'PLUGIN_REGISTRATION',
         'debug',
         { pluginName: 'auth-plugin', status: 'registered' },

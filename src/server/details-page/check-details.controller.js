@@ -1,7 +1,11 @@
 import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/QuestionPageController.js'
 import { TerminalPageController } from '@defra/forms-engine-plugin/controllers/TerminalPageController.js'
 import { buildGraphQLQuery, mapResponse, processSections } from '../common/services/details-page/index.js'
-import { executeConfigDrivenQuery } from '../common/services/consolidated-view/consolidated-view.service.js'
+import {
+  executeConfigDrivenQuery,
+  getAccountBarNames
+} from '../common/services/consolidated-view/consolidated-view.service.js'
+import { clearAccountBarNames } from '../common/services/consolidated-view/account-bar-names.js'
 import { log, LogCodes } from '../common/helpers/logging/log.js'
 import { logHandledError } from '../common/helpers/logging/handled-error.js'
 import { mergeAdditionalAnswers } from '../common/helpers/state/additional-answers-helper.js'
@@ -63,6 +67,7 @@ export class UpdateDetailsPageController extends TerminalPageController {
       const sfdUpdateUrl = this.getSfdUpdateUrl(request)
 
       if (sfdUpdateUrl) {
+        await clearAccountBarNames(request)
         return h.redirect(sfdUpdateUrl)
       }
 
@@ -251,6 +256,9 @@ export default class CheckDetailsController extends withTaskContext(QuestionPage
 
       try {
         const { sections, mappedData } = await this.fetchAndProcessData(request, detailsPageConfig)
+        if (context.state.checkDetailsChangesPending === true) {
+          await getAccountBarNames(request, { refresh: true })
+        }
         request.app.detailsPageData = mappedData
         return h.view(this.viewName, {
           ...baseViewModel,
@@ -363,6 +371,7 @@ export default class CheckDetailsController extends withTaskContext(QuestionPage
     const stateWithoutConfirmation = { ...state }
     delete stateWithoutConfirmation[this.confirmationFieldName]
     await this.setState(request, { ...stateWithoutConfirmation, checkDetailsChangesPending: true })
+    await clearAccountBarNames(request)
     return h.redirect(sfdUpdateUrl)
   }
 

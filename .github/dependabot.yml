@@ -75,9 +75,12 @@ updates:
   # Update GitHub Actions
   - package-ecosystem: "github-actions"
     directory: /
+    cooldown:
+      default-days: 7
 
     # Schedule run every Monday, local time
     schedule:
       interval: weekly
+      day: monday
       time: '10:30'
       timezone: 'Europe/London'
