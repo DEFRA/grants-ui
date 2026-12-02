@@ -7,6 +7,7 @@ import { getTraceId } from '@defra/hapi-tracing'
 const logConfig = config.get('log')
 const serviceName = config.get('gitRepositoryName')
 const serviceVersion = config.get('serviceVersion')
+const tracingHeader = config.get('tracing.header')
 
 /**
  * @type {{ecs: Omit<LoggerOptions, "mixin"|"transport">, "pino-pretty": {transport: {target: string}}}}
@@ -40,10 +41,16 @@ export const loggerOptions = {
   nesting: true,
   ...(!isDebugMode && {
     serializers: {
-      req: (req) => ({
-        id: req.id,
-        url: req.url
-      }),
+      req: (req) => {
+        // CDP maps req.headers.<tracing header> to trace.id, so request-scoped logs written outside
+        // the tracing context (e.g. the hapi-pino completion log) still carry the request ID.
+        const requestId = req.headers?.[tracingHeader]
+        return {
+          id: req.id,
+          url: req.url,
+          ...(requestId && { headers: { [tracingHeader]: requestId } })
+        }
+      },
       res: (res) => ({
         statusCode: res.statusCode
       })

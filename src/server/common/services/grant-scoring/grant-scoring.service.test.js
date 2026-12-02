@@ -14,17 +14,12 @@ vi.mock('~/src/server/common/helpers/retry.js', () => ({
   retry: vi.fn((operation) => operation())
 }))
 
-vi.mock('@defra/hapi-tracing', () => ({
-  withTraceId: vi.fn((header, headers) => ({ ...headers, [header]: 'mock-trace-id' }))
-}))
-
 describe('Grant Scoring service', () => {
   const scoringApi = 'http://localhost:3002'
   const code = 'water-management'
   const jsonHeaders = {
     'Content-Type': 'application/json',
-    Authorization: 'Bearer mock-token',
-    'x-trace-id': 'mock-trace-id'
+    Authorization: 'Bearer mock-token'
   }
 
   beforeEach(() => {
@@ -32,9 +27,6 @@ describe('Grant Scoring service', () => {
     vi.spyOn(config, 'get').mockImplementation((path) => {
       if (path === 'scoring.serviceUrl') {
         return scoringApi
-      }
-      if (path === 'tracing.header') {
-        return 'x-trace-id'
       }
       return undefined
     })

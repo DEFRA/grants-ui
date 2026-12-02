@@ -29,7 +29,16 @@ const sassOptions = {
   quietDeps: true
 }
 
+// ESLint loads its config and plugins on the first lint of each instance, which takes several seconds.
+// Do that once here so it is not charged to whichever case happens to run first.
+const ESLINT_WARM_UP_TIMEOUT_MS = 60_000
+
 describe('extended forms engine JavaScript isolation', () => {
+  beforeAll(async () => {
+    const filePath = path.join(moduleRoot, 'test-helpers/isolation.test.js')
+    await Promise.all([eslint.lintText('', { filePath }), subdirectoryEslint.lintText('', { filePath })])
+  }, ESLINT_WARM_UP_TIMEOUT_MS)
+
   it.each([
     ['internal import', "import './component-helpers.js'"],
     ['internal re-export', "export { createComponentRenderer } from './component-helpers.js'"],
