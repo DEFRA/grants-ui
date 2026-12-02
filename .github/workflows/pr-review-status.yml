@@ -32,19 +32,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out trusted workflow code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
 
       - name: Create GitHub App token
         id: project-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ vars.GRANTS_PROJECTS_APP_CLIENT_ID }}
           private-key: ${{ secrets.GRANTS_PROJECTS_APP_PRIVATE_KEY }}
