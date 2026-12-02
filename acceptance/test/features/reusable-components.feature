@@ -2,6 +2,11 @@ Feature: Reusable Components
     Follow the example-grant-with-auth journey:
     - Exercising all reusable UI components
     - Checking GOV.UK phase is observed
+    - Checking notification banners are shown and hidden
+    - Changing answers from the summary, including invalidating linked answers when land parcels change
+    - Checking the print submitted application page, including hidden fields being excluded
+    - Validating the GAS submission against its schema
+    - Checking the x-cdp-request-id header is forwarded to other CDP services
 
     Scenario: Use all available components in example journey and analyze accessibility
         Given there is no application data for SBI "800000013" and grant "example-grant-with-auth"
@@ -374,7 +379,7 @@ Feature: Reusable Components
         Then the user should be at URL "declaration"
         And should see heading "Confirm and send"
         And the page is analyzed for accessibility
-        When the user confirms and sends
+        When the user confirms and sends with CDP adding the x-cdp-request-id header
 
         # confirmation
         Then the user should be at URL "confirmation"
@@ -443,3 +448,4 @@ Feature: Reusable Components
 
         # validate GAS submission
         And the GAS submission should be valid against the "example-grant-with-auth" schema
+        And the GAS submission should include the x-cdp-request-id header

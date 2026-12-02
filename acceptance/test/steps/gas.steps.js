@@ -156,3 +156,18 @@ Then(
     expect(request.body.json.answers.referenceNumber).toEqual(referenceNumbers.current)
   }
 )
+
+Then('the GAS submission should include the x-cdp-request-id header', async function () {
+  if (!referenceNumbers.current) {
+    throw new Error('No reference number stored by earlier step')
+  }
+
+  const request = await Gas.getApplicationSubmission(referenceNumbers.current)
+  expect(request).toBeDefined()
+
+  const headers = Array.isArray(request.headers)
+    ? Object.fromEntries(request.headers.map(({ name, values }) => [name, values]))
+    : (request.headers ?? {})
+  const values = Object.entries(headers).find(([name]) => name.toLowerCase() === 'x-cdp-request-id')?.[1]
+  expect(values).toEqual([this.cdpRequestId])
+})
