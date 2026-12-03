@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { fetchBusinessPermissions } from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
 import { can } from '~/src/server/common/helpers/permissions/can.js'
+import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
+
 const EXCLUDED_PATHS = ['/health', '/auth']
 
 /**
@@ -16,6 +18,40 @@ function getPermissionsCacheKey(request) {
   return `permissions:${crn}:${sbi}`
 }
 
+/**
+ * A Defra ID organisation with no SBI yields an empty SBI (`String(undefined)` if absent),
+ * which the DAL rejects. While this is investigated, only log the shape of the identity
+ * (never relationship values) and carry on: the DAL is still called and the user sees
+ * exactly the same outcome as before.
+ * @param {AnyRequest} request
+ */
+function logIfSbiMissing(request) {
+  const { sbi, crn, version, relationships, currentRelationshipId } = request.auth?.credentials ?? {}
+  if (sbi && sbi !== 'undefined') {
+    return
+  }
+
+  const currentRelationship = Array.isArray(relationships)
+    ? relationships.find(
+        (relationship) => typeof relationship === 'string' && relationship.split(':')[0] === currentRelationshipId
+      )
+    : undefined
+
+  log(
+    LogCodes.PERMISSIONS.MISSING_SBI,
+    {
+      // Safe to log as-is: only missing values reach here. Strings are quoted so the
+      // string "undefined" (from `String(undefined)`) can be told apart from undefined.
+      sbiValue: typeof sbi === 'string' ? JSON.stringify(sbi) : String(sbi),
+      relationshipFieldCount: currentRelationship ? currentRelationship.split(':').length : 'not_found',
+      sessionVersion: version ?? 'none',
+      userId: crn,
+      path: request.path
+    },
+    request
+  )
+}
+
 async function getBusinessPermissions(request) {
   const cacheKey = getPermissionsCacheKey(request)
   const cached = request.yar?.get(cacheKey)
@@ -23,6 +59,8 @@ async function getBusinessPermissions(request) {
   if (cached && !Array.isArray(cached)) {
     return cached
   }
+
+  logIfSbiMissing(request)
 
   const businessPermissions = await fetchBusinessPermissions(request)
 
