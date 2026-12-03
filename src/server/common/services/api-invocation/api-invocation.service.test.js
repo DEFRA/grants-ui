@@ -125,8 +125,7 @@ describe('callConfiguredApi', () => {
     vi.mocked(getWebIdentityTokenProvider).mockClear()
     vi.mocked(retry).mockClear()
     vi.mocked(log).mockClear()
-    settings = { cdpEnvironment: 'dev' }
-    vi.stubEnv('LOCAL_CDP_SERVICE_URL', 'http://mockserver:1080')
+    settings = { cdpEnvironment: 'dev', 'apiInvocation.localCdpServiceUrl': 'http://mockserver:1080' }
     const originalGet = config.get.bind(config)
     vi.spyOn(config, 'get').mockImplementation((key) => (key in settings ? settings[key] : originalGet(key)))
     fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, scoreResponse()))

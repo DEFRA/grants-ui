@@ -1,6 +1,6 @@
 import { config } from '~/src/config/config.js'
 import { getServiceToken, getWebIdentityTokenProvider } from '~/src/server/common/helpers/auth/service-token.js'
-import { isCdpHttpsUrl } from './service-base-url.js'
+import { isCdpHttpsUrl } from '~/src/server/common/helpers/http/cdp-url.js'
 import { ExternalApiError } from '~/src/server/common/utils/errors/ExternalApiError.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 

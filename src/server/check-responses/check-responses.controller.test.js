@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import { config } from '~/src/config/config.js'
 import { SummaryPageController } from '@defra/forms-engine-plugin/controllers/SummaryPageController.js'
 import CheckResponsesPageController from '~/src/server/check-responses/check-responses.controller.js'
 import {
@@ -169,7 +170,12 @@ describe('CheckResponsesPageController', () => {
       async (method, factory) => {
         const fetchMock = vi.fn(async () => new Response(JSON.stringify({ score: 50 }), { status: 200 }))
         vi.stubGlobal('fetch', fetchMock)
-        vi.stubEnv('LOCAL_CDP_SERVICE_URL', 'http://mockserver:1080')
+        const originalGet = config.get.bind(config)
+        const configGet = vi
+          .spyOn(config, 'get')
+          .mockImplementation((key) =>
+            key === 'apiInvocation.localCdpServiceUrl' ? 'http://mockserver:1080' : originalGet(key)
+          )
         const resultPageDef = { path: '/score-results', title: 'Score results' }
         const resultModel = {
           def: {
@@ -217,7 +223,7 @@ describe('CheckResponsesPageController', () => {
           expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('county')).toBe('BERKSHIRE')
         } finally {
           vi.unstubAllGlobals()
-          vi.unstubAllEnvs()
+          configGet.mockRestore()
         }
       }
     )

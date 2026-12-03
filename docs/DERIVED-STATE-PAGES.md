@@ -201,8 +201,9 @@ The config is validated when the form loads; invalid config fails then with an
   - `none`: no auth header.
 - **Errors**: upstream, network and response failures throw `ExternalApiError` (HTTP 500 error page). Redirects are
   not followed. The global error handler logs the failure; the logged endpoint has no query string.
-- **Tracing**: the tracing header is only sent to services listed in `TRACED_ENDPOINT_CONFIG_KEYS`, matched by origin.
-  A newly configured API is not traced until its endpoint config key is added there. See
+- **Tracing**: the tracing header is sent to every https `*.cdp-int.defra.cloud` origin, so an API resolved from
+  `cdpService` is traced without a grants-ui change. An API reached through `baseUrlEnv` on another host is traced
+  only when its origin matches a service listed in `TRACED_ENDPOINT_CONFIG_KEYS`. See
   [Request Tracing](LOGGING-AND-ERRORS.md#request-tracing).
 
 Environment variables and secrets:

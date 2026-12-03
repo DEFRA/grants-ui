@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config } from '~/src/config/config.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
-import { isCdpHttpsUrl, resolveServiceBaseUrl } from './service-base-url.js'
+import { resolveServiceBaseUrl } from './service-base-url.js'
 
 describe('resolveServiceBaseUrl', () => {
   /** @type {Record<string, unknown>} */
   let settings
 
   beforeEach(() => {
-    settings = { cdpEnvironment: 'dev' }
-    vi.stubEnv('LOCAL_CDP_SERVICE_URL', 'http://mockserver:1080')
+    settings = { cdpEnvironment: 'dev', 'apiInvocation.localCdpServiceUrl': 'http://mockserver:1080' }
     const originalGet = config.get.bind(config)
     vi.spyOn(config, 'get').mockImplementation((key) => (key in settings ? settings[key] : originalGet(key)))
   })
@@ -55,10 +54,8 @@ describe('resolveServiceBaseUrl', () => {
 
   it('throws for cdpService alone in local when LOCAL_CDP_SERVICE_URL is not set', () => {
     settings.cdpEnvironment = 'local'
-    vi.stubEnv('LOCAL_CDP_SERVICE_URL', '')
-    expect(() => resolveServiceBaseUrl({ cdpService: 'example-api' })).toThrow(
-      'environment variable LOCAL_CDP_SERVICE_URL is not set'
-    )
+    settings['apiInvocation.localCdpServiceUrl'] = ''
+    expect(() => resolveServiceBaseUrl({ cdpService: 'example-api' })).toThrow('LOCAL_CDP_SERVICE_URL is not set')
   })
 
   it('allows an http baseUrlEnv in local', () => {
@@ -88,20 +85,5 @@ describe('resolveServiceBaseUrl', () => {
   ])('refuses a base URL with %s', (_name, value) => {
     vi.stubEnv('SCORING_SERVICE_URL', value)
     expect(() => resolveServiceBaseUrl(service)).toThrow(SystemError)
-  })
-})
-
-describe('isCdpHttpsUrl', () => {
-  it.each([
-    ['https://example-api.dev.cdp-int.defra.cloud', true],
-    ['https://example-api.prod.cdp-int.defra.cloud/scoring?x=1', true],
-    ['http://example-api.dev.cdp-int.defra.cloud', false],
-    ['https://evil.cdp-int.defra.cloud.example.com', false],
-    ['https://cdp-int.defra.cloud.evil', false],
-    ['https://evilcdp-int.defra.cloud', false],
-    ['https://api.os.uk', false],
-    ['not a url', false]
-  ])('%s -> %s', (url, expected) => {
-    expect(isCdpHttpsUrl(url)).toBe(expected)
   })
 })
