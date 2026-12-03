@@ -251,7 +251,7 @@ function renderUnauthorisedView(request, h) {
   )
 
   try {
-    const result = h.view('unauthorised')
+    const result = h.view('errors/401').code(401)
     log(
       LogCodes.AUTH.AUTH_DEBUG,
       {
