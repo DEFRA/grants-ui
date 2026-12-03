@@ -21,7 +21,8 @@ export const ERROR_STATUS_CLASS = 'error'
 
 /** @param {{ origin?: unknown, path?: unknown }} request */
 const hostOf = (request) => {
-  const target = String(undiciRequestTarget(request) ?? '')
+  const rawTarget = undiciRequestTarget(request)
+  const target = typeof rawTarget === 'string' || rawTarget instanceof URL ? rawTarget.toString() : ''
   return URL.canParse(target) ? new URL(target).host || UNKNOWN : UNKNOWN
 }
 
