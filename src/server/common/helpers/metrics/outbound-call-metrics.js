@@ -172,7 +172,7 @@ export function createOutboundCallMetrics({ metrics, now = () => performance.now
   return api
 }
 
-/** @type {ReturnType<typeof createOutboundCallMetrics> | undefined} */
+/** @type {ReturnType<typeof createOutboundCallMetrics> | null} */
 let installed
 
 /**
@@ -189,5 +189,5 @@ export function setupOutboundCallMetrics(metrics) {
 /** Removes the process-wide installation. Intended for tests. */
 export function teardownOutboundCallMetrics() {
   installed?.uninstall()
-  installed = undefined
+  installed = null
 }
