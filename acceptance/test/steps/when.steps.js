@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { When } from '@cucumber/cucumber'
 import expect from '../support/expect.js'
 import SummaryPage from '../page-objects/summary.page.js'
@@ -113,6 +114,12 @@ When('the user adds a point named {string} for GeospatialField {string}', async 
 })
 
 When('(the user )confirms and sends', async function () {
+  await this.page.locator("//button[contains(text(),'Confirm and send')]").click()
+})
+
+When('(the user )confirms and sends with CDP adding the x-cdp-request-id header', async function () {
+  this.cdpRequestId = `acceptance-${randomUUID()}`
+  await this.page.setExtraHTTPHeaders({ 'x-cdp-request-id': this.cdpRequestId })
   await this.page.locator("//button[contains(text(),'Confirm and send')]").click()
 })
 
