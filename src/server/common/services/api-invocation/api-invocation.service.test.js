@@ -20,11 +20,16 @@ vi.mock('~/src/server/common/helpers/auth/service-token.js', () => ({
   getServiceToken: vi.fn()
 }))
 
-const CDP_URL = 'https://grants-scoring-api.dev.cdp-int.defra.cloud'
+const CDP_URL = 'https://example-api.dev.cdp-int.defra.cloud'
 const SCORE_QUERY =
   'sectorsIrrigated=Soft+%26+Cane+Fruit&easting=286394&northing=286394&businessesUsingWater=FIVE_OR_MORE&planning=NN&abstraction=NN'
 
-const validated = () => validateApiInvocationConfig(scoreApiInvocation(), scoreDerivedState(), '/score-results')
+const exampleApiInvocation = () => {
+  const apiInvocation = scoreApiInvocation()
+  return { ...apiInvocation, service: { ...apiInvocation.service, cdpService: 'example-api' } }
+}
+
+const validated = () => validateApiInvocationConfig(exampleApiInvocation(), scoreDerivedState(), '/score-results')
 
 const postConfig = () =>
   validateApiInvocationConfig(
@@ -120,7 +125,8 @@ describe('callConfiguredApi', () => {
     vi.mocked(getWebIdentityTokenProvider).mockClear()
     vi.mocked(retry).mockClear()
     vi.mocked(log).mockClear()
-    settings = { cdpEnvironment: 'dev', 'apiInvocation.localServiceUrl': 'http://mockserver:1080' }
+    settings = { cdpEnvironment: 'dev' }
+    vi.stubEnv('LOCAL_CDP_SERVICE_URL', 'http://mockserver:1080')
     const originalGet = config.get.bind(config)
     vi.spyOn(config, 'get').mockImplementation((key) => (key in settings ? settings[key] : originalGet(key)))
     fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, scoreResponse()))
@@ -154,7 +160,7 @@ describe('callConfiguredApi', () => {
 
     await callConfiguredApi(validated(), scoreState())
 
-    expect(fetchMock.mock.calls[0][0]).toMatch(/^https:\/\/grants-scoring-api\.dev\.cdp-int\.defra\.cloud\//)
+    expect(fetchMock.mock.calls[0][0]).toMatch(/^https:\/\/example-api\.dev\.cdp-int\.defra\.cloud\//)
   })
 
   it('uses baseUrlEnv for aws-sts in local, where the token is a mock', async () => {
@@ -191,7 +197,7 @@ describe('callConfiguredApi', () => {
       reason: 'api_http_failure',
       status: 500,
       upstreamStatus: 503,
-      service: 'grants-scoring-api',
+      service: 'example-api',
       endpoint: `${CDP_URL}/scoring/water-management`
     })
     expect(error.details.endpoint).not.toContain('?')

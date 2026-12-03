@@ -34,8 +34,10 @@ const CREDENTIALS_ENV_PATTERN = /^API_CREDENTIALS_[A-Z0-9_]+$/
 
 const PATH_CHECK_BASE = 'https://path-check.invalid'
 
+const INVALID = 'any.invalid'
+
 const statePathSchema = Joi.string().custom((path, helpers) =>
-  isSafeStatePath(path) ? path : helpers.error('any.invalid')
+  isSafeStatePath(path) ? path : helpers.error(INVALID)
 )
 // The syntax resolvePath supports: dot-separated keys, each optionally followed by numeric `[n]` indices.
 // resolvePath ignores keys starting with '-', so those are rejected too.
@@ -46,7 +48,7 @@ const responsePathSchema = Joi.string().custom((path, helpers) =>
     return key !== undefined && !DANGEROUS_KEYS.has(key)
   })
     ? path
-    : helpers.error('any.invalid')
+    : helpers.error(INVALID)
 )
 const mappingKeySchema = Joi.string().invalid(...DANGEROUS_KEYS)
 const mappingSchema = Joi.object().pattern(mappingKeySchema, statePathSchema).min(1)
@@ -55,7 +57,7 @@ const credentialEnvSchema = Joi.string().pattern(CREDENTIALS_ENV_PATTERN)
 const requestPathSchema = Joi.string()
   .pattern(/^\/[^?#]*$/)
   .custom((path, helpers) =>
-    new URL(path, PATH_CHECK_BASE).origin === PATH_CHECK_BASE ? path : helpers.error('any.invalid')
+    new URL(path, PATH_CHECK_BASE).origin === PATH_CHECK_BASE ? path : helpers.error(INVALID)
   )
 
 const apiInvocationSchema = Joi.object({

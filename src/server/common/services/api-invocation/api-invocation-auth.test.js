@@ -10,7 +10,7 @@ vi.mock('~/src/server/common/helpers/auth/service-token.js', () => ({
   getServiceToken: vi.fn()
 }))
 
-const CDP_URL = 'https://grants-scoring-api.dev.cdp-int.defra.cloud'
+const CDP_URL = 'https://example-api.dev.cdp-int.defra.cloud'
 const STS = { strategy: 'aws-sts', audience: 'grants-scoring-api' }
 
 describe('resolveAuthHeaders', () => {
@@ -62,7 +62,7 @@ describe('resolveAuthHeaders', () => {
     it.each([
       'https://scoring.example.com',
       'https://evil.cdp-int.defra.cloud.example.com',
-      'http://grants-scoring-api.dev.cdp-int.defra.cloud'
+      'http://example-api.dev.cdp-int.defra.cloud'
     ])('refuses %s outside local before fetching a token', async (baseUrl) => {
       const error = await resolveAuthHeaders(STS, baseUrl).catch((caught) => caught)
 

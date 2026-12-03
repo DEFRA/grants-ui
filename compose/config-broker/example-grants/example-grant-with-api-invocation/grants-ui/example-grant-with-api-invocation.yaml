@@ -20,7 +20,7 @@ pages:
         type: Html
         content: |
           <p class="govuk-body">This example grant calls a scoring API from a page configured in its form definition, with no grant-specific controller.</p>
-          <p class="govuk-body">The <code>/score-results</code> page uses <code>ApiInvocationController</code>. Its <code>config.apiInvocation</code> block says which API to call, which answer to send and which response field to save. Check your answers only calls the API again after that answer changes.</p>
+          <p class="govuk-body">The <code>/score-results</code> page uses <code>ApiInvocationController</code>. Its <code>config.apiInvocation</code> block says which API to call, which answer to send and which response field to save. If that answer changes, Check your answers sends you back to the score results page, which calls the API again.</p>
 
   - title: How many businesses will use the water?
     path: /businesses-using-water

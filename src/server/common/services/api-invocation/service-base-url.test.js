@@ -8,7 +8,8 @@ describe('resolveServiceBaseUrl', () => {
   let settings
 
   beforeEach(() => {
-    settings = { cdpEnvironment: 'dev', 'apiInvocation.localServiceUrl': 'http://mockserver:1080' }
+    settings = { cdpEnvironment: 'dev' }
+    vi.stubEnv('LOCAL_CDP_SERVICE_URL', 'http://mockserver:1080')
     const originalGet = config.get.bind(config)
     vi.spyOn(config, 'get').mockImplementation((key) => (key in settings ? settings[key] : originalGet(key)))
   })
@@ -18,7 +19,7 @@ describe('resolveServiceBaseUrl', () => {
     vi.unstubAllEnvs()
   })
 
-  const service = { cdpService: 'grants-scoring-api', baseUrlEnv: 'SCORING_SERVICE_URL' }
+  const service = { cdpService: 'example-api', baseUrlEnv: 'SCORING_SERVICE_URL' }
 
   it('uses the baseUrlEnv value when it is set', () => {
     vi.stubEnv('SCORING_SERVICE_URL', 'https://scoring.example:8443/')
@@ -27,13 +28,13 @@ describe('resolveServiceBaseUrl', () => {
 
   it('falls back to the CDP URL when baseUrlEnv is unset or empty', () => {
     vi.stubEnv('SCORING_SERVICE_URL', '')
-    expect(resolveServiceBaseUrl(service)).toBe('https://grants-scoring-api.dev.cdp-int.defra.cloud')
+    expect(resolveServiceBaseUrl(service)).toBe('https://example-api.dev.cdp-int.defra.cloud')
   })
 
   it('ignores baseUrlEnv when the env override is not allowed', () => {
     vi.stubEnv('SCORING_SERVICE_URL', 'https://scoring.example')
     expect(resolveServiceBaseUrl(service, { allowEnvOverride: false })).toBe(
-      'https://grants-scoring-api.dev.cdp-int.defra.cloud'
+      'https://example-api.dev.cdp-int.defra.cloud'
     )
   })
 
@@ -41,19 +42,23 @@ describe('resolveServiceBaseUrl', () => {
     'builds the CDP URL in %s',
     (environment) => {
       settings.cdpEnvironment = environment
-      expect(resolveServiceBaseUrl({ cdpService: 'grants-scoring-api' })).toBe(
-        `https://grants-scoring-api.${environment}.cdp-int.defra.cloud`
+      expect(resolveServiceBaseUrl({ cdpService: 'example-api' })).toBe(
+        `https://example-api.${environment}.cdp-int.defra.cloud`
       )
     }
   )
 
   it('uses the local service URL for cdpService alone in local', () => {
     settings.cdpEnvironment = 'local'
-    expect(resolveServiceBaseUrl({ cdpService: 'grants-scoring-api' })).toBe('http://mockserver:1080')
+    expect(resolveServiceBaseUrl({ cdpService: 'example-api' })).toBe('http://mockserver:1080')
   })
 
-  it('defaults the local service URL to the mockserver as reached from the Docker stack', () => {
-    expect(config.default('apiInvocation.localServiceUrl')).toBe('http://mockserver:1080')
+  it('throws for cdpService alone in local when LOCAL_CDP_SERVICE_URL is not set', () => {
+    settings.cdpEnvironment = 'local'
+    vi.stubEnv('LOCAL_CDP_SERVICE_URL', '')
+    expect(() => resolveServiceBaseUrl({ cdpService: 'example-api' })).toThrow(
+      'environment variable LOCAL_CDP_SERVICE_URL is not set'
+    )
   })
 
   it('allows an http baseUrlEnv in local', () => {
@@ -88,9 +93,9 @@ describe('resolveServiceBaseUrl', () => {
 
 describe('isCdpHttpsUrl', () => {
   it.each([
-    ['https://grants-scoring-api.dev.cdp-int.defra.cloud', true],
-    ['https://grants-scoring-api.prod.cdp-int.defra.cloud/scoring?x=1', true],
-    ['http://grants-scoring-api.dev.cdp-int.defra.cloud', false],
+    ['https://example-api.dev.cdp-int.defra.cloud', true],
+    ['https://example-api.prod.cdp-int.defra.cloud/scoring?x=1', true],
+    ['http://example-api.dev.cdp-int.defra.cloud', false],
     ['https://evil.cdp-int.defra.cloud.example.com', false],
     ['https://cdp-int.defra.cloud.evil', false],
     ['https://evilcdp-int.defra.cloud', false],

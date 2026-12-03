@@ -71,7 +71,8 @@ async function apiKey(auth) {
     const missing = [!clientId && clientIdEnv, !clientSecret && clientSecretEnv].filter(Boolean).join(', ')
     throw authError(`api-key credentials are not set: ${missing}`)
   }
-  return { Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` }
+  const credentials = Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
+  return { Authorization: `Basic ${credentials}` }
 }
 
 /** @type {AuthStrategy} */

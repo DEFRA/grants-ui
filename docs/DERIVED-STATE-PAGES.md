@@ -188,8 +188,9 @@ The config is validated when the form loads; invalid config fails then with an
 - **Response**: `response` maps every `derivedState.stateKeys` key, and no other, to a field path in the JSON response
   (dot paths, `items[0].name` allowed). A missing or null field is an error; nothing is saved.
 - **Base URL**: `baseUrlEnv` (which must match `*_SERVICE_URL` or `*_API_URL`), when that variable is set, otherwise
-  `https://<cdpService>.<environment>.cdp-int.defra.cloud`. Locally, `cdpService` resolves to the Docker stack's
-  mockserver, `http://mockserver:1080`; when running grants-ui with `npm run dev` outside Docker, set
+  `https://<cdpService>.<environment>.cdp-int.defra.cloud`. Locally, `cdpService` resolves to the
+  `LOCAL_CDP_SERVICE_URL` environment variable, which the Docker stack sets to its mockserver,
+  `http://mockserver:1080`; when running grants-ui with `npm run dev` outside Docker, set
   `LOCAL_CDP_SERVICE_URL=http://localhost:1080`. Outside local the base URL must be https.
 - **Authentication** strategies, chosen by name:
   - `aws-sts`: an AWS STS Web Identity token for `audience`, sent as a Bearer token. It requires `cdpService`. Outside

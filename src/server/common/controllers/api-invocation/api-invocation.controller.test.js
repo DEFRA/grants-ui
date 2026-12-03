@@ -75,11 +75,9 @@ describe('ApiInvocationController', () => {
       if (key === 'cdpEnvironment') {
         return 'local'
       }
-      if (key === 'apiInvocation.localServiceUrl') {
-        return 'http://mockserver:1080'
-      }
       return originalGet(key)
     })
+    vi.stubEnv('LOCAL_CDP_SERVICE_URL', 'http://mockserver:1080')
     fetchMock = vi.fn(async () => jsonResponse(200, scoreResponse()))
     vi.stubGlobal('fetch', fetchMock)
     h = { view: vi.fn().mockReturnValue('mocked-view') }
@@ -307,16 +305,15 @@ describe('ApiInvocationTaskPageController', () => {
       if (key === 'cdpEnvironment') {
         return 'local'
       }
-      if (key === 'apiInvocation.localServiceUrl') {
-        return 'http://mockserver:1080'
-      }
       return originalGet(key)
     })
+    vi.stubEnv('LOCAL_CDP_SERVICE_URL', 'http://mockserver:1080')
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
   })
 
   it('extends ApiInvocationController via withTaskContext', () => {

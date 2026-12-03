@@ -169,6 +169,7 @@ describe('CheckResponsesPageController', () => {
       async (method, factory) => {
         const fetchMock = vi.fn(async () => new Response(JSON.stringify({ score: 50 }), { status: 200 }))
         vi.stubGlobal('fetch', fetchMock)
+        vi.stubEnv('LOCAL_CDP_SERVICE_URL', 'http://mockserver:1080')
         const resultPageDef = { path: '/score-results', title: 'Score results' }
         const resultModel = {
           def: {
@@ -216,6 +217,7 @@ describe('CheckResponsesPageController', () => {
           expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('county')).toBe('BERKSHIRE')
         } finally {
           vi.unstubAllGlobals()
+          vi.unstubAllEnvs()
         }
       }
     )

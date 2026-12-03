@@ -8,6 +8,12 @@ import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 const CDP_HOST_SUFFIX = '.cdp-int.defra.cloud'
 
 /**
+ * Environment variable holding the base URL every `cdpService` resolves to when running locally,
+ * where there is no CDP host. The Docker stack sets it to the mockserver.
+ */
+const LOCAL_SERVICE_URL_ENV = 'LOCAL_CDP_SERVICE_URL'
+
+/**
  * Whether a URL is an https URL on a CDP-hosted service.
  * @param {string | URL} value
  * @returns {boolean}
@@ -26,7 +32,7 @@ export function isCdpHttpsUrl(value) {
  *
  * 1. `baseUrlEnv`, when allowed and that environment variable is set.
  * 2. Otherwise `cdpService`: `https://<cdpService>.<cdpEnvironment>.cdp-int.defra.cloud`,
- *    or `apiInvocation.localServiceUrl` (the mockserver) when running locally.
+ *    or the `LOCAL_CDP_SERVICE_URL` environment variable (the mockserver) when running locally.
  *
  * Outside local the result must be https.
  * @param {import('./api-invocation-config.js').ApiInvocationService} service
@@ -43,9 +49,7 @@ export function resolveServiceBaseUrl(service, { allowEnvOverride = true } = {})
   if (fromEnv) {
     baseUrl = fromEnv
   } else if (service.cdpService) {
-    baseUrl = isLocal
-      ? config.get('apiInvocation.localServiceUrl')
-      : `https://${service.cdpService}.${cdpEnvironment}${CDP_HOST_SUFFIX}`
+    baseUrl = isLocal ? localServiceUrl() : `https://${service.cdpService}.${cdpEnvironment}${CDP_HOST_SUFFIX}`
   } else {
     throw baseUrlError(`environment variable ${service.baseUrlEnv} is not set and no cdpService is configured`)
   }
@@ -55,6 +59,17 @@ export function resolveServiceBaseUrl(service, { allowEnvOverride = true } = {})
     throw baseUrlError(`base URL must use https outside local, got ${origin}`)
   }
   return origin
+}
+
+/**
+ * @returns {string}
+ */
+function localServiceUrl() {
+  const value = process.env[LOCAL_SERVICE_URL_ENV]
+  if (!value) {
+    throw baseUrlError(`environment variable ${LOCAL_SERVICE_URL_ENV} is not set, so cdpService cannot resolve locally`)
+  }
+  return value
 }
 
 /**
