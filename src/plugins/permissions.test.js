@@ -2,6 +2,12 @@ import permissionsPlugin from './permissions.js'
 import { fetchBusinessPermissions } from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
 import { can } from '~/src/server/common/helpers/permissions/can.js'
 import { vi } from 'vitest'
+import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
+
+vi.mock('~/src/server/common/helpers/logging/log.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  log: vi.fn()
+}))
 
 vi.mock('~/src/server/common/services/consolidated-view/consolidated-view.service.js', () => ({
   fetchBusinessPermissions: vi.fn()
@@ -293,5 +299,109 @@ describe('permissions plugin', () => {
     }
 
     await expect(onPostAuthHandler(request, h)).rejects.toThrow(error)
+  })
+
+  describe('missing SBI', () => {
+    const missingSbiRequest = (sbi, credentials = {}) => ({
+      path: '/apply',
+      yar,
+      app: {},
+      auth: {
+        isAuthenticated: true,
+        credentials: {
+          sessionId: 'session-a',
+          crn: '1100000001',
+          sbi,
+          version: 2,
+          currentRelationshipId: 'rel-1',
+          relationships: ['rel-1::Test Farm:1:Employee:1'],
+          ...credentials
+        }
+      }
+    })
+
+    test.each([
+      ['""', ''],
+      ['"undefined"', 'undefined'],
+      ['undefined', undefined],
+      ['null', null]
+    ])('logs a missing SBI as %s and still calls the DAL', async (sbiValue, sbi) => {
+      fetchBusinessPermissions.mockResolvedValue({ role: 'Employee', permissionGroups: [] })
+      const request = missingSbiRequest(sbi)
+
+      expect(await onPostAuthHandler(request, h)).toBe(h.continue)
+
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        LogCodes.PERMISSIONS.MISSING_SBI,
+        {
+          sbiValue,
+          relationshipFieldCount: 6,
+          sessionVersion: 2,
+          userId: '1100000001',
+          path: '/apply'
+        },
+        request
+      )
+      expect(JSON.stringify(vi.mocked(log).mock.calls[0][1])).not.toContain('Test Farm')
+      expect(fetchBusinessPermissions).toHaveBeenCalledExactlyOnceWith(request)
+      expect(request.auth.credentials.permissions).toEqual([])
+    })
+
+    test('writes only the last 4 digits of the CRN and no relationship values to the log', async () => {
+      fetchBusinessPermissions.mockResolvedValue({ role: 'Employee', permissionGroups: [] })
+
+      await onPostAuthHandler(missingSbiRequest(''), h)
+
+      const [logCode, details] = vi.mocked(log).mock.calls[0]
+      const message = logCode.messageFunc(details)
+      expect(message).toBe(
+        'Fetching permissions with a missing signed-in SBI, sbi="", CRN=******0001, relationshipFieldCount=6, sessionVersion=2, path=/apply'
+      )
+      expect(message).not.toContain('1100000001')
+      expect(message).toContain('******0001')
+      expect(message).not.toContain('Test Farm')
+    })
+
+    test('passes on the DAL failure unchanged, so the user sees the same error page as before', async () => {
+      const error = new Error('DAL rejected empty SBI')
+      fetchBusinessPermissions.mockRejectedValue(error)
+
+      await expect(onPostAuthHandler(missingSbiRequest(''), h)).rejects.toBe(error)
+      expect(log).toHaveBeenCalledOnce()
+    })
+
+    test.each([
+      ['no relationships', { relationships: undefined }],
+      ['no matching relationship', { currentRelationshipId: 'rel-2' }],
+      ['malformed relationships', { relationships: [null, 42, { id: 'rel-1' }] }]
+    ])('logs and carries on with %s', async (_description, credentials) => {
+      fetchBusinessPermissions.mockResolvedValue({ role: 'Employee', permissionGroups: [] })
+
+      expect(await onPostAuthHandler(missingSbiRequest(undefined, credentials), h)).toBe(h.continue)
+
+      expect(log).toHaveBeenCalledWith(
+        LogCodes.PERMISSIONS.MISSING_SBI,
+        expect.objectContaining({ sbiValue: 'undefined', relationshipFieldCount: 'not_found' }),
+        expect.any(Object)
+      )
+      expect(fetchBusinessPermissions).toHaveBeenCalledOnce()
+    })
+
+    test('does not log when the SBI is present', async () => {
+      fetchBusinessPermissions.mockResolvedValue({ role: 'Employee', permissionGroups: [] })
+
+      await onPostAuthHandler(missingSbiRequest('sbi-1'), h)
+
+      expect(log).not.toHaveBeenCalled()
+    })
+
+    test('does not log when permissions are already cached', async () => {
+      yarStore.set('permissions:1100000001:', { role: 'Employee', permissionGroups: [] })
+
+      await onPostAuthHandler(missingSbiRequest(''), h)
+
+      expect(log).not.toHaveBeenCalled()
+      expect(fetchBusinessPermissions).not.toHaveBeenCalled()
+    })
   })
 })
