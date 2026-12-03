@@ -7,12 +7,12 @@ import { runWithRequest } from '~/src/server/common/helpers/state/state-with-def
 import {
   CHANNELS,
   createOutboundCallMetrics,
-  installOutboundCallMetrics,
+  setupOutboundCallMetrics,
   NON_GRANT_SPECIFIC,
   OUTBOUND_CALL_METRIC,
-  uninstallOutboundCallMetrics,
+  teardownOutboundCallMetrics,
   UNKNOWN
-} from './urlMetrics.js'
+} from './outbound-call-metrics.js'
 
 vi.mock('~/src/server/common/helpers/logging/handled-error.js', () => ({ logHandledError: vi.fn() }))
 
@@ -31,7 +31,7 @@ const dimensions = (overrides = {}) => ({
   ...overrides
 })
 
-describe('URL Metrics', () => {
+describe('outbound call metrics', () => {
   let metrics
   let clock
   let outbound
@@ -346,13 +346,13 @@ describe('URL Metrics', () => {
     })
   })
 
-  describe('installOutboundCallMetrics', () => {
+  describe('setupOutboundCallMetrics', () => {
     afterEach(() => {
-      uninstallOutboundCallMetrics()
+      teardownOutboundCallMetrics()
     })
 
     it('records events published on the real Undici diagnostic channels', () => {
-      installOutboundCallMetrics(metrics)
+      setupOutboundCallMetrics(metrics)
       const request = makeRequest()
 
       diagnosticsChannel.channel(CHANNELS.create).publish({ request })
@@ -370,8 +370,8 @@ describe('URL Metrics', () => {
     })
 
     it('is idempotent so repeated startup does not double-record', () => {
-      const first = installOutboundCallMetrics(metrics)
-      const second = installOutboundCallMetrics({ millis: vi.fn() })
+      const first = setupOutboundCallMetrics(metrics)
+      const second = setupOutboundCallMetrics({ millis: vi.fn() })
       expect(second).toBe(first)
 
       const request = makeRequest()
@@ -391,7 +391,7 @@ describe('URL Metrics', () => {
       const { port } = /** @type {import('node:net').AddressInfo} */ (server.address())
 
       try {
-        installOutboundCallMetrics(metrics)
+        setupOutboundCallMetrics(metrics)
         const hapiRequest = /** @type {any} */ ({ params: { slug: 'example-grant' } })
         await runWithRequest(hapiRequest, async () => {
           const response = await fetch(`http://127.0.0.1:${port}/ping?a=b`, { method: 'POST' })

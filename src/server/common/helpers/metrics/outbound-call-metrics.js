@@ -3,6 +3,7 @@ import { performance } from 'node:perf_hooks'
 
 import { logHandledError } from '~/src/server/common/helpers/logging/handled-error.js'
 import { LogCodes } from '~/src/server/common/helpers/logging/log-codes.js'
+import { undiciRequestTarget } from '~/src/server/common/helpers/proxy/undici-request-target.js'
 import { currentRequest } from '~/src/server/common/helpers/state/state-with-definition-context.js'
 
 export const OUTBOUND_CALL_METRIC = 'OutboundCall'
@@ -18,13 +19,9 @@ export const NON_GRANT_SPECIFIC = 'non-grant-specific'
 export const UNKNOWN = 'UNKNOWN'
 export const ERROR_STATUS_CLASS = 'error'
 
-const ABSOLUTE_HTTP_URL = /^https?:\/\//i
-
-// Through a forward proxy (`HTTP_PROXY`), a plain-HTTP request has the proxy as its
-// `origin` and the absolute target URL as its `path`, so prefer the target's host.
 /** @param {{ origin?: unknown, path?: unknown }} request */
-const hostOf = ({ origin, path }) => {
-  const target = typeof path === 'string' && ABSOLUTE_HTTP_URL.test(path) ? path : String(origin ?? '')
+const hostOf = (request) => {
+  const target = String(undiciRequestTarget(request) ?? '')
   return URL.canParse(target) ? new URL(target).host || UNKNOWN : UNKNOWN
 }
 
@@ -184,13 +181,13 @@ let installed
  * than subscribing again and double-recording.
  * @param {Pick<import('@defra/cdp-metrics').Metrics, 'millis'>} metrics
  */
-export function installOutboundCallMetrics(metrics) {
+export function setupOutboundCallMetrics(metrics) {
   installed ??= createOutboundCallMetrics({ metrics }).install()
   return installed
 }
 
 /** Removes the process-wide installation. Intended for tests. */
-export function uninstallOutboundCallMetrics() {
+export function teardownOutboundCallMetrics() {
   installed?.uninstall()
   installed = undefined
 }

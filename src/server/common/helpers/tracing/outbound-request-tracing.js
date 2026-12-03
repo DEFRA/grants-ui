@@ -2,6 +2,7 @@ import diagnosticsChannel from 'node:diagnostics_channel'
 import { getTraceId } from '@defra/hapi-tracing'
 import { config } from '~/src/config/config.js'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
+import { undiciRequestTarget } from '~/src/server/common/helpers/proxy/undici-request-target.js'
 
 /**
  * The services that receive the tracing header, by name, with the config key
@@ -22,7 +23,6 @@ export const TRACED_ENDPOINT_CONFIG_KEYS = Object.freeze({
 
 const UNDICI_REQUEST_CREATE = 'undici:request:create'
 const HTTP_CLIENT_REQUEST_CREATED = 'http.client.request.created'
-const ABSOLUTE_URL = /^https?:\/\//i
 
 /** @type {{ header: string, tracedOrigins: Set<string> }} */
 let settings = { header: '', tracedOrigins: new Set() }
@@ -71,9 +71,7 @@ const traceIdFor = (origin) => {
  */
 export const onUndiciRequestCreate = (message) => {
   const request = /** @type {{ request: UndiciRequest }} */ (message).request
-  // A plain-HTTP request sent through a forward proxy carries the target as an absolute path.
-  const target = typeof request.path === 'string' && ABSOLUTE_URL.test(request.path) ? request.path : request.origin
-  const traceId = traceIdFor(toOrigin(target))
+  const traceId = traceIdFor(toOrigin(undiciRequestTarget(request)))
   if (!traceId) {
     return
   }

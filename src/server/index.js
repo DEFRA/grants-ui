@@ -27,6 +27,7 @@ import { pulse } from '~/src/server/common/helpers/pulse.js'
 import { updateVisitedSections } from '~/src/server/common/helpers/visited-sections-guard.js'
 import { requestTracing } from '~/src/server/common/helpers/request-tracing.js'
 import { setupOutboundRequestTracing } from '~/src/server/common/helpers/tracing/outbound-request-tracing.js'
+import { setupOutboundCallMetrics } from '~/src/server/common/helpers/metrics/outbound-call-metrics.js'
 import { secureContext } from '~/src/server/common/helpers/secure-context/index.js'
 import { getCacheEngine } from '~/src/server/common/helpers/session-cache/cache-engine.js'
 import { sessionCache } from '~/src/server/common/helpers/session-cache/session-cache.js'
@@ -83,7 +84,6 @@ import { serviceRootRedirect } from './common/request-pipeline/redirects/service
 import { auditPublisher } from '~/src/server/common/helpers/audit/audit.js'
 import { bindRequestContext } from './common/helpers/state/state-with-definition-context.js'
 import { Metrics } from '@defra/cdp-metrics'
-import { installOutboundCallMetrics } from './common/metrics/urlMetrics.js'
 
 const SESSION_CACHE_NAME = 'session.cache.name'
 
@@ -266,10 +266,11 @@ export async function createServer() {
     phase: 'outbound_request_tracing',
     status: 'complete'
   })
+
   if (config.get('isMetricsEnabled')) {
-    installOutboundCallMetrics(new Metrics(logger))
+    setupOutboundCallMetrics(new Metrics(logger))
     log(LogCodes.SYSTEM.STARTUP_PHASE, {
-      phase: 'implicit_call_metrics_setup',
+      phase: 'outbound_call_metrics',
       status: 'complete'
     })
   }
