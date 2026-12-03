@@ -36,9 +36,7 @@ const PATH_CHECK_BASE = 'https://path-check.invalid'
 
 const INVALID = 'any.invalid'
 
-const statePathSchema = Joi.string().custom((path, helpers) =>
-  isSafeStatePath(path) ? path : helpers.error(INVALID)
-)
+const statePathSchema = Joi.string().custom((path, helpers) => (isSafeStatePath(path) ? path : helpers.error(INVALID)))
 // The syntax resolvePath supports: dot-separated keys, each optionally followed by numeric `[n]` indices.
 // resolvePath ignores keys starting with '-', so those are rejected too.
 const RESPONSE_PATH_SEGMENT = /^([^.[\]-][^.[\]]*)((?:\[\d+\])*)$/
