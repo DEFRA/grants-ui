@@ -5,7 +5,6 @@ import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/Q
 import { config } from '~/src/config/config.js'
 import { catchAll } from '~/src/server/common/helpers/errors.js'
 import { log } from '~/src/server/common/helpers/logging/log.js'
-import { clearCachedApiAuthProviders } from '~/src/server/common/services/api-invocation/api-invocation-auth.js'
 import { ExternalApiError } from '~/src/server/common/utils/errors/ExternalApiError.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 import ScoreResultsTaskPageController from '~/src/server/non-land-grants/water-management/controllers/score-results-task-page.controller.js'
@@ -23,7 +22,7 @@ vi.mock('~/src/server/common/helpers/retry.js', () => ({
 }))
 
 vi.mock('~/src/server/common/helpers/auth/service-token.js', () => ({
-  getWebIdentityTokenProvider: vi.fn(() => ({})),
+  getCachedWebIdentityTokenProvider: vi.fn(() => ({})),
   getServiceToken: vi.fn().mockResolvedValue('mock-token')
 }))
 
@@ -68,7 +67,6 @@ describe('ApiInvocationController', () => {
   let h
 
   beforeEach(() => {
-    clearCachedApiAuthProviders()
     vi.mocked(log).mockClear()
     const originalGet = config.get.bind(config)
     vi.spyOn(config, 'get').mockImplementation((key) => {
@@ -301,7 +299,6 @@ describe('ApiInvocationController', () => {
 
 describe('ApiInvocationTaskPageController', () => {
   beforeEach(() => {
-    clearCachedApiAuthProviders()
     const originalGet = config.get.bind(config)
     vi.spyOn(config, 'get').mockImplementation((key) => {
       if (key === 'cdpEnvironment') {

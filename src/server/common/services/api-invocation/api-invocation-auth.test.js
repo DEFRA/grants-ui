@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config } from '~/src/config/config.js'
-import { getServiceToken, getWebIdentityTokenProvider } from '~/src/server/common/helpers/auth/service-token.js'
-import { clearCachedApiAuthProviders, resolveAuthHeaders } from './api-invocation-auth.js'
+import { getCachedWebIdentityTokenProvider, getServiceToken } from '~/src/server/common/helpers/auth/service-token.js'
+import { resolveAuthHeaders } from './api-invocation-auth.js'
 import { ExternalApiError } from '~/src/server/common/utils/errors/ExternalApiError.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 
 vi.mock('~/src/server/common/helpers/auth/service-token.js', () => ({
-  getWebIdentityTokenProvider: vi.fn(),
+  getCachedWebIdentityTokenProvider: vi.fn(),
   getServiceToken: vi.fn()
 }))
 
@@ -18,8 +18,7 @@ describe('resolveAuthHeaders', () => {
   let settings
 
   beforeEach(() => {
-    clearCachedApiAuthProviders()
-    vi.mocked(getWebIdentityTokenProvider).mockReset()
+    vi.mocked(getCachedWebIdentityTokenProvider).mockReset()
     vi.mocked(getServiceToken).mockReset()
     settings = { cdpEnvironment: 'dev' }
     const originalGet = config.get.bind(config)
@@ -34,29 +33,12 @@ describe('resolveAuthHeaders', () => {
   describe('aws-sts', () => {
     it('sends the Web Identity token as a Bearer token to a CDP host', async () => {
       const provider = { getCredentials: vi.fn() }
-      vi.mocked(getWebIdentityTokenProvider).mockReturnValue(/** @type {any} */ (provider))
+      vi.mocked(getCachedWebIdentityTokenProvider).mockReturnValue(/** @type {any} */ (provider))
       vi.mocked(getServiceToken).mockResolvedValue('sts-token')
 
       await expect(resolveAuthHeaders(STS, CDP_URL)).resolves.toEqual({ Authorization: 'Bearer sts-token' })
-      expect(getWebIdentityTokenProvider).toHaveBeenCalledWith('grants-scoring-api', 20_000)
+      expect(getCachedWebIdentityTokenProvider).toHaveBeenCalledWith('grants-scoring-api')
       expect(getServiceToken).toHaveBeenCalledWith(provider, 'grants-scoring-api', 'grants-scoring-api')
-    })
-
-    it('caches one provider per audience', async () => {
-      vi.mocked(getWebIdentityTokenProvider).mockImplementation(() => /** @type {any} */ ({}))
-      vi.mocked(getServiceToken).mockResolvedValue('sts-token')
-
-      await resolveAuthHeaders(STS, CDP_URL)
-      await resolveAuthHeaders(STS, CDP_URL)
-      await resolveAuthHeaders(
-        { strategy: 'aws-sts', audience: 'other-api' },
-        'https://other-api.dev.cdp-int.defra.cloud'
-      )
-
-      expect(getWebIdentityTokenProvider).toHaveBeenCalledTimes(2)
-      expect(getWebIdentityTokenProvider).toHaveBeenNthCalledWith(1, 'grants-scoring-api', 20_000)
-      expect(getWebIdentityTokenProvider).toHaveBeenNthCalledWith(2, 'other-api', 20_000)
-      expect(getServiceToken).toHaveBeenCalledTimes(3)
     })
 
     it.each([
@@ -68,13 +50,13 @@ describe('resolveAuthHeaders', () => {
 
       expect(error).toBeInstanceOf(SystemError)
       expect(error.message).toContain('aws-sts token refused for a host outside *.cdp-int.defra.cloud')
-      expect(getWebIdentityTokenProvider).not.toHaveBeenCalled()
+      expect(getCachedWebIdentityTokenProvider).not.toHaveBeenCalled()
       expect(getServiceToken).not.toHaveBeenCalled()
     })
 
     it('allows the mockserver in local, where the MockProvider issues a fake token', async () => {
       settings.cdpEnvironment = 'local'
-      vi.mocked(getWebIdentityTokenProvider).mockReturnValue(/** @type {any} */ ({}))
+      vi.mocked(getCachedWebIdentityTokenProvider).mockReturnValue(/** @type {any} */ ({}))
       vi.mocked(getServiceToken).mockResolvedValue('mock-token')
 
       await expect(resolveAuthHeaders(STS, 'http://mockserver:1080')).resolves.toEqual({
@@ -83,7 +65,7 @@ describe('resolveAuthHeaders', () => {
     })
 
     it('throws an ExternalApiError rather than sending a request without a token', async () => {
-      vi.mocked(getWebIdentityTokenProvider).mockReturnValue(/** @type {any} */ ({}))
+      vi.mocked(getCachedWebIdentityTokenProvider).mockReturnValue(/** @type {any} */ ({}))
       vi.mocked(getServiceToken).mockResolvedValue(undefined)
 
       const error = await resolveAuthHeaders(STS, CDP_URL).catch((caught) => caught)

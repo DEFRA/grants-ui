@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { config } from '~/src/config/config.js'
 import { retry } from '~/src/server/common/helpers/retry.js'
 import { log } from '~/src/server/common/helpers/logging/log.js'
-import { getServiceToken, getWebIdentityTokenProvider } from '~/src/server/common/helpers/auth/service-token.js'
-import { clearCachedApiAuthProviders } from './api-invocation-auth.js'
+import { getCachedWebIdentityTokenProvider, getServiceToken } from '~/src/server/common/helpers/auth/service-token.js'
 import { withDerivedState } from '~/src/server/common/helpers/state/with-derived-state.js'
 import { ExternalApiError } from '~/src/server/common/utils/errors/ExternalApiError.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
@@ -16,7 +15,7 @@ vi.mock('~/src/server/common/helpers/retry.js', () => ({
 }))
 
 vi.mock('~/src/server/common/helpers/auth/service-token.js', () => ({
-  getWebIdentityTokenProvider: vi.fn(() => ({})),
+  getCachedWebIdentityTokenProvider: vi.fn(() => ({})),
   getServiceToken: vi.fn()
 }))
 
@@ -120,9 +119,8 @@ describe('callConfiguredApi', () => {
   let fetchMock
 
   beforeEach(() => {
-    clearCachedApiAuthProviders()
     vi.mocked(getServiceToken).mockReset().mockResolvedValue('sts-token')
-    vi.mocked(getWebIdentityTokenProvider).mockClear()
+    vi.mocked(getCachedWebIdentityTokenProvider).mockClear()
     vi.mocked(retry).mockClear()
     vi.mocked(log).mockClear()
     settings = { cdpEnvironment: 'dev', 'apiInvocation.localCdpServiceUrl': 'http://mockserver:1080' }

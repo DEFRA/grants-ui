@@ -1,5 +1,5 @@
 import { config } from '~/src/config/config.js'
-import { getServiceToken, getWebIdentityTokenProvider } from '~/src/server/common/helpers/auth/service-token.js'
+import { getCachedWebIdentityTokenProvider, getServiceToken } from '~/src/server/common/helpers/auth/service-token.js'
 import { isCdpHttpsUrl } from '~/src/server/common/helpers/http/cdp-url.js'
 import { ExternalApiError } from '~/src/server/common/utils/errors/ExternalApiError.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
@@ -14,19 +14,6 @@ import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
  * @typedef {(auth: ApiInvocationAuth, baseUrl: string) => Promise<Record<string, string>>} AuthStrategy
  */
 
-const REFRESH_MS = 20_000
-
-/** @type {Map<string, ReturnType<typeof getWebIdentityTokenProvider>>} */
-const webIdentityTokenProviders = new Map()
-
-/**
- * Resets the cached token providers. Test-only.
- * @returns {void}
- */
-export function clearCachedApiAuthProviders() {
-  webIdentityTokenProviders.clear()
-}
-
 /**
  * AWS STS Web Identity token, sent as a Bearer token. One cached provider per audience.
  * Outside local the token is only ever sent to a CDP-hosted https URL.
@@ -38,12 +25,7 @@ async function awsSts(auth, baseUrl) {
     throw authError(`aws-sts token refused for a host outside *.cdp-int.defra.cloud: ${new URL(baseUrl).host}`)
   }
 
-  let provider = webIdentityTokenProviders.get(audience)
-  if (!provider) {
-    provider = getWebIdentityTokenProvider(audience, REFRESH_MS)
-    webIdentityTokenProviders.set(audience, provider)
-  }
-
+  const provider = getCachedWebIdentityTokenProvider(audience)
   const token = await getServiceToken(provider, audience, audience)
   if (!token) {
     throw new ExternalApiError({

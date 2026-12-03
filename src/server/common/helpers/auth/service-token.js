@@ -9,6 +9,12 @@ import { logger } from '~/src/server/common/helpers/logging/log.js'
 // See #cdp-support, 2026-09-29.
 const DURATION_SECONDS = 60
 
+// Early-refresh window long enough to cover a request made with the token.
+const CACHED_PROVIDER_EARLY_REFRESH_MS = 20_000
+
+/** @type {Map<string, WebIdentityTokenProvider | MockProvider>} */
+const cachedWebIdentityTokenProviders = new Map()
+
 /**
  * Creates the token provider. Binds directly to the service's IAM role via AWS STS - no stored secret.
  * Locally, floci has no GetWebIdentityToken support, so a MockProvider stands in instead.
@@ -24,6 +30,28 @@ export function getWebIdentityTokenProvider(audience, earlyRefreshMs) {
         earlyRefreshMs,
         durationSeconds: DURATION_SECONDS
       })
+}
+
+/**
+ * Returns the token provider for an audience, creating it on first use. One provider per audience.
+ * @param {string} audience
+ * @returns {WebIdentityTokenProvider | MockProvider}
+ */
+export function getCachedWebIdentityTokenProvider(audience) {
+  let provider = cachedWebIdentityTokenProviders.get(audience)
+  if (!provider) {
+    provider = getWebIdentityTokenProvider(audience, CACHED_PROVIDER_EARLY_REFRESH_MS)
+    cachedWebIdentityTokenProviders.set(audience, provider)
+  }
+  return provider
+}
+
+/**
+ * Resets the cached token providers. Test-only.
+ * @returns {void}
+ */
+export function clearCachedWebIdentityTokenProviders() {
+  cachedWebIdentityTokenProviders.clear()
 }
 
 /**
