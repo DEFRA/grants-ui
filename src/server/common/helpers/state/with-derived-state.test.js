@@ -1,4 +1,4 @@
-import { withDerivedState } from './with-derived-state.js'
+import { isSafeStatePath, readStatePath, withDerivedState } from './with-derived-state.js'
 import { catchAll } from '../errors.js'
 import { log } from '../logging/log.js'
 import { ExternalApiError } from '~/src/server/common/utils/errors/ExternalApiError.js'
@@ -97,6 +97,18 @@ describe('withDerivedState', () => {
       expect(updatedPage.getCalculatedAnswers).not.toHaveBeenCalled()
     })
 
+    it('invalidates saved results when the controller calculation config changes', async () => {
+      const { page, context, request } = fixture({ calculationInputs: ['quantity'] })
+      page.calculationConfig = { path: '/scoring/old' }
+      context.state = JSON.parse(JSON.stringify(await page.refreshState(request, context)))
+      await expect(page.isStateStale(request, context)).resolves.toBe(false)
+
+      page.calculationConfig = { path: '/scoring/new' }
+
+      await expect(page.isStateStale(request, context)).resolves.toBe(true)
+      expect(page.getCalculatedAnswers).toHaveBeenCalledTimes(1)
+    })
+
     it.each(['calculate', 'persist'])('keeps stale results and inputs intact on %s failure', async (stage) => {
       const { page, context, request } = fixture({ calculationInputs: ['quantity'] })
       context.state = await page.refreshState(request, context)
@@ -109,12 +121,19 @@ describe('withDerivedState', () => {
       await expect(page.isStateStale(request, context)).resolves.toBe(true)
     })
 
-    it.each([[], null, 'quantity', ['quantity', 'quantity'], [''], ['a..b'], ['__proto__.x'], ['x.constructor']])(
-      'rejects invalid calculationInputs: %j',
-      (calculationInputs) => {
-        expect(() => fixture({ calculationInputs })).toThrow('Invalid derived-state calculationInputs')
-      }
-    )
+    it.each([
+      [],
+      null,
+      'quantity',
+      ['quantity', 'quantity'],
+      [''],
+      ['a..b'],
+      ['__proto__.x'],
+      ['x.constructor'],
+      ['items[0].name']
+    ])('rejects invalid calculationInputs: %j', (calculationInputs) => {
+      expect(() => fixture({ calculationInputs })).toThrow('Invalid derived-state calculationInputs')
+    })
   })
 
   it('compares local calculated answers and detects an edited input', async () => {
@@ -270,5 +289,28 @@ describe('withDerivedState', () => {
     )
     expect(h.view).toHaveBeenCalledWith('errors/500', { supportEmail: null })
     expect(h.code).toHaveBeenCalledWith(500)
+  })
+})
+
+describe('state path helpers', () => {
+  it('reads own dot-path values and treats inherited or missing keys as absent', () => {
+    const state = { a: { b: [1, 2] }, n: null }
+    expect(readStatePath(state, 'a.b')).toEqual([1, 2])
+    expect(readStatePath(state, 'n')).toBeNull()
+    expect(readStatePath(state, 'n.x')).toBeUndefined()
+    expect(readStatePath(state, 'a.toString')).toBeUndefined()
+    expect(readStatePath(state, 'missing.path')).toBeUndefined()
+  })
+
+  it.each([
+    ['a', true],
+    ['a.b', true],
+    ['', false],
+    ['a..b', false],
+    ['items[0].name', false],
+    ['__proto__', false],
+    ['a.prototype', false]
+  ])('isSafeStatePath(%j) is %s', (path, expected) => {
+    expect(isSafeStatePath(path)).toBe(expected)
   })
 })

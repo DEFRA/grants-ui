@@ -1,6 +1,7 @@
 import { config } from '~/src/config/config.js'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import { retry } from '~/src/server/common/helpers/retry.js'
+import { buildRequestUrl } from '~/src/server/common/helpers/http/build-request-url.js'
 import { statusCodes } from '../../constants/status-codes.js'
 
 const GAS_API_ENDPOINT = config.get('gas.apiEndpoint')
@@ -49,32 +50,6 @@ function buildRequestOptions(method, payload) {
   }
 
   return options
-}
-
-/**
- * Builds a full request URL including query parameters (if provided).
- *
- * @param {string} url - Base API URL
- * @param {string} method - HTTP method
- * @param {Record<string, unknown>} [queryParams] - Optional query parameters
- * @returns {string} Fully constructed URL
- * @private
- */
-function buildRequestUrl(url, method, queryParams) {
-  if (method !== 'GET' || !queryParams) {
-    return url
-  }
-
-  const searchParams = new URLSearchParams()
-
-  Object.entries(queryParams).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) {
-      searchParams.append(key, value.toString())
-    }
-  })
-
-  const query = searchParams.toString()
-  return query ? `${url}?${query}` : url
 }
 
 /**
@@ -137,7 +112,8 @@ export async function makeGasApiRequest(url, grantCode, request, options = {}) {
   const { method = 'POST', payload, queryParams, retryConfig = {} } = options
 
   try {
-    const requestUrl = buildRequestUrl(url, method, queryParams)
+    // Query parameters apply to GET requests only.
+    const requestUrl = method === 'GET' ? buildRequestUrl(url, queryParams) : url
     const requestOptions = buildRequestOptions(method, payload)
 
     const response = await retry(() => fetch(requestUrl, requestOptions), {

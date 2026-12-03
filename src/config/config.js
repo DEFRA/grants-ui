@@ -129,6 +129,14 @@ const convictConfig = {
       }
     }
   },
+  apiInvocation: {
+    localServiceUrl: {
+      doc: 'Base URL (scheme, host, optional port) used for every apiInvocation cdpService when ENVIRONMENT=local, where there is no CDP host. Defaults to the mockserver as seen from the Docker stack; set http://localhost:1080 when running grants-ui outside Docker.',
+      format: String,
+      default: 'http://mockserver:1080',
+      env: 'LOCAL_CDP_SERVICE_URL'
+    }
+  },
   consolidatedView: {
     authEnabled: {
       doc: 'Send an Entra bearer token with Consolidated View API requests. Set to false only when CV_API_ENDPOINT points at grants-platform-dal-stub, which ignores authentication. Refused in test and prod.',
