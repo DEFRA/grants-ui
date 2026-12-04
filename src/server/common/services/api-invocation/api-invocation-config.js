@@ -37,17 +37,25 @@ const PATH_CHECK_BASE = 'https://path-check.invalid'
 const INVALID = 'any.invalid'
 
 const statePathSchema = Joi.string().custom((path, helpers) => (isSafeStatePath(path) ? path : helpers.error(INVALID)))
-// The syntax resolvePath supports: dot-separated keys, each optionally followed by numeric `[n]` indices.
-// resolvePath ignores keys starting with '-', so those are rejected too.
-const RESPONSE_PATH_SEGMENT = /^([^.[\]-][^.[\]]*)((?:\[\d+\])*)$/
-const responsePathSchema = Joi.string().custom((path, helpers) =>
-  path.split('.').every((segment) => {
-    const key = RESPONSE_PATH_SEGMENT.exec(segment)?.[1]
-    return key !== undefined && !DANGEROUS_KEYS.has(key)
+
+/**
+ * Whether resolvePath can read a response field path: dot-separated keys, each
+ * optionally followed by numeric indices, such as `data.items[0].value`.
+ * resolvePath ignores keys starting with '-', so those are rejected too.
+ * @param {string} path
+ * @returns {boolean}
+ */
+function isResponseFieldPath(path) {
+  return path.split('.').every((segment) => {
+    const [key, ...indices] = segment.split('[')
+    const isSafeKey = key !== '' && !key.includes(']') && !key.startsWith('-') && !DANGEROUS_KEYS.has(key)
+    return isSafeKey && indices.every((index) => /^\d+\]$/.test(index))
   })
-    ? path
-    : helpers.error(INVALID)
+}
+const responsePathSchema = Joi.string().custom((path, helpers) =>
+  isResponseFieldPath(path) ? path : helpers.error(INVALID)
 )
+
 const mappingKeySchema = Joi.string().invalid(...DANGEROUS_KEYS)
 const mappingSchema = Joi.object().pattern(mappingKeySchema, statePathSchema).min(1)
 const credentialEnvSchema = Joi.string().pattern(CREDENTIALS_ENV_PATTERN)
