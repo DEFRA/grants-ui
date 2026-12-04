@@ -2,7 +2,9 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { stripVTControlCharacters } from 'node:util'
 import { buildMainMenuItems, handleLocalCommand, handleRefreshOverridesCommand, runCommandHandler } from './tui-loop.js'
-import { getLocalImages, getRunningServices } from './docker.js'
+import { getBrokerBuildRoot, getLocalImages, getRunningServices } from './docker.js'
+import { ROOT } from './constants.js'
+import { listOverrideSources } from './form-defs.js'
 import { getLocalServiceRepo } from './local-images.js'
 import { emptyState, loadState, saveState } from './cli-state.js'
 import { toggleMenu } from './tui.js'
@@ -20,6 +22,7 @@ vi.mock('./form-defs.js', async (importOriginal) => ({
 }))
 vi.mock('./docker.js', async (importOriginal) => ({
   ...(await importOriginal()),
+  getBrokerBuildRoot: vi.fn(),
   getLocalImages: vi.fn(),
   getRunningServices: vi.fn()
 }))
@@ -32,6 +35,7 @@ vi.mock('./actions.js', async (importOriginal) => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(getBrokerBuildRoot).mockReturnValue('/checkouts/running-broker')
   vi.mocked(getLocalImages).mockReturnValue(new Set())
   vi.mocked(getLocalServiceRepo).mockReturnValue(null)
   vi.mocked(loadState).mockReturnValue(null)
@@ -102,8 +106,37 @@ test('reuses existing images without building and restarts the changed running s
   expect(saveState).toHaveBeenCalledWith([], null, ['grants-ui-backend'], [])
   expect(runInteractiveAction).toHaveBeenCalledExactlyOnceWith(
     'restart',
-    [['grants-ui-backend'], false, true],
+    [['grants-ui-backend'], false, '/checkouts/running-broker'],
     'Restarting local services'
+  )
+})
+
+test.each([false, true])('uses the broker checkout to discover and apply overrides (dryRun=%s)', async (dryRun) => {
+  const selectedRoot = '/checkouts/selected'
+  const brokerRoot = dryRun ? selectedRoot : '/checkouts/running-broker'
+  const id = 'woodland::local'
+  vi.mocked(listOverrideSources).mockReturnValue([
+    {
+      id,
+      grant: 'woodland',
+      file: `${brokerRoot}/compose/config-broker/local-form-definitions/woodland/grants-ui/woodland.yaml`,
+      source: 'local-form-definitions',
+      repoVersion: '1.2.3',
+      bumpedVersion: '1.2.4'
+    }
+  ])
+  vi.mocked(toggleMenu).mockImplementationOnce(async (items) =>
+    items.map((item) => ({ ...item, selected: item.key === `formdef|${id}` }))
+  )
+
+  await handleLocalCommand(dryRun, null, true, selectedRoot)
+
+  expect(getBrokerBuildRoot).toHaveBeenCalledTimes(dryRun ? 0 : 1)
+  expect(listOverrideSources).toHaveBeenCalledExactlyOnceWith(brokerRoot)
+  expect(runInteractiveAction).toHaveBeenCalledExactlyOnceWith(
+    'form-defs',
+    ['enable', dryRun, [id], brokerRoot],
+    'Applying form-def overrides'
   )
 })
 
@@ -141,6 +174,7 @@ test.each([false, true])(
     vi.mocked(getRunningServices).mockReturnValue(['grants-ui', 'grants-ui-backend', 'land-grants-backend'])
 
     const status = stripVTControlCharacters(await handleRefreshOverridesCommand(dryRun))
+    const brokerRoot = dryRun ? ROOT : '/checkouts/running-broker'
 
     expect(vi.mocked(runInteractiveAction).mock.calls).toEqual([
       ['build-local-image', ['grants-ui-backend', dryRun], 'Rebuilding grants-ui-backend:local'],
@@ -148,10 +182,10 @@ test.each([false, true])(
       ['build-local-image', ['grants-scoring-api', dryRun], 'Rebuilding grants-scoring-api:local'],
       [
         'restart',
-        [['grants-ui-backend', 'land-grants-backend'], dryRun, true],
+        [['grants-ui-backend', 'land-grants-backend'], dryRun, brokerRoot],
         'Restarting services with rebuilt local images'
       ],
-      ['form-defs', ['enable', dryRun, ['woodland::local']], 'Re-applying form-def overrides']
+      ['form-defs', ['enable', dryRun, ['woodland::local'], brokerRoot], 'Re-applying form-def overrides']
     ])
     expect(status).toBe(
       dryRun
@@ -182,7 +216,7 @@ test('form-definition-only refresh keeps re-applying the selected overrides', as
   )
   expect(runInteractiveAction).toHaveBeenCalledExactlyOnceWith(
     'form-defs',
-    ['enable', false, ['woodland::local']],
+    ['enable', false, ['woodland::local'], '/checkouts/running-broker'],
     'Re-applying form-def overrides'
   )
 })

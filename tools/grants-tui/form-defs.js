@@ -8,30 +8,35 @@ import { fileURLToPath } from 'node:url'
 import { APPLY_FORM_DEFS_SCRIPT, DIM, RESET_COLOR, ROOT } from './constants.js'
 import { discoverOverrides } from '../apply-local-form-defs.mjs'
 import { loadState } from './cli-state.js'
+import { getBrokerBuildRoot } from './docker.js'
 import { EXAMPLES_DIRECTORY } from '../prepare-example-grants.js'
 
-export function runRefreshExamples(dryRun = false, resetApplications = false, reapplyOverrides = true) {
+export function runRefreshExamples(dryRun = false, resetApplications = false, reapplyOverrides = true, buildRoot) {
   if (dryRun) {
     console.log('Would refresh checked-in example grants')
     return 0
   }
+  const root = buildRoot ?? getBrokerBuildRoot()
   const args = [fileURLToPath(new URL('../refresh-example-grants.js', import.meta.url))]
   if (resetApplications) {
     args.push('--reset-applications')
   }
-  const result = spawnSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' })
+  const result = spawnSync(process.execPath, args, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    env: { ...process.env, GRANTS_UI_BUILD_ROOT: root }
+  })
   if (result.status !== 0) {
     return result.status ?? 1
   }
+  if (!reapplyOverrides) return 0
   const exampleGrants = new Set(
-    readdirSync(join(ROOT, EXAMPLES_DIRECTORY), { withFileTypes: true })
+    readdirSync(join(root, EXAMPLES_DIRECTORY), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
   )
-  const selection = reapplyOverrides
-    ? getSelectedFormDefIds(loadState()).filter((id) => exampleGrants.has(id.split('::')[0]))
-    : []
-  return selection.length ? runApplyFormDefs('enable', false, selection) : 0
+  const selection = getSelectedFormDefIds(loadState(), root).filter((id) => exampleGrants.has(id.split('::')[0]))
+  return selection.length ? runApplyFormDefs('enable', false, selection, root) : 0
 }
 
 // ---------------------------------------------------------------------------
@@ -45,19 +50,23 @@ export function runRefreshExamples(dryRun = false, resetApplications = false, re
  * (`<grant>::<sourceKey>`) used as the selection key, its `grant`, and a
  * human-readable `source`. Discovery failures degrade to an empty list so the
  * menu never crashes.
+ * @param {string} [buildRoot]
  * @returns {import('../apply-local-form-defs.mjs').OverrideEntry[]}
  */
-export function listOverrideSources() {
+export function listOverrideSources(buildRoot = ROOT) {
   try {
-    return discoverOverrides().overrides
+    return discoverOverrides({ buildRoot }).overrides
   } catch {
     return []
   }
 }
 
-/** True when at least one form-definition override (folder or sibling repo) is available */
-export function hasLocalFormDefs() {
-  return listOverrideSources().length > 0
+/**
+ * True when at least one form-definition override (folder or sibling repo) is available.
+ * @param {string} [buildRoot]
+ */
+export function hasLocalFormDefs(buildRoot = getBrokerBuildRoot()) {
+  return listOverrideSources(buildRoot).length > 0
 }
 
 /**
@@ -65,9 +74,10 @@ export function hasLocalFormDefs() {
  * boolean `localFormDefs` flag (all folder overrides on/off) to the per-grant
  * `localFormDefSelections` array on first read.
  * @param {{ localFormDefSelections?: string[], localFormDefs?: boolean } | null} state
+ * @param {string} [buildRoot]
  * @returns {string[]}
  */
-export function getSelectedFormDefIds(state) {
+export function getSelectedFormDefIds(state, buildRoot = ROOT) {
   if (!state) {
     return []
   }
@@ -76,7 +86,7 @@ export function getSelectedFormDefIds(state) {
   }
   // Legacy migration: the old single toggle enabled every folder override.
   if (state.localFormDefs) {
-    return listOverrideSources()
+    return listOverrideSources(buildRoot)
       .filter((o) => o.source === 'local-form-definitions')
       .map((o) => o.id)
   }
@@ -95,14 +105,15 @@ export function getSelectedFormDefIds(state) {
  * @param {'enable'|'disable'} mode
  * @param {boolean} [dryRun]
  * @param {string[] | null} [selection]
+ * @param {string} [buildRoot]
  * @returns {number}
  */
-export function runApplyFormDefs(mode, dryRun = false, selection = null) {
+export function runApplyFormDefs(mode, dryRun = false, selection = null, buildRoot) {
   console.log(
     `\n  ${DIM}▶${RESET_COLOR}  ${mode === 'enable' ? 'Applying' : 'Removing'} local form-definition overrides…\n`
   )
   if (dryRun) return 0
-  const env = { ...process.env }
+  const env = { ...process.env, GRANTS_UI_BUILD_ROOT: buildRoot ?? getBrokerBuildRoot() }
   if (selection) {
     env.GRANTS_UI_FORMDEF_SELECTION = selection.join(',')
   }

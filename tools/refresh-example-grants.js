@@ -3,12 +3,13 @@
 
 import { spawnSync } from 'node:child_process'
 import { readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { EXAMPLES_DIRECTORY, prepareExampleGrants, ROOT } from './prepare-example-grants.js'
 
 const COMPOSE_ARGS = ['compose', '-f', 'compose.infra.yml', '-f', 'compose.grants-ui.yml']
+const PUBLICATION_RECEIPTS = 'local__example_grant_publications'
 
 function docker(args, input) {
   const result = spawnSync('docker', [...COMPOSE_ARGS, ...args], {
@@ -47,7 +48,7 @@ function aws(args, input) {
   return docker(['exec', '-T', 'floci', 'aws', '--endpoint-url=http://localhost:4566', ...args], input)
 }
 
-export function publishedVersionsScript(grants) {
+export function publicationStateScript(grants) {
   return `
 const grants = ${JSON.stringify(grants)};
 const versions = {};
@@ -58,7 +59,11 @@ for (const doc of db.getSiblingDB('grants-config-broker').getCollection('config-
 for (const doc of db.getCollection('config__form_definitions').find({ grantCode: { $in: grants } })) {
   (versions[doc.grantCode] ??= []).push([doc.major, doc.minor, doc.patch].join('.'));
 }
-print('EXAMPLES:' + JSON.stringify(versions));
+const publicationReceipts = {};
+for (const { _id, version, digest } of db.getCollection('${PUBLICATION_RECEIPTS}').find({ _id: { $in: grants } })) {
+  publicationReceipts[_id] = { version, digest };
+}
+print('EXAMPLES:' + JSON.stringify({ publishedVersions: versions, publicationReceipts }));
 `
 }
 
@@ -75,11 +80,16 @@ print('EXAMPLES:' + JSON.stringify(removed));
 
 export function readinessScript(bundles) {
   return `
-const entries = ${JSON.stringify(bundles.map(({ grant, version }) => ({ grant, version })))};
+const entries = ${JSON.stringify(bundles.map(({ grant, version, digest }) => ({ grant, version, digest })))};
 const ready = entries.every(({ grant, version }) => {
   const [major, minor, patch] = version.split('.').map(Number);
   return !!db.getCollection('config__form_definitions').findOne({ grantCode: grant, major, minor, patch, status: 'active' });
 });
+if (ready && entries.length) {
+  db.getCollection('${PUBLICATION_RECEIPTS}').bulkWrite(entries.map(({ grant, version, digest }) => ({
+    replaceOne: { filter: { _id: grant }, replacement: { _id: grant, version, digest }, upsert: true }
+  })));
+}
 print('EXAMPLES:' + JSON.stringify(ready));
 `
 }
@@ -92,11 +102,12 @@ export async function refreshExampleGrants({ dryRun = false, resetApplications =
     )
     return
   }
-  const grants = (await readdir(join(ROOT, EXAMPLES_DIRECTORY), { withFileTypes: true }))
+  const root = resolve(ROOT, process.env.GRANTS_UI_BUILD_ROOT || '.')
+  const grants = (await readdir(join(root, EXAMPLES_DIRECTORY), { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-  const publishedVersions = mongo(publishedVersionsScript(grants))
-  const bundles = await prepareExampleGrants({ publishedVersions })
+  const publicationState = mongo(publicationStateScript(grants))
+  const bundles = await prepareExampleGrants({ root, ...publicationState })
   for (const { grant, version, directory, files } of bundles) {
     console.log(`Publishing ${grant}@${version}…`)
     const manifest = []

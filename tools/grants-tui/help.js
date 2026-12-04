@@ -21,10 +21,10 @@ ${BOLD}Usage:${RESET_COLOR}
   Alternative: ${DIM}node tools/grants-tui.js${RESET_COLOR}
 
 ${BOLD}Commands:${RESET_COLOR}
-  up      Start containers
+  up      Start containers with grants-ui and broker config from the launch worktree
   down    Stop containers (uses saved state — no need to re-select)
   debug   Restart grants-ui in debug mode (detached, port 9229)
-  restart Restart running containers (selectable; uses --no-deps)
+  restart [service ...]  Recreate running services (defaults to all). Rebuild grants-ui when included.
   refresh-examples Publish edited example configs; --reset-applications clears their backend application data
   tailscale on|off  Switch Tailscale mode live (updates URLs and Serve proxies)
   share   Create, list and revoke external Tailscale shares (requires ${'GRANTS_UI_TAILSCALE_API_KEY'})
@@ -96,6 +96,7 @@ ${BOLD}Examples:${RESET_COLOR}
   gt down                            # stops whatever was started
   gt debug
   gt restart
+  gt restart grants-ui               # switch the UI and broker config to this worktree
   gt test                            # unit tests (default)
   gt test acceptance                 # docker-based acceptance journeys
   gt journey woodland                # walk the woodland journey headlessly

@@ -69,7 +69,8 @@ export async function prepareAcceptanceSchemas(root = ROOT) {
 export async function prepareExampleGrants({
   root = ROOT,
   target = join(root, 'compose/config-broker-local'),
-  publishedVersions = {}
+  publishedVersions = {},
+  publicationReceipts = {}
 } = {}) {
   const cache = join(root, 'compose/config-broker-local')
   if (resolve(target) !== resolve(cache) && !resolve(target).startsWith(`${resolve(cache)}.staging.`)) {
@@ -121,14 +122,21 @@ export async function prepareExampleGrants({
       hash.update(relative).update('\0').update(content).update('\0')
     }
     const digest = hash.digest('hex')
+    const receipt = publicationReceipts[grant]
+    const occupied = [...(publishedVersions[grant] ?? []), ...(receipt ? [receipt.version] : [])]
     const versions = [
       ...cachedEntries.filter((entry) => entry.startsWith(`${grant}@`)).map((entry) => entry.split('@')[1]),
-      ...(publishedVersions[grant] ?? [])
+      ...occupied
     ].filter((version) => /^\d+\.\d+\.\d+$/.test(version))
+    const latest = versions.sort(compareVersions).at(-1)
     const old = previous[grant]
-    const newerExists = old && versions.some((version) => compareVersions(version, old.version) > 0)
-    const version =
-      old?.digest === digest && !newerExists ? old.version : versions.length ? nextVersion(versions) : INITIAL_VERSION
+    const canReuseCached =
+      old?.digest === digest &&
+      !occupied.includes(old.version) &&
+      (!latest || compareVersions(old.version, latest) >= 0)
+    const canReusePublished = receipt?.digest === digest && receipt.version === latest
+    const reusable = canReuseCached ? old.version : canReusePublished ? latest : undefined
+    const version = reusable ?? (latest ? nextVersion([latest]) : INITIAL_VERSION)
     const directory = join(target, `${grant}@${version}`)
     // Remove only this example's generated folders, retaining the mount root.
     for (const entry of await readdir(target)) {
@@ -141,7 +149,7 @@ export async function prepareExampleGrants({
       await writeFile(join(directory, relative), content)
     }
     state[grant] = { version, digest }
-    bundles.push({ grant, version, directory, files: files.map((file) => file.relative) })
+    bundles.push({ grant, version, digest, directory, files: files.map((file) => file.relative) })
   }
   await writeFile(join(target, STATE_FILE), JSON.stringify(state, null, 2) + '\n')
   await writeReleaseFile(target)

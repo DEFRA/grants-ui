@@ -9,6 +9,7 @@ import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
 vi.mock('./constants.js', async (original) => ({ ...(await original()), BLUE: '\x1b[34m', RESET_COLOR: '\x1b[0m' }))
 vi.mock('./docker.js', () => ({
   getRunningComposeFiles: vi.fn(),
+  getUiBuildRoot: vi.fn(() => '/checkouts/running-ui'),
   runCompose: vi.fn(),
   tailscaleComposeArgs: vi.fn((files, enabled) => ['-f', enabled ? 'tail.yml' : 'local.yml'])
 }))
@@ -106,7 +107,7 @@ test('stopped stack stores selection without starting Docker or Serve', () => {
 test('dry-run passes through preview mode and never saves selections', () => {
   expect(cmdTailscale(true, true)).toBe(0)
   expect(enableTailscaleServe).toHaveBeenCalledWith(true)
-  expect(runCompose).toHaveBeenCalledWith(expect.any(Array), true)
+  expect(runCompose).toHaveBeenCalledWith(expect.any(Array), true, '/checkouts/running-ui')
   expect(saveState).not.toHaveBeenCalled()
 })
 

@@ -1,8 +1,10 @@
 services:
   grants-ui:
     build:
-      context: .
+      context: ${GRANTS_UI_BUILD_ROOT:-.}
       target: ${BUILD_TARGET:-development}
+    labels:
+      uk.gov.defra.grants-ui.build-root: ${GRANTS_UI_BUILD_ROOT:-.}
     depends_on:
       redis:
         condition: service_healthy
@@ -93,8 +95,11 @@ services:
       AUDIT_APPLICATION: ${AUDIT_APPLICATION:-Grants}
       GA_TRACKING_ID: ${GA_TRACKING_ID:-GTM-WJ5C78H}
     volumes:
-      - ./src:/home/node/src
-      - /home/node/node_modules
+      - type: bind
+        source: ${GRANTS_UI_BUILD_ROOT:-.}/src
+        target: /home/node/src
+        bind:
+          create_host_path: false
     networks:
       - grants-ui-net
     restart: unless-stopped
@@ -160,6 +165,8 @@ services:
   grants-config-broker:
     image: defradigital/grants-config-broker:latest
     pull_policy: always
+    labels:
+      uk.gov.defra.grants-ui.build-root: ${GRANTS_UI_BUILD_ROOT:-.}
     ports:
       - '3012:3012'
     depends_on:
@@ -182,7 +189,11 @@ services:
     networks:
       - grants-ui-net
     volumes:
-      - ./compose/config-broker-local:/home/node/config
+      - type: bind
+        source: ${GRANTS_UI_BUILD_ROOT:-.}/compose/config-broker-local
+        target: /home/node/config
+        bind:
+          create_host_path: false
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:3012/health']
       interval: 30s

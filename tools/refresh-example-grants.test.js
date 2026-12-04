@@ -5,7 +5,12 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { prepareExampleGrants } from './prepare-example-grants.js'
-import { publishedVersionsScript, refreshExampleGrants, resetApplicationsScript } from './refresh-example-grants.js'
+import {
+  publicationStateScript,
+  readinessScript,
+  refreshExampleGrants,
+  resetApplicationsScript
+} from './refresh-example-grants.js'
 import { runInNewContext } from 'node:vm'
 
 const fixture = vi.hoisted(() => ({ root: '', directory: '' }))
@@ -20,6 +25,7 @@ vi.mock('./prepare-example-grants.js', async (importOriginal) => ({
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  vi.stubEnv('GRANTS_UI_BUILD_ROOT', '')
   fixture.root = await mkdtemp(join(tmpdir(), 'refresh-examples-test-'))
   fixture.directory = join(fixture.root, 'compose/config-broker/example-grants/example-grant-with-auth')
   await mkdir(join(fixture.directory, 'grants-ui'), { recursive: true })
@@ -30,6 +36,7 @@ beforeEach(async () => {
     {
       grant: 'example-grant-with-auth',
       version: '3.27.2',
+      digest: 'example-digest',
       directory: fixture.directory,
       files: ['gas/gas.json', 'grants-ui/example-grant-with-auth.yaml']
     }
@@ -37,7 +44,7 @@ beforeEach(async () => {
   vi.mocked(spawnSync).mockImplementation((_command, args = []) => {
     const stdout = args.includes('mongosh')
       ? args.at(-1)?.includes('const versions')
-        ? 'EXAMPLES:{"example-grant-with-auth":["3.27.1"]}\n'
+        ? 'EXAMPLES:{"publishedVersions":{"example-grant-with-auth":["3.27.1"]},"publicationReceipts":{}}\n'
         : 'EXAMPLES:true\n'
       : '{}\n'
     return { status: 0, stdout, stderr: '', pid: 1, output: [], signal: null }
@@ -47,12 +54,17 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   await rm(fixture.root, { recursive: true, force: true })
 })
 
 test('refresh uploads the full bundle and asks the broker to publish it, retaining application state', async () => {
   await refreshExampleGrants()
-  expect(prepareExampleGrants).toHaveBeenCalledWith({ publishedVersions: { 'example-grant-with-auth': ['3.27.1'] } })
+  expect(prepareExampleGrants).toHaveBeenCalledWith({
+    root: fixture.root,
+    publishedVersions: { 'example-grant-with-auth': ['3.27.1'] },
+    publicationReceipts: {}
+  })
   const calls = vi.mocked(spawnSync).mock.calls
   const uploads = calls.filter(([, args]) => args?.includes('s3'))
   expect(uploads).toHaveLength(2)
@@ -71,6 +83,20 @@ test('refresh uploads the full bundle and asks the broker to publish it, retaini
   })
   expect(calls.some(([, args]) => args?.at(-1)?.includes('deleteMany'))).toBe(false)
   expect(calls.at(-1)?.[1]?.at(-1)).toContain('config__form_definitions')
+})
+
+test('a selected worktree supplies the examples without changing the Docker Compose project', async () => {
+  const worktree = join(fixture.root, 'selected worktree')
+  await mkdir(join(worktree, 'compose/config-broker/example-grants/example-selected'), { recursive: true })
+  vi.stubEnv('GRANTS_UI_BUILD_ROOT', worktree)
+  vi.mocked(prepareExampleGrants).mockResolvedValueOnce([])
+
+  await refreshExampleGrants()
+
+  expect(prepareExampleGrants).toHaveBeenCalledWith(expect.objectContaining({ root: worktree }))
+  const calls = vi.mocked(spawnSync).mock.calls
+  expect(calls[0][1]?.at(-1)).toContain('const grants = ["example-selected"]')
+  expect(calls.every(([, , options]) => options?.cwd === fixture.root)).toBe(true)
 })
 
 test('dry-run makes no Docker calls and does not rewrite generated config', async () => {
@@ -100,20 +126,57 @@ test('reset runs only after the new example definitions are ready', async () => 
   expect(scripts.at(-1)).toContain('deleteMany')
 })
 
-test('version discovery includes backend-only override versions to avoid ingestion collisions', () => {
+test('publication discovery includes both backend-only override versions and successful example receipts', () => {
   const brokerFind = vi.fn(() => [{ grant: 'example-grant-with-auth', version: '3.27.1' }])
   const backendFind = vi.fn(() => [{ grantCode: 'example-grant-with-auth', major: 3, minor: 27, patch: 2 }])
+  const receiptsFind = vi.fn(() => [{ _id: 'example-grant-with-auth', version: '3.27.1', digest: 'example-digest' }])
   const print = vi.fn()
-  runInNewContext(publishedVersionsScript(['example-grant-with-auth']), {
+  runInNewContext(publicationStateScript(['example-grant-with-auth']), {
     db: {
       getSiblingDB: () => ({ getCollection: () => ({ find: brokerFind }) }),
-      getCollection: () => ({ find: backendFind })
+      getCollection: (name) => ({
+        find: name === 'config__form_definitions' ? backendFind : receiptsFind
+      })
     },
     print
   })
   expect(brokerFind).toHaveBeenCalledWith({ grant: { $in: ['example-grant-with-auth'] } })
   expect(backendFind).toHaveBeenCalledWith({ grantCode: { $in: ['example-grant-with-auth'] } })
-  expect(print).toHaveBeenCalledWith('EXAMPLES:{"example-grant-with-auth":["3.27.1","3.27.2"]}')
+  expect(receiptsFind).toHaveBeenCalledWith({ _id: { $in: ['example-grant-with-auth'] } })
+  const [output] = print.mock.lastCall
+  expect(JSON.parse(output.slice('EXAMPLES:'.length))).toEqual({
+    publishedVersions: { 'example-grant-with-auth': ['3.27.1', '3.27.2'] },
+    publicationReceipts: { 'example-grant-with-auth': { version: '3.27.1', digest: 'example-digest' } }
+  })
+})
+
+test('readiness records example receipts only once their active definitions are present', () => {
+  const findOne = vi.fn().mockReturnValueOnce(null).mockReturnValueOnce({})
+  const bulkWrite = vi.fn()
+  const print = vi.fn()
+  const script = readinessScript([{ grant: 'example-grant-with-auth', version: '3.27.2', digest: 'example-digest' }])
+  const context = {
+    db: {
+      getCollection: (name) => (name === 'config__form_definitions' ? { findOne } : { bulkWrite })
+    },
+    print
+  }
+
+  runInNewContext(script, { ...context })
+  expect(bulkWrite).not.toHaveBeenCalled()
+  expect(print).toHaveBeenLastCalledWith('EXAMPLES:false')
+
+  runInNewContext(script, { ...context })
+  expect(bulkWrite).toHaveBeenCalledExactlyOnceWith([
+    {
+      replaceOne: {
+        filter: { _id: 'example-grant-with-auth' },
+        replacement: { _id: 'example-grant-with-auth', version: '3.27.2', digest: 'example-digest' },
+        upsert: true
+      }
+    }
+  ])
+  expect(print).toHaveBeenLastCalledWith('EXAMPLES:true')
 })
 
 test('the explicit reset script scopes every deletion to example grant codes', () => {

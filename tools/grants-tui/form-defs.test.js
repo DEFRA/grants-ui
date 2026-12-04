@@ -2,9 +2,11 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { loadState } from './cli-state.js'
-import { runRefreshExamples } from './form-defs.js'
+import { runApplyFormDefs, runRefreshExamples } from './form-defs.js'
+import { ROOT } from './constants.js'
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn() }))
+vi.mock('./docker.js', () => ({ getBrokerBuildRoot: () => ROOT }))
 vi.mock('./cli-state.js', () => ({ loadState: vi.fn(() => null) }))
 
 beforeEach(() => {
@@ -47,4 +49,20 @@ test('dry-run does not start a process or load persisted selections', () => {
   expect(runRefreshExamples(true)).toBe(0)
   expect(spawnSync).not.toHaveBeenCalled()
   expect(loadState).not.toHaveBeenCalled()
+})
+
+test('applies worktree overrides with the linked checkout as the command directory', () => {
+  const buildRoot = '/checkouts/selected'
+  expect(runApplyFormDefs('disable', false, ['woodland::local'], buildRoot)).toBe(0)
+  expect(spawnSync).toHaveBeenCalledExactlyOnceWith(
+    process.execPath,
+    expect.arrayContaining(['disable']),
+    expect.objectContaining({
+      cwd: ROOT,
+      env: expect.objectContaining({
+        GRANTS_UI_BUILD_ROOT: buildRoot,
+        GRANTS_UI_FORMDEF_SELECTION: 'woodland::local'
+      })
+    })
+  )
 })

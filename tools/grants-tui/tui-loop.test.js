@@ -9,6 +9,7 @@ import {
   handleTailscaleCommand,
   handleTailscaleSharesCommand,
   handleToolsCommand,
+  pickWorktree,
   refreshRuntimeStatus
 } from './tui-loop.js'
 import { getGasGrant, listGasApplications, updateGasApplication } from './gas-state.js'
@@ -22,6 +23,13 @@ import { getLastRun, runInteractiveAction, setActionMenu } from './actions.js'
 import { viewOutput } from './output.js'
 import { inspectState } from './state-inspector.js'
 import { getTailscaleSharingPolicyStatus } from './tailscale-policy.js'
+
+vi.mock('./worktrees.js', () => ({
+  listWorktrees: () => [
+    { path: '/first', label: 'main' },
+    { path: '/second', label: 'feature' }
+  ]
+}))
 
 vi.mock('./tui.js', () => ({
   promptText: vi.fn(),
@@ -213,6 +221,20 @@ test('the main menu groups checks into one entry', () => {
   expect(keys).not.toContain('tailscale')
   expect(keys).not.toEqual(expect.arrayContaining(['lint']))
   expect(keys.filter((key) => ['format', 'test', 'sonar', 'snyk', 'check'].includes(key))).toEqual([])
+})
+
+test.each([false, true])('can pick a build worktree with containersRunning=%s', async (running) => {
+  const menu = buildMainMenuItems(null, running, '/first')
+  expect(menu.find((item) => item.key === 'worktree')?.description).toContain('/first')
+  vi.mocked(radioMenu).mockResolvedValueOnce('/second').mockResolvedValueOnce('__quit__')
+  expect(await pickWorktree('/first')).toBe('/second')
+  expect(radioMenu).toHaveBeenCalledWith(
+    expect.any(Array),
+    expect.any(String),
+    expect.objectContaining({ initialKey: '/first' })
+  )
+  expect(await pickWorktree('/second')).toBe('/second')
+  expect(runInteractiveAction).not.toHaveBeenCalled()
 })
 
 test('example refresh is available only while containers are running', () => {

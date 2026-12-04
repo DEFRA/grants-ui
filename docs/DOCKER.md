@@ -21,6 +21,12 @@
 
 `package.json` also registers a second `gtx` bin entry pointing at the same script. It's a fallback alias: `gt` is a common command name (notably the [Graphite](https://graphite.dev/) `gt` CLI), so if `gt` clashes with another tool already on your `PATH`, run `gtx` instead — it's the exact same command.
 
+Run `npm link` in the checkout that owns your local stack. From any directory inside one of its Git worktrees, `gt up` builds `grants-ui` from that worktree, mounts its `src` for live edits, and prepares and mounts its `compose/config-broker-local` for the config broker. The linked checkout still supplies the Compose project, addons and saved settings. From outside the repository, the linked checkout is also the build target. Use `gt up --dry-run` to see the target path.
+
+To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. If the broker is using another checkout, `gt` recreates it alongside the UI and publishes the new worktree’s examples. `gt refresh-examples` uses the running broker’s worktree regardless of your current directory. In the TUI, choose **worktree**, then **up** or **restart → grants-ui**. The picker applies for that TUI session.
+
+If an older version started a separate Compose project in a worktree, bring that project down from its original checkout before the first shared `gt up`. Both projects use the same host ports.
+
 ### Interactive mode
 
 Running `gt` with no arguments opens a menu-driven interface where you can toggle addon services (Land Grants, GAS, Scoring, HA proxy, Tailscale), set a replica scale, choose which `defradigital/*` images to replace with a locally-built `<service>:local` image, and toggle [local form-definition overrides](#local-form-definition-overrides). Selections are persisted in `.grants-ui-cli-state.json` (git-ignored) so the next run pre-selects the same options.

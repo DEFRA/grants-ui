@@ -35,9 +35,6 @@ import { parse as parseYaml } from 'yaml'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
 
-const FORM_DEFS_DIR = resolve(ROOT, 'compose/config-broker/local-form-definitions')
-const CONFIG_BROKER_LOCAL = resolve(ROOT, 'compose/config-broker-local')
-
 // Directory scanned for sibling config-repo checkouts (e.g. grants-config-grasslands).
 // Defaults to the folder grants-ui itself lives in, so a checkout placed next to
 // grants-ui is picked up automatically. Overridable for tests / bespoke layouts.
@@ -343,12 +340,13 @@ function discoverSiblingOverrides(siblingReposDir, configBrokerLocalDir, warning
  * Discover all available overrides, pairing each with its repo version. Overrides
  * come from two sources: the in-repo `local-form-definitions` folder and any
  * sibling `grants-config-*` repo checkouts placed next to grants-ui.
- * @param {{ formDefsDir?: string, configBrokerLocalDir?: string, siblingReposDir?: string }} [opts]
+ * @param {{ buildRoot?: string, formDefsDir?: string, configBrokerLocalDir?: string, siblingReposDir?: string }} [opts]
  * @returns {{ overrides: OverrideEntry[], warnings: string[] }}
  */
 export function discoverOverrides({
-  formDefsDir = FORM_DEFS_DIR,
-  configBrokerLocalDir = CONFIG_BROKER_LOCAL,
+  buildRoot = ROOT,
+  formDefsDir = resolve(buildRoot, 'compose/config-broker/local-form-definitions'),
+  configBrokerLocalDir = resolve(buildRoot, 'compose/config-broker-local'),
   siblingReposDir = SIBLING_REPOS_DIR
 } = {}) {
   /** @type {string[]} */
@@ -899,9 +897,10 @@ function disableAll(overrides, { sweepOrphans = true } = {}) {
 
 /**
  * @param {string} mode - 'enable' | 'disable'
+ * @param {string} [buildRoot]
  * @returns {number} process exit code
  */
-export function run(mode) {
+export function run(mode, buildRoot = process.env.GRANTS_UI_BUILD_ROOT || ROOT) {
   if (mode !== 'enable' && mode !== 'disable') {
     console.error('Usage: apply-local-form-defs.mjs <enable|disable>')
     return 2
@@ -912,7 +911,7 @@ export function run(mode) {
   // override — the legacy all-grants behaviour used by a bare CLI invocation.
   const selection = parseSelectionEnv(process.env[SELECTION_ENV])
 
-  const { overrides: discovered, warnings } = discoverOverrides()
+  const { overrides: discovered, warnings } = discoverOverrides({ buildRoot })
   for (const warning of warnings) {
     console.warn(`  ⚠  ${warning}`)
   }

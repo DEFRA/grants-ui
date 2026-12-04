@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { beforeEach, expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { cmdDebug, cmdDown, cmdReset, cmdUp } from './commands.js'
+import { cmdDebug, cmdDown, cmdReset, cmdRestart, cmdUp } from './commands.js'
 import { getSelectedFormDefIds, runApplyFormDefs, runRefreshExamples } from './form-defs.js'
 import { clearState, getTailscaleShareIds, loadState } from './cli-state.js'
-import { enableTailscaleServe, disableTailscaleServe } from './tailscale-serve.js'
+import { enableTailscaleServe, disableTailscaleServe, getTailscaleHostname } from './tailscale-serve.js'
 import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
-import { composeFileArgs, runCompose } from './docker.js'
+import { composeFileArgs, getBrokerBuildRoot, getRunningComposeFiles, runCompose } from './docker.js'
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn() }))
 vi.mock('node:fs', () => ({ writeFileSync: vi.fn(), unlinkSync: vi.fn() }))
@@ -14,6 +14,8 @@ vi.mock('./docker.js', () => ({
   composeFileArgs: vi.fn(() => []),
   getLocalImages: vi.fn(() => new Set()),
   getRunningComposeFiles: vi.fn(() => ['compose.infra.yml']),
+  getBrokerBuildRoot: vi.fn(() => '/checkouts/running-broker'),
+  getUiBuildRoot: vi.fn(() => '/checkouts/running-ui'),
   runCompose: vi.fn(() => 0)
 }))
 vi.mock('./form-defs.js', () => ({
@@ -30,6 +32,7 @@ vi.mock('./cli-state.js', () => ({
   saveTailscaleShareIds: vi.fn()
 }))
 vi.mock('./tailscale-serve.js', () => ({
+  getTailscaleHostname: vi.fn(),
   enableTailscaleServe: vi.fn(() => [443, 8443]),
   disableTailscaleServe: vi.fn(() => 0)
 }))
@@ -62,8 +65,14 @@ test('up reports a failed override apply instead of success after Docker started
 
 test('up republishes checked-in examples before reconciling overrides and returns refresh failures', () => {
   vi.mocked(runRefreshExamples).mockReturnValueOnce(6)
-  expect(cmdUp([], null, false, []).status).toBe(6)
-  expect(runRefreshExamples).toHaveBeenCalledWith(false, false, false)
+  const root = '/checkouts/my feature'
+  expect(cmdUp([], null, false, [], root).status).toBe(6)
+  expect(spawnSync).toHaveBeenCalledWith(
+    `${root}/tools/setup-local-config.sh`,
+    [],
+    expect.objectContaining({ cwd: root })
+  )
+  expect(runRefreshExamples).toHaveBeenCalledWith(false, false, false, root)
   expect(runApplyFormDefs).not.toHaveBeenCalled()
 })
 
@@ -72,6 +81,68 @@ test('up configures Tailscale before starting containers', () => {
   expect(enableTailscaleServe).toHaveBeenCalledWith(false)
   expect(vi.mocked(enableTailscaleServe).mock.invocationCallOrder[0]).toBeLessThan(
     vi.mocked(runCompose).mock.invocationCallOrder[0]
+  )
+})
+
+test('switching the UI worktree also prepares, remounts and publishes the broker config', () => {
+  const root = '/checkouts/my feature'
+  expect(cmdUp([], null, true, [], root).status).toBe(0)
+  expect(runCompose).toHaveBeenLastCalledWith(['up', '-d', '--wait', '--build'], true, root)
+  expect(cmdRestart(['grants-ui'], false, root)).toBe(0)
+  expect(runCompose).toHaveBeenLastCalledWith(
+    ['up', '-d', '--no-deps', '--force-recreate', '--wait', '--build', 'grants-ui', 'grants-config-broker'],
+    false,
+    root
+  )
+  expect(runRefreshExamples).toHaveBeenCalledWith(false, false, false, root)
+})
+
+test('rebuilding the UI from the mounted broker worktree leaves the broker running', () => {
+  const root = '/checkouts/running-broker'
+  expect(cmdRestart(['grants-ui'], false, root)).toBe(0)
+  expect(runCompose).toHaveBeenCalledWith(
+    ['up', '-d', '--no-deps', '--force-recreate', '--build', 'grants-ui'],
+    false,
+    root
+  )
+  expect(runRefreshExamples).not.toHaveBeenCalled()
+})
+
+test('a failed broker setup leaves the current stack untouched', () => {
+  vi.mocked(getBrokerBuildRoot).mockReturnValueOnce('/current')
+  vi.mocked(spawnSync).mockReturnValueOnce({ status: 7, stdout: '', stderr: '', pid: 1, output: [], signal: null })
+  expect(cmdRestart(['grants-ui'], false, '/next')).toBe(7)
+  expect(runCompose).not.toHaveBeenCalled()
+  expect(runRefreshExamples).not.toHaveBeenCalled()
+})
+
+test('restarting another service skips the UI build', () => {
+  expect(cmdRestart(['redis'], false)).toBe(0)
+  expect(runCompose).toHaveBeenCalledWith(
+    ['up', '-d', '--no-deps', '--force-recreate', 'redis'],
+    false,
+    expect.any(String)
+  )
+})
+
+test('a fresh restart process resolves the hostname for a running Tailscale stack', () => {
+  vi.stubEnv('TAILSCALE_HOSTNAME', '')
+  try {
+    vi.mocked(getRunningComposeFiles).mockReturnValueOnce(['compose.infra.yml', 'compose.tailscale.yml'])
+    expect(cmdRestart(['grants-ui'], false, '/checkouts/feature')).toBe(0)
+    expect(getTailscaleHostname).toHaveBeenCalledOnce()
+    expect(composeFileArgs).toHaveBeenCalledWith(['tailscale'], [])
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+test('debug keeps the running UI worktree', () => {
+  expect(cmdDebug()).toBe(0)
+  expect(runCompose).toHaveBeenCalledWith(
+    expect.arrayContaining(['--no-deps', 'grants-ui']),
+    false,
+    '/checkouts/running-ui'
   )
 })
 
