@@ -17,8 +17,32 @@ const stateKeySchema = Joi.string()
   .invalid(...DANGEROUS_KEYS)
   .pattern(/^[^.]+$/)
 const inputPathSchema = Joi.string().custom((path, helpers) =>
-  path.split('.').every((key) => key && !DANGEROUS_KEYS.has(key)) ? path : helpers.error('any.invalid')
+  isSafeStatePath(path) ? path : helpers.error('any.invalid')
 )
+
+/**
+ * Whether a state path is a plain dot-path of safe keys. Bracket syntax is rejected
+ * because readStatePath walks keys literally and never resolves array indices.
+ * @param {string} path
+ * @returns {boolean}
+ */
+export function isSafeStatePath(path) {
+  return path.split('.').every((key) => key && !/[[\]]/.test(key) && !DANGEROUS_KEYS.has(key))
+}
+
+/**
+ * Reads a dot-path from state using own properties only. This is the walk the
+ * freshness snapshot uses, so anything sent from state must be read with it too.
+ * @param {any} state
+ * @param {string} path
+ * @returns {any}
+ */
+export function readStatePath(state, path) {
+  return path.split('.').reduce((current, key) => {
+    return current != null && Object.hasOwn(current, key) ? current[key] : undefined
+  }, state)
+}
+
 const optionsSchema = Joi.object({
   stateKeys: Joi.array().items(stateKeySchema).min(1).unique().required(),
   requiresAcknowledgement: Joi.boolean().strict().required(),
@@ -32,6 +56,8 @@ const optionsSchema = Joi.object({
  * The controller implements getCalculatedAnswers(request, state), returning all owned keys
  * using local calculations by default. With calculationInputs configured, freshness
  * compares saved inputs locally and calculation (including API calls) happens only on refresh.
+ * A controller may expose a JSON-safe `calculationConfig` (for example its API call config);
+ * it is saved with the input snapshot, so changing it also makes saved results stale.
  * Invoke the asynchronous methods in handlers, never in getRelevantPath.
  * See docs/DERIVED-STATE-PAGES.md for the complete contract and acknowledgement semantics.
  * @template {new (...args: any[]) => any} T
@@ -77,7 +103,10 @@ export function withDerivedState(Base, options) {
           return true
         }
         if (this.derivedState.calculationInputs) {
-          return !isDeepStrictEqual(state.derivedStateSnapshots?.[this.path], inputSnapshot(state, this.derivedState))
+          return !isDeepStrictEqual(
+            state.derivedStateSnapshots?.[this.path],
+            inputSnapshot(state, this.derivedState, this.calculationConfig)
+          )
         }
         const calculated = await this.#calculate(request, state)
         return this.derivedState.stateKeys.some((key) => !isDeepStrictEqual(saved[key], calculated[key]))
@@ -105,7 +134,9 @@ export function withDerivedState(Base, options) {
         }
         // Capture the state used by the calculation before any asynchronous work.
         const calculationState = tracksInputs ? structuredClone(state) : state
-        const snapshot = tracksInputs ? inputSnapshot(calculationState, this.derivedState) : undefined
+        const snapshot = tracksInputs
+          ? inputSnapshot(calculationState, this.derivedState, this.calculationConfig)
+          : undefined
         const answers = await this.#calculate(request, calculationState)
         const updated = mergeAdditionalAnswers(context.state, answers)
         if (tracksInputs) {
@@ -129,13 +160,17 @@ export function withDerivedState(Base, options) {
   }
 }
 
-function inputSnapshot(state, derivedState) {
+/**
+ * @param {any} state
+ * @param {{ stateKeys: readonly string[], calculationInputs?: readonly string[] }} derivedState
+ * @param {unknown} [calculationConfig] - JSON-safe config the calculation depends on; a change makes saved results stale.
+ */
+function inputSnapshot(state, derivedState, calculationConfig) {
   return {
     stateKeys: derivedState.stateKeys,
+    ...(calculationConfig === undefined ? {} : { calculationConfig: structuredClone(calculationConfig) }),
     inputs: derivedState.calculationInputs?.map((path) => {
-      const value = path.split('.').reduce((current, key) => {
-        return current != null && Object.hasOwn(current, key) ? current[key] : undefined
-      }, state)
+      const value = readStatePath(state, path)
       // Empty and singleton arrays distinguish absent values from null after JSON persistence.
       return [path, value === undefined ? [] : [structuredClone(value)]]
     })
