@@ -130,14 +130,15 @@ export function validateApiInvocationConfig(config, derivedState, pagePath = 'un
   }
 
   const mappedPaths = mappedStatePaths(apiInvocation)
+  if (!derivedState.calculationInputs && !mappedPaths.length) {
+    throw configError(pagePath, 'derivedState.calculationInputs is required when no query or body is mapped')
+  }
   if (derivedState.calculationInputs) {
     const inputs = new Set(derivedState.calculationInputs)
     const unlisted = mappedPaths.filter((path) => !inputs.has(path))
     if (unlisted.length) {
       throw configError(pagePath, `derivedState.calculationInputs must include ${unlisted.join(', ')}`)
     }
-  } else if (!mappedPaths.length) {
-    throw configError(pagePath, 'derivedState.calculationInputs is required when no query or body is mapped')
   }
 
   return deepFreeze(structuredClone(apiInvocation))
