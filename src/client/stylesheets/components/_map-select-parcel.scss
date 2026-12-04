@@ -21,6 +21,19 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
     display: none;
   }
 
+  .parcel-pagination-button {
+    @include govuk-font(19);
+
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+
+    &:focus {
+      @include govuk-focused-text;
+    }
+  }
+
   .parcel-list-item {
     margin-bottom: govuk-spacing(2);
   }

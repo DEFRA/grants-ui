@@ -21,6 +21,21 @@ import {
 // fetchParcels combines the DAL parcel lookup with the land-grants parcel sizes.
 const PARCELS_UPSTREAM_ENDPOINT = 'Land parcels lookup'
 const SERVICE_LAND_GRANTS = 'land-grants-api'
+const DEFAULT_PARCEL_PAGE_SIZE = 20
+
+/** @param {unknown} value @param {number} pageCount */
+function parcelPageNumber(value, pageCount) {
+  const page = Number(value)
+  return Number.isSafeInteger(page) && page >= 1 && page <= pageCount ? page : 1
+}
+
+/** @param {number} current @param {number} last */
+function parcelPageItems(current, last) {
+  const pages = [...new Set([1, current - 1, current, current + 1, last])]
+    .filter((page) => page >= 1 && page <= last)
+    .sort((a, b) => a - b)
+  return pages.flatMap((page, index) => (page - pages[index - 1] > 1 ? [null, page] : [page]))
+}
 
 /** @param {string} selectedParcelId */
 const noEligibleActionsError = (selectedParcelId) =>
@@ -53,6 +68,12 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     // Grant-level config: when only a single land parcel is allowed in state, multiple selection is always disabled.
     this.singleParcelSubmission = metadata.singleParcelSubmission === true
     this.multiSelect = !this.singleParcelSubmission && Boolean(config.multiSelect)
+
+    const { parcelPageSize } = config
+    this.parcelPageSize =
+      typeof parcelPageSize === 'number' && Number.isSafeInteger(parcelPageSize) && parcelPageSize > 0
+        ? parcelPageSize
+        : DEFAULT_PARCEL_PAGE_SIZE
 
     this.enabledLandActions = Array.isArray(metadata.enabledLandActions) ? metadata.enabledLandActions : []
   }
@@ -125,15 +146,54 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     if (result.ok && !parcels.length) {
       errors.push({ text: 'No land parcels were found for your account.' })
     }
-    return h.view(
-      this.viewName,
-      this.buildViewModel(request, context, {
-        parcels,
-        totalArea,
-        ...extra,
-        ...(errors.length ? { errors } : {})
+    const total = parcels.length
+    const pageCount = Math.ceil(total / this.parcelPageSize)
+    const page = parcelPageNumber(extra.parcelPage ?? request.query?.parcelPage, pageCount)
+    const offset = (page - 1) * this.parcelPageSize
+    const pageParcels = parcels.slice(offset, offset + this.parcelPageSize)
+    const viewModel = this.buildViewModel(request, context, {
+      ...extra,
+      parcels: pageParcels,
+      totalArea,
+      parcelRange: { first: total ? offset + 1 : 0, last: offset + pageParcels.length, total },
+      ...(errors.length ? { errors } : {})
+    })
+
+    if (pageCount > 1) {
+      const parcelIds = new Set(parcels.map(({ id }) => id))
+      const visibleIds = new Set(pageParcels.map(({ id }) => id))
+      const selectedIds = /** @type {string[]} */ (extra.selectedParcelIds ?? [])
+      const selectedParcelIds = selectedIds.filter((id) => parcelIds.has(id))
+      return h.view(this.viewName, {
+        ...viewModel,
+        formAction: `${viewModel.formAction}${viewModel.formAction.includes('?') ? '&' : '?'}parcelPage=${page}`,
+        selectedParcelIds,
+        carriedParcelIds: selectedParcelIds.filter((id) => !visibleIds.has(id)),
+        focusParcelRange: extra.parcelPage !== undefined,
+        showParcelList: extra.parcelPage !== undefined || request.query?.parcelPage !== undefined,
+        parcelPagination: { page, pageCount, items: parcelPageItems(page, pageCount) }
       })
-    )
+    }
+
+    return h.view(this.viewName, viewModel)
+  }
+
+  /**
+   * A visible radio replaces the previous selection. Checkboxes add to the
+   * selection carried from other pages.
+   * @param {FormRequestPayload} request
+   */
+  getSelection(request) {
+    const visible = getParcelIdsFromPayload(request)
+    const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
+    const carried = [payload?.carriedLandParcels]
+      .flat()
+      .filter((id) => typeof id === 'string')
+      .filter(Boolean)
+    if (!carried.length) {
+      return visible
+    }
+    return this.multiSelect ? [...new Set([...carried, ...visible])] : [...visible, ...carried].slice(0, 1)
   }
 
   /**
@@ -230,7 +290,16 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    */
   async handlePost(request, context, h) {
     const { state } = context
-    const selectedParcelIds = getParcelIdsFromPayload(request)
+    const selectedParcelIds = this.getSelection(request)
+    const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
+    if (payload?.goToParcelPage !== undefined) {
+      // The forms engine validates the POST as an answer before calling this
+      // handler. Paging can happen without an answer and uses its own fields.
+      return this.renderSelection(request, { ...context, errors: undefined }, h, {
+        parcelPage: payload.goToParcelPage,
+        selectedParcelIds
+      })
+    }
 
     if (selectedParcelIds.length === 0) {
       const errorText = this.multiSelect

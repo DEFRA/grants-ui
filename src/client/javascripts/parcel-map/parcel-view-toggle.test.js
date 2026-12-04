@@ -589,6 +589,46 @@ describe('parcel map and list views', () => {
     expect(window.localStorage.getItem(PARCEL_VIEW_STORAGE_KEY)).toBe('map')
   })
 
+  it('selects a radio with Enter without implicitly submitting a pagination button', () => {
+    setup({
+      showParcelList: true,
+      parcelPagination: { page: 2, pageCount: 3, items: [1, 2, 3] },
+      selectedParcelIds: ['SO3757-3186'],
+      carriedParcelIds: ['SO3757-3186']
+    })
+    const event = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    radio(PARCEL_A).dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(radio(PARCEL_A).checked).toBe(true)
+    expect(submittedIds()).toEqual([PARCEL_A])
+  })
+
+  it('keeps off-page checkbox selections when the visible selection changes and when switching views', () => {
+    const offPageId = 'SO3757-3186'
+    const page = setup({
+      showParcelList: true,
+      parcelPagination: { page: 2, pageCount: 3, items: [1, 2, 3] },
+      selectedParcelIds: [offPageId],
+      carriedParcelIds: [offPageId],
+      multiSelect: true
+    })
+    const carriedIds = () => new FormData(document.getElementById('parcel-select-form')).getAll('carriedLandParcels')
+    expect(list().hidden).toBe(false)
+    radio(PARCEL_A).click()
+    expect(submittedIds()).toEqual([PARCEL_A])
+    expect(carriedIds()).toEqual([offPageId])
+
+    expect(clickToggle()).toBe(false)
+    page.ready()
+    expect(submittedIds()).toEqual([offPageId, PARCEL_A])
+    expect(carriedIds()).toEqual([])
+
+    expect(clickToggle()).toBe(false)
+    expect(radio(PARCEL_A).checked).toBe(true)
+    expect(carriedIds()).toEqual([offPageId])
+  })
+
   describe('multi-select', () => {
     const multi = { multiSelect: true }
     const panel = (id) => list().querySelector(`[data-parcel-details="${id}"]`)
