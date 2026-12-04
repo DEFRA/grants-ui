@@ -90,6 +90,28 @@ describe('parcel view before the page modules load', () => {
 })
 
 describe('map-select-parcel.html', () => {
+  it('shows the range and hides pagination on a single page', () => {
+    const $ = renderPage({ parcelRange: { first: 1, last: 8, total: 8 } })
+    expect(normalise($('#land-parcels').text())).toContain('Showing 1 to 8 of 8 parcels')
+    expect($('.govuk-pagination')).toHaveLength(0)
+    expect($('#land-parcels [autofocus]')).toHaveLength(0)
+  })
+
+  it('renders numbered submit controls and carried selections inside the parcel form', () => {
+    const $ = renderPage({
+      parcelRange: { first: 21, last: 40, total: 45 },
+      parcelPagination: { page: 2, pageCount: 3, items: [1, 2, 3] },
+      focusParcelRange: true,
+      carriedParcelIds: ['SD7148-9000']
+    })
+    const list = $('#parcel-select-form #land-parcels')
+    expect(normalise(list.find('[autofocus][tabindex="-1"]').text())).toBe('Showing 21 to 40 of 45 parcels')
+    expect(list.find('[aria-label="Previous page"]').val()).toBe('1')
+    expect(list.find('[aria-current="page"]').val()).toBe('2')
+    expect(list.find('[aria-label="Next page"]').val()).toBe('3')
+    expect(list.find('input[name="carriedLandParcels"]').val()).toBe('SD7148-9000')
+  })
+
   it('uses the DAL business name in both the account bar and parcel sidebar', () => {
     const $ = renderPage({
       accountBar: { organisationName: 'DAL Farm', name: 'Jane Test', sbi: '800000001' },
