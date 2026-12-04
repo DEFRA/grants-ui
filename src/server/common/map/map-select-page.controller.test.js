@@ -154,6 +154,15 @@ describe('MapSelectPageController', () => {
       expect(h.view.mock.calls[0][1].parcelRange).toEqual(range)
     })
 
+    it('includes the neighbouring numbers and uses ellipses for skipped pages', async () => {
+      seedParcels(42)
+      const h = makeH()
+      const request = makeRequest()
+      request.query.parcelPage = '7'
+      await makeController({ parcelPageSize: 1 }).handleGet(request, makeContext(), h)
+      expect(h.view.mock.calls[0][1].parcelPagination.items).toEqual([1, null, 6, 7, 8, null, 42])
+    })
+
     it('uses the configured page size', async () => {
       seedParcels(8)
       const h = makeH()
