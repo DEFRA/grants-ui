@@ -21,6 +21,23 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
     display: none;
   }
 
+  .parcel-list .govuk-pagination__item {
+    // The controller already limits the numbers to the current page, its neighbours and the endpoints.
+    display: block;
+  }
+
+  .parcel-pagination-button {
+    font: inherit;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+
+    &:focus {
+      @include govuk-focused-text;
+    }
+  }
+
   .parcel-list-item {
     margin-bottom: govuk-spacing(2);
   }

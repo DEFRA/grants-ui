@@ -89,6 +89,8 @@ Feature: Mapping
             | NY1215 1016 | 308.6793 ha |        |
             | SD5349 3815 | 6.3614 ha   |        |
             | SD6251 8952 | 0.7196 ha   |        |
+        And should see the parcel range "Showing 1 to 3 of 3 parcels" with 3 rows
+        And should not see land parcel pagination
         And should see "Test Hawthorn Gill Farm" has 3 available land parcels totalling "315.7603" hectares
 
         # selecting a parcel expands its details
@@ -134,3 +136,18 @@ Feature: Mapping
             | NY1215 1016 | 308.6793 ha |                      |
             | SD5349 3815 | 6.3614 ha   | Added to application |
             | SD6251 8952 | 0.7196 ha   |                      |
+
+    Scenario: Paging the text list preserves a selected parcel
+        Given there is no application data for SBI "800000029" and grant "example-grant-with-map"
+        And the user navigates to "/example-grant-with-map"
+        And logs in as CRN "9000000038"
+        When the user clicks on "Start now"
+        Then the user should be at URL "select-land-parcel"
+        When the user clicks on "View parcels as a list"
+        Then the user should see the parcel range "Showing 1 to 20 of 48 parcels" with 20 rows
+        When the user selects the first parcel in the list
+        And the user goes to the "Next page" of land parcels
+        Then the user should see the parcel range "Showing 21 to 40 of 48 parcels" with 20 rows
+        When the user goes to the "Previous page" of land parcels
+        Then the user should see the parcel range "Showing 1 to 20 of 48 parcels" with 20 rows
+        And the first parcel in the list should still be selected

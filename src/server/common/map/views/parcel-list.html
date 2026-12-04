@@ -4,9 +4,15 @@
   class="govuk-fieldset parcel-list"
   id="land-parcels"
   tabindex="-1"
+  {% if showParcelList %}data-show-list{% endif %}
   aria-describedby="{{ ('parcel-selection-hint ' + (errorDescribedByIds | join(' '))) if errors and errors.length else 'parcel-selection-hint' }}"
 >
   <legend class="govuk-fieldset__legend govuk-visually-hidden">{{ pageTitle }}</legend>
+  {% if parcelRange %}
+    <p class="govuk-body" {% if focusParcelRange %}tabindex="-1" autofocus{% endif %}>
+      Showing {{ parcelRange.first }} to {{ parcelRange.last }} of {{ parcelRange.total }} parcels
+    </p>
+  {% endif %}
   {% set controlClass = "govuk-checkboxes" if multiSelect else "govuk-radios" %}
   <div class="{{ controlClass }}">
     {% for parcel in parcels %}
@@ -72,5 +78,13 @@
       </div>
     {% endfor %}
   </div>
+  {% if parcelPagination %}
+    <div id="carried-parcel-inputs">
+      {% for id in carriedParcelIds %}
+        <input type="hidden" name="carriedLandParcels" value="{{ id }}" />
+      {% endfor %}
+    </div>
+    {% include "parcel-pagination.html" %}
+  {% endif %}
 </fieldset>
 <output class="govuk-visually-hidden" id="parcel-list-status"></output>
