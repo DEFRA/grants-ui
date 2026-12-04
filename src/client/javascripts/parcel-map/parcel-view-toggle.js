@@ -47,6 +47,90 @@ function syncParcelSelection(inputs, panels, ids) {
 }
 
 /**
+ * @param {HTMLElement} list
+ * @returns {'map' | 'list'}
+ */
+function initialParcelView(list) {
+  if (list.dataset.showList !== undefined) {
+    return 'list'
+  }
+  try {
+    return window.localStorage.getItem(PARCEL_VIEW_STORAGE_KEY) === 'list' ? 'list' : 'map'
+  } catch {
+    return 'map'
+  }
+}
+
+/** @param {KeyboardEvent} event */
+function selectParcelOnEnter(event) {
+  const input = event.target
+  if (
+    event.key === 'Enter' &&
+    input instanceof HTMLInputElement &&
+    input.name === 'landParcels' &&
+    input.type === 'radio'
+  ) {
+    // Enter can otherwise submit the form using the first pagination button.
+    event.preventDefault()
+    input.click()
+  }
+}
+
+/** @param {HTMLElement | null} container @param {string[]} ids @param {boolean} disabled */
+function updateCarriedInputs(container, ids, disabled) {
+  container?.replaceChildren(
+    ...ids.map((id) => {
+      const input = document.createElement('input')
+      input.type = 'hidden'
+      input.name = 'carriedLandParcels'
+      input.value = id
+      input.disabled = disabled
+      return input
+    })
+  )
+}
+
+/**
+ * Save the view preference and indicate whether the toggle can reload with GET.
+ * @param {'map' | 'list'} view
+ * @param {boolean} paginated
+ * @param {() => string[]} getSelectedIds
+ */
+function canReloadParcelView(view, paginated, getSelectedIds) {
+  try {
+    window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, view)
+    if (paginated) {
+      return false
+    }
+    const path = window.location.pathname + window.location.search
+    window.sessionStorage.setItem(PARCEL_SELECTION_STORAGE_KEY, JSON.stringify({ path, ids: getSelectedIds() }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * @param {HTMLElement} list
+ * @param {HTMLElement} map
+ * @param {HTMLInputElement[]} inputs
+ * @param {boolean} isMap
+ */
+function applyParcelViewVisibility(list, map, inputs, isMap) {
+  list.hidden = isMap
+  map.hidden = !isMap
+  document.body.classList.toggle('map-select-parcel--map', isMap)
+  document.getElementById('parcel-map-details-view')?.toggleAttribute('hidden', !isMap)
+  list.toggleAttribute('disabled', isMap)
+  inputs.forEach((input) => {
+    input.disabled = isMap
+  })
+  document.querySelectorAll('#selected-parcels-inputs input').forEach((input) => {
+    ;/** @type {HTMLInputElement} */ (input).disabled = !isMap
+  })
+}
+
+/**
  * Enhance the server-rendered list without changing the form's field names.
  * Only the active view's inputs submit, so the selection cannot be duplicated.
  * @param {object} options
@@ -66,54 +150,27 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   const visibleIds = new Set(inputs.map((input) => input.value))
   const carriedInputs = document.getElementById('carried-parcel-inputs')
   const panels = [...list.querySelectorAll('[data-parcel-details]')]
-  const path = window.location.pathname + window.location.search
   // A query-only link reloads this path without its fragment. Set the query
   // through the URL property so location data cannot supply a link protocol.
   link.setAttribute('href', '?')
   ;/** @type {HTMLAnchorElement} */ (link).search = window.location.search
   const errorLinks = [...document.querySelectorAll('.govuk-error-summary a[href="#land-parcels"]')]
-  let view = 'map'
-  try {
-    view = window.localStorage.getItem(PARCEL_VIEW_STORAGE_KEY) === 'list' ? 'list' : 'map'
-  } catch {
-    // Browser storage can be unavailable. Switching still works for this visit.
-  }
-
-  if (list.hasAttribute('data-show-list')) {
-    view = 'list'
-  }
+  let view = initialParcelView(list)
 
   /** @param {string[]} ids */
   const syncSelection = (ids) => {
     syncParcelSelection(inputs, panels, ids)
-    carriedInputs?.replaceChildren(
-      ...ids
-        .filter((id) => !visibleIds.has(id))
-        .map((id) => {
-          const input = document.createElement('input')
-          input.type = 'hidden'
-          input.name = 'carriedLandParcels'
-          input.value = id
-          input.disabled = view === 'map'
-          return input
-        })
+    updateCarriedInputs(
+      carriedInputs,
+      ids.filter((id) => !visibleIds.has(id)),
+      view === 'map'
     )
   }
 
   const applyView = () => {
     const isMap = view === 'map'
-    list.hidden = isMap
-    map.hidden = !isMap
-    document.body.classList.toggle('map-select-parcel--map', isMap)
-    document.getElementById('parcel-map-details-view')?.toggleAttribute('hidden', !isMap)
-    list.toggleAttribute('disabled', isMap)
-    inputs.forEach((input) => {
-      input.disabled = isMap
-    })
+    applyParcelViewVisibility(list, map, inputs, isMap)
     syncSelection(getSelectedIds())
-    document.querySelectorAll('#selected-parcels-inputs input').forEach((input) => {
-      ;/** @type {HTMLInputElement} */ (input).disabled = !isMap
-    })
     link.textContent = isMap ? 'View parcels as a list' : 'View parcels on a map'
     errorLinks.forEach((errorLink) => errorLink.setAttribute('href', isMap ? '#parcel-map' : '#land-parcels'))
     if (isMap) {
@@ -122,19 +179,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   }
 
   if (carriedInputs) {
-    list.addEventListener('keydown', (event) => {
-      const input = event.target
-      if (
-        event.key === 'Enter' &&
-        input instanceof HTMLInputElement &&
-        input.name === 'landParcels' &&
-        input.type === 'radio'
-      ) {
-        // Enter can otherwise submit the form using the first pagination button.
-        event.preventDefault()
-        input.click()
-      }
-    })
+    list.addEventListener('keydown', selectParcelOnEnter)
   }
 
   list.addEventListener('change', () => {
@@ -146,17 +191,10 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   })
   link.addEventListener('click', (event) => {
     view = view === 'map' ? 'list' : 'map'
-    try {
-      window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, view)
-      if (!carriedInputs) {
-        window.sessionStorage.setItem(PARCEL_SELECTION_STORAGE_KEY, JSON.stringify({ path, ids: getSelectedIds() }))
-        // Reload the unpaginated view with GET, including after a failed POST.
-        return
-      }
-    } catch {
-      // Keep switching available when browser storage is blocked.
+    if (canReloadParcelView(view, Boolean(carriedInputs), getSelectedIds)) {
+      // Reload the unpaginated view with GET, including after a failed POST.
+      return
     }
-    // The paginated document holds selections from other pages.
     event.preventDefault()
     applyView()
   })

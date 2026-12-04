@@ -106,9 +106,9 @@ describe('map-select-parcel.html', () => {
     })
     const list = $('#parcel-select-form #land-parcels')
     expect(normalise(list.find('[autofocus][tabindex="-1"]').text())).toBe('Showing 21 to 40 of 45 parcels')
-    expect(list.find('[aria-label="Previous page"]').val()).toBe('1')
+    expect(list.find('.govuk-pagination__prev button').val()).toBe('1')
     expect(list.find('[aria-current="page"]').val()).toBe('2')
-    expect(list.find('[aria-label="Next page"]').val()).toBe('3')
+    expect(list.find('.govuk-pagination__next button').val()).toBe('3')
     expect(list.find('input[name="carriedLandParcels"]').val()).toBe('SD7148-9000')
   })
 

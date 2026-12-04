@@ -146,6 +146,17 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     if (result.ok && !parcels.length) {
       errors.push({ text: 'No land parcels were found for your account.' })
     }
+    return h.view(this.viewName, this.buildParcelPage(request, context, parcels, totalArea, { ...extra, errors }))
+  }
+
+  /**
+   * @param {FormRequest | FormRequestPayload} request
+   * @param {FormContext} context
+   * @param {ReturnType<typeof buildParcelList>['parcels']} parcels
+   * @param {string} totalArea
+   * @param {Record<string, unknown> & {errors: Array<Record<string, unknown>>}} extra
+   */
+  buildParcelPage(request, context, parcels, totalArea, { errors, ...extra }) {
     const total = parcels.length
     const pageCount = Math.ceil(total / this.parcelPageSize)
     const page = parcelPageNumber(extra.parcelPage ?? request.query?.parcelPage, pageCount)
@@ -164,7 +175,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       const visibleIds = new Set(pageParcels.map(({ id }) => id))
       const selectedIds = /** @type {string[]} */ (extra.selectedParcelIds ?? [])
       const selectedParcelIds = selectedIds.filter((id) => parcelIds.has(id))
-      return h.view(this.viewName, {
+      return {
         ...viewModel,
         formAction: `${viewModel.formAction}${viewModel.formAction.includes('?') ? '&' : '?'}parcelPage=${page}`,
         selectedParcelIds,
@@ -172,10 +183,10 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
         focusParcelRange: extra.parcelPage !== undefined,
         showParcelList: extra.parcelPage !== undefined || request.query?.parcelPage !== undefined,
         parcelPagination: { page, pageCount, items: parcelPageItems(page, pageCount) }
-      })
+      }
     }
 
-    return h.view(this.viewName, viewModel)
+    return viewModel
   }
 
   /**
@@ -295,7 +306,9 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     if (payload?.goToParcelPage !== undefined) {
       // The forms engine validates the POST as an answer before calling this
       // handler. Paging can happen without an answer and uses its own fields.
-      return this.renderSelection(request, { ...context, errors: undefined }, h, {
+      const pagingContext = { ...context }
+      delete pagingContext.errors
+      return this.renderSelection(request, pagingContext, h, {
         parcelPage: payload.goToParcelPage,
         selectedParcelIds
       })

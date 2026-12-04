@@ -1,16 +1,17 @@
-{% macro pageButton(page, text, label, current = false, arrow = "") %}
+{% macro pageButton(page, text, current = false, arrow = "") %}
   <button
     type="submit"
     class="govuk-link govuk-pagination__link parcel-pagination-button"
     name="goToParcelPage"
     value="{{ page }}"
-    aria-label="{{ label }}"
     {% if current %}aria-current="page"{% endif %}
   >
     {% if arrow == "previous" %}
       <span aria-hidden="true">←</span>
     {% endif %}
+    {% if not arrow %}<span class="govuk-visually-hidden">Page </span>{% endif %}
     {{ text }}
+    {% if arrow %}<span class="govuk-visually-hidden"> page</span>{% endif %}
     {% if arrow == "next" %}
       <span aria-hidden="true">→</span>
     {% endif %}
@@ -20,15 +21,13 @@
 <nav class="govuk-pagination" aria-label="Land parcel pagination">
   {% set current = parcelPagination.page %}
   {% if current > 1 %}
-    <div class="govuk-pagination__prev">
-      {{ pageButton(current - 1, "Previous", "Previous page", arrow = "previous") }}
-    </div>
+    <div class="govuk-pagination__prev">{{ pageButton(current - 1, "Previous", arrow = "previous") }}</div>
   {% endif %}
   <ul class="govuk-pagination__list">
     {% for page in parcelPagination.items %}
       {% if page %}
         <li class="govuk-pagination__item{{ ' govuk-pagination__item--current' if page == current }}">
-          {{ pageButton(page, page, "Page " + page, page == current) }}
+          {{ pageButton(page, page, page == current) }}
         </li>
       {% else %}
         <li class="govuk-pagination__item govuk-pagination__item--ellipsis">⋯</li>
@@ -36,6 +35,6 @@
     {% endfor %}
   </ul>
   {% if current < parcelPagination.pageCount %}
-    <div class="govuk-pagination__next">{{ pageButton(current + 1, "Next", "Next page", arrow = "next") }}</div>
+    <div class="govuk-pagination__next">{{ pageButton(current + 1, "Next", arrow = "next") }}</div>
   {% endif %}
 </nav>
