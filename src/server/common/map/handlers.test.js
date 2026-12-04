@@ -52,14 +52,7 @@ vi.mock('~/src/server/land-grants/services/parcel-authorisation.js', () => ({
   getAuthorisedParcel: vi.fn()
 }))
 
-import {
-  parcelsHandler,
-  parcelSearchHandler,
-  parcelBboxHandler,
-  tilesHandler,
-  osBasemapHandler,
-  osTileProxyHandler
-} from './handlers.js'
+import { parcelsHandler, parcelSearchHandler, parcelBboxHandler, tilesHandler, osBasemapHandler } from './handlers.js'
 import { config } from '~/src/config/config.js'
 import { fetchParcels, fetchParcelTileLocation } from '~/src/server/land-grants/services/land-grants.service.js'
 import { fetchParcelTile, locateParcelTiles } from '~/src/server/land-grants/services/land-grants.client.js'
@@ -504,93 +497,5 @@ describe('osBasemapHandler', () => {
 
     const [style] = h.response.mock.calls[0]
     expect(style.sources['os-raster'].tiles[0]).toMatch(/^https:\/\/grants-ui\.prod\.example\/api\/map\/os-tiles/)
-  })
-})
-
-describe('osTileProxyHandler', () => {
-  beforeEach(() => {
-    globalThis.fetch = vi.fn()
-    vi.clearAllMocks()
-  })
-
-  function mockOsTileHeaders(overrides = {}) {
-    const values = { 'content-type': 'image/png', 'content-length': '1024', ...overrides }
-    return { get: vi.fn((key) => values[key] ?? null) }
-  }
-
-  it('proxies to the OS raster endpoint with the server-side layer and key', async () => {
-    global.fetch.mockResolvedValue({ ok: true, headers: mockOsTileHeaders(), body: new ReadableStream() })
-    const h = makeH()
-
-    await osTileProxyHandler(makeOsRequest({ z: '12', x: '100', y: '200' }), h)
-
-    expect(global.fetch).toHaveBeenCalledWith(
-      'https://api.os.uk/maps/raster/v1/zxy/Outdoor_3857/12/100/200.png?key=test-os-key'
-    )
-    expect(h.type).toHaveBeenCalledWith('image/png')
-    expect(h.code).toHaveBeenCalledWith(200)
-  })
-
-  it('forwards the upstream Content-Length', async () => {
-    global.fetch.mockResolvedValue({
-      ok: true,
-      headers: mockOsTileHeaders({ 'content-length': '2048' }),
-      body: new ReadableStream()
-    })
-    const h = makeH()
-
-    await osTileProxyHandler(makeOsRequest({ z: '12', x: '100', y: '200' }), h)
-
-    expect(h.bytes).toHaveBeenCalledWith(2048)
-  })
-
-  it('does not call bytes() when upstream sends no Content-Length', async () => {
-    global.fetch.mockResolvedValue({
-      ok: true,
-      headers: mockOsTileHeaders({ 'content-length': undefined }),
-      body: new ReadableStream()
-    })
-    const h = makeH()
-
-    await osTileProxyHandler(makeOsRequest({ z: '12', x: '100', y: '200' }), h)
-
-    expect(h.bytes).not.toHaveBeenCalled()
-  })
-
-  it('marks tiles as publicly cacheable (same for every user)', async () => {
-    global.fetch.mockResolvedValue({ ok: true, headers: mockOsTileHeaders(), body: new ReadableStream() })
-    const h = makeH()
-
-    await osTileProxyHandler(makeOsRequest({ z: '7', x: '62', y: '40' }), h)
-
-    expect(h.header).toHaveBeenCalledWith('Cache-Control', 'public, max-age=3600')
-  })
-
-  it('passes through the upstream status when not ok', async () => {
-    global.fetch.mockResolvedValue({ ok: false, status: 401 })
-    const h = makeH()
-
-    await osTileProxyHandler(makeOsRequest({ z: '12', x: '100', y: '200' }), h)
-
-    expect(h.code).toHaveBeenCalledWith(401)
-  })
-
-  it('returns 503 when fetch throws', async () => {
-    global.fetch.mockRejectedValue(new Error('network'))
-    const h = makeH()
-
-    await osTileProxyHandler(makeOsRequest({ z: '12', x: '100', y: '200' }), h)
-
-    expect(h.code).toHaveBeenCalledWith(503)
-  })
-
-  it('returns 502 when an ok upstream response has a null body', async () => {
-    global.fetch.mockResolvedValue({ ok: true, headers: mockOsTileHeaders(), body: null })
-    const h = makeH()
-
-    await osTileProxyHandler(makeOsRequest({ z: '12', x: '100', y: '200' }), h)
-
-    expect(h.code).toHaveBeenCalledWith(502)
-    expect(h.type).not.toHaveBeenCalled()
   })
 })
