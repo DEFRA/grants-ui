@@ -167,13 +167,6 @@ describe('ApiInvocationController', () => {
       ])
       expect(questions.properties.businessesUsingWater.enum).toEqual(answerValues)
     })
-
-    it('requires calculationInputs so Check answers never calls the API', () => {
-      const { calculationInputs: _omitted, ...derivedState } = scoreDerivedState()
-      expect(() =>
-        build(ApiInvocationController, buildModel({ derivedState, apiInvocation: scoreApiInvocation() }))
-      ).toThrow('derivedState.calculationInputs is required')
-    })
   })
 
   describe('makeGetRouteHandler', () => {
@@ -351,7 +344,7 @@ describe('ApiInvocationTaskPageController', () => {
     }
 
     const existing = await run(ScoreResultsTaskPageController, {
-      derivedState: { ...scoreDerivedState(), calculationInputs: undefined }
+      derivedState: scoreDerivedState()
     })
     const generic = await run(ApiInvocationTaskPageController, {
       derivedState: scoreDerivedState(),

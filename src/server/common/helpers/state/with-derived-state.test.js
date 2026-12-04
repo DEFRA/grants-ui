@@ -21,6 +21,8 @@ function fixture(options = {}) {
   return { page, context, request: {} }
 }
 
+const UNSAFE_STATE_PATHS = ['', 'a..b', 'items[0].name', '__proto__', '__proto__.x', 'x.constructor', 'a.prototype']
+
 describe('withDerivedState', () => {
   describe('configured calculation inputs', () => {
     it('reads input paths from the form definition', () => {
@@ -121,18 +123,15 @@ describe('withDerivedState', () => {
       await expect(page.isStateStale(request, context)).resolves.toBe(true)
     })
 
-    it.each([
-      [],
-      null,
-      'quantity',
-      ['quantity', 'quantity'],
-      [''],
-      ['a..b'],
-      ['__proto__.x'],
-      ['x.constructor'],
-      ['items[0].name']
-    ])('rejects invalid calculationInputs: %j', (calculationInputs) => {
-      expect(() => fixture({ calculationInputs })).toThrow('Invalid derived-state calculationInputs')
+    it.each([[], null, 'quantity', ['quantity', 'quantity']])(
+      'rejects invalid calculationInputs: %j',
+      (calculationInputs) => {
+        expect(() => fixture({ calculationInputs })).toThrow('Invalid derived-state calculationInputs')
+      }
+    )
+
+    it.each(UNSAFE_STATE_PATHS)('rejects the unsafe calculationInputs path %j', (path) => {
+      expect(() => fixture({ calculationInputs: [path] })).toThrow('Invalid derived-state calculationInputs')
     })
   })
 
@@ -206,6 +205,10 @@ describe('withDerivedState', () => {
       expect(page.setState).not.toHaveBeenCalled()
     }
   )
+
+  it.each(['total.score', '__proto__'])('rejects the state key %s', (stateKey) => {
+    expect(() => fixture({ stateKeys: [stateKey] })).toThrow('Invalid derived-state options')
+  })
 
   it.each(['calculate', 'persist'])('preserves a %s failure and the existing state', async (stage) => {
     const { page, context, request } = fixture()
@@ -302,15 +305,11 @@ describe('state path helpers', () => {
     expect(readStatePath(state, 'missing.path')).toBeUndefined()
   })
 
-  it.each([
-    ['a', true],
-    ['a.b', true],
-    ['', false],
-    ['a..b', false],
-    ['items[0].name', false],
-    ['__proto__', false],
-    ['a.prototype', false]
-  ])('isSafeStatePath(%j) is %s', (path, expected) => {
-    expect(isSafeStatePath(path)).toBe(expected)
+  it.each(['a', 'a.b'])('isSafeStatePath accepts %j', (path) => {
+    expect(isSafeStatePath(path)).toBe(true)
+  })
+
+  it.each(UNSAFE_STATE_PATHS)('isSafeStatePath rejects %j', (path) => {
+    expect(isSafeStatePath(path)).toBe(false)
   })
 })

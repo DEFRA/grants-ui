@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateApiInvocationConfig } from './api-invocation-config.js'
+import { mappedStatePaths, validateApiInvocationConfig } from './api-invocation-config.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 import { scoreApiInvocation, scoreDerivedState } from './__fixtures__/water-management.js'
 
@@ -86,10 +86,19 @@ describe('validateApiInvocationConfig', () => {
     expect(() => validate(undefined)).toThrow(/^Invalid apiInvocation config for \/score-results: /)
   })
 
+  it('maps the state paths of both query and body, once each', () => {
+    const apiInvocation = {
+      ...scoreApiInvocation(),
+      method: 'POST',
+      query: { county: 'location.county' },
+      body: { amount: 'totalEstimatedCost', area: 'location.county' }
+    }
+    expect(mappedStatePaths(apiInvocation)).toEqual(['location.county', 'totalEstimatedCost'])
+  })
+
   it.each([
     ['method other than GET or POST', (c) => (c.method = 'DELETE')],
     ['missing method', (c) => delete c.method],
-    ['query with POST', (c) => (c.method = 'POST')],
     [
       'body with GET',
       (c) => {
@@ -110,7 +119,7 @@ describe('validateApiInvocationConfig', () => {
     ['path with a scheme and host', (c) => (c.path = 'https://evil.example/scoring')],
     ['protocol-relative path', (c) => (c.path = '//evil.example/scoring')],
     ['path using a backslash to change host', (c) => (c.path = '/\\evil.example/scoring')],
-    ['path with a query string', (c) => (c.path = '/scoring?x=1')],
+    ['path with a fragment', (c) => (c.path = '/scoring#results')],
     ['unknown auth strategy', (c) => (c.auth = { strategy: 'bearer' })],
     ['aws-sts without audience', (c) => delete c.auth.audience],
     ['aws-sts audience that is not a plain identifier', (c) => (c.auth.audience = 'api://grants scoring')],
@@ -152,15 +161,16 @@ describe('validateApiInvocationConfig', () => {
     ],
     ['response keys with an extra key', (c) => (c.response.extraScore = 'extraScore')],
     [
-      'missing calculationInputs',
-      (_c, d) => {
+      'missing calculationInputs with no query to default them from',
+      (c, d) => {
+        delete c.query
         delete d.calculationInputs
       }
     ],
     [
       'calculationInputs not listing a mapped state path',
-      (_c, d) => {
-        d.calculationInputs = d.calculationInputs.filter((path) => path !== 'haveAbstractionLicence')
+      (c, d) => {
+        d.calculationInputs = Object.values(c.query).filter((path) => path !== 'haveAbstractionLicence')
       }
     ]
   ])('rejects %s', (_name, mutate) => {
@@ -170,8 +180,8 @@ describe('validateApiInvocationConfig', () => {
   })
 
   it('names the unlisted state path when calculationInputs is incomplete', () => {
-    const error = rejection((_c, d) => {
-      d.calculationInputs = d.calculationInputs.filter((path) => path !== 'haveAbstractionLicence')
+    const error = rejection((c, d) => {
+      d.calculationInputs = Object.values(c.query).filter((path) => path !== 'haveAbstractionLicence')
     })
     expect(error.message).toContain('derivedState.calculationInputs must include haveAbstractionLicence')
   })

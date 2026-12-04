@@ -143,13 +143,6 @@ view, like the water-management score results page:
   config:
     derivedState:
       stateKeys: [totalScore, sectorScore, scarcityScore, collaborationScore, planningAbstractionScore]
-      calculationInputs:
-        - sectorsIrrigated
-        - projectLocated__easting
-        - projectLocated__northing
-        - businessesUsingWater
-        - havePlanningPermission
-        - haveAbstractionLicence
       requiresAcknowledgement: true
     apiInvocation:
       method: GET # GET or POST
@@ -160,7 +153,7 @@ view, like the water-management score results page:
       auth:
         strategy: aws-sts # aws-sts | api-key | none
         audience: grants-scoring-api
-      query: # GET only: request param -> state path
+      query: # request param -> state path, with either method
         sectorsIrrigated: sectorsIrrigated
         easting: projectLocated__easting
         northing: projectLocated__northing
@@ -179,12 +172,15 @@ view, like the water-management score results page:
 The config is validated when the form loads; invalid config fails then with an
 `Invalid apiInvocation config for <path>: …` error, never at request time.
 
-- **Freshness**: `derivedState.calculationInputs` is required and must list every state path used in `query` or `body`.
-  Check answers compares those inputs and never calls the API. The API is called only from the result page, and only
-  when the inputs have changed.
+- **Freshness**: Check answers compares the state paths used in `query` and `body` and never calls the API. The API is
+  called only from the result page, and only when those inputs have changed. Set `derivedState.calculationInputs` only
+  to add an input that is not sent to the API; it must then also list every mapped path. It is required when nothing
+  is mapped.
 - **Request**: `query` and `body` map names to state paths. State paths are dot paths (`a.b.c`); bracket indices are
-  not supported. GET sends arrays comma-joined and omits null and absent values. POST sends a JSON body and omits
-  absent values. `path` must start with `/` and contain no scheme, host, query string or fragment.
+  not supported. `query` is allowed with either method and sends arrays comma-joined, omitting null and absent values.
+  `body` is allowed only with POST, is sent as JSON and omits absent values. `path` must start with `/` and contain no
+  scheme, host or fragment. It may end with a fixed query string, such as `/calculate?configVersion=1`; `query`
+  parameters are added after it.
 - **Response**: `response` maps every `derivedState.stateKeys` key, and no other, to a field path in the JSON response
   (dot paths, `items[0].name` allowed). A missing or null field is an error; nothing is saved.
 - **Base URL**: `baseUrlEnv` (which must match `*_SERVICE_URL` or `*_API_URL`), when that variable is set, otherwise

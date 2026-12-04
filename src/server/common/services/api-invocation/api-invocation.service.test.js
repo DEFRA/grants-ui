@@ -87,6 +87,43 @@ describe('buildApiRequest', () => {
     })
   })
 
+  it('sends query parameters alongside the POST body', () => {
+    const apiInvocation = validateApiInvocationConfig(
+      {
+        method: 'POST',
+        service: { baseUrlEnv: 'FOO_API_URL' },
+        path: '/calculate',
+        auth: { strategy: 'none' },
+        query: { county: 'location.county' },
+        body: { amount: 'additionalAnswers.totalEstimatedCost' },
+        response: { result: 'result' }
+      },
+      { stateKeys: ['result'], requiresAcknowledgement: false }
+    )
+    const state = { additionalAnswers: { totalEstimatedCost: 1250 }, location: { county: 'CHESHIRE' } }
+
+    expect(buildApiRequest(apiInvocation, state, 'https://foo.example')).toEqual({
+      url: 'https://foo.example/calculate?county=CHESHIRE',
+      method: 'POST',
+      body: { amount: 1250 }
+    })
+  })
+
+  it('adds mapped parameters after a query string already in the path', () => {
+    const apiInvocation = validateApiInvocationConfig(
+      {
+        ...exampleApiInvocation(),
+        path: '/scoring/water-management?configVersion=1',
+        query: { easting: 'projectLocated__easting' }
+      },
+      scoreDerivedState()
+    )
+
+    expect(buildApiRequest(apiInvocation, scoreState(), CDP_URL).url).toBe(
+      `${CDP_URL}/scoring/water-management?configVersion=1&easting=286394`
+    )
+  })
+
   it('sends exactly the values the freshness snapshot records', async () => {
     const derivedState = { ...scoreDerivedState(), calculationInputs: ['location.easting'] }
     const apiInvocation = validateApiInvocationConfig(
@@ -200,6 +237,18 @@ describe('callConfiguredApi', () => {
     expect(error.details.endpoint).not.toContain('?')
     expect(error.causeErrors.size).toBe(0)
     expect(log).not.toHaveBeenCalled()
+  })
+
+  it('leaves a query string in the path out of the logged endpoint', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(503, {}))
+    const apiInvocation = validateApiInvocationConfig(
+      { ...exampleApiInvocation(), path: '/scoring/water-management?configVersion=1' },
+      scoreDerivedState()
+    )
+
+    const error = await callConfiguredApi(apiInvocation, scoreState()).catch((caught) => caught)
+
+    expect(error.details.endpoint).toBe(`${CDP_URL}/scoring/water-management`)
   })
 
   it('tolerates a non-JSON error body', async () => {

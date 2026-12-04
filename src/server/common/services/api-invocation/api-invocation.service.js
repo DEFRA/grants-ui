@@ -12,13 +12,13 @@ import { resolveServiceBaseUrl } from './service-base-url.js'
  * @typedef {{ url: string, method: 'GET' | 'POST', body?: Record<string, unknown> }} ApiRequest
  */
 
-const TIMEOUT_MS = 30000
+const TIMEOUT_MS = 30_000
 
 /**
  * Builds the request for a configured API call. State values are read with the
  * same walk as the derived-state input snapshot, so what is sent is exactly
- * what freshness checks compare. Absent (undefined) values are omitted; GET
- * also omits null and joins arrays with commas.
+ * what freshness checks compare. Absent (undefined) values are omitted; query
+ * parameters also omit null and join arrays with commas.
  * @param {Readonly<ApiInvocationConfig>} apiInvocation
  * @param {Record<string, unknown>} state
  * @param {string} baseUrl - The resolved origin.
@@ -26,11 +26,12 @@ const TIMEOUT_MS = 30000
  */
 export function buildApiRequest(apiInvocation, state, baseUrl) {
   const endpoint = new URL(apiInvocation.path, baseUrl).href
+  const url = buildRequestUrl(endpoint, mapFromState(apiInvocation.query, state))
 
   if (apiInvocation.method === 'GET') {
-    return { url: buildRequestUrl(endpoint, mapFromState(apiInvocation.query, state)), method: 'GET' }
+    return { url, method: 'GET' }
   }
-  return { url: endpoint, method: 'POST', body: mapFromState(apiInvocation.body, state) }
+  return { url, method: 'POST', body: mapFromState(apiInvocation.body, state) }
 }
 
 /**
@@ -47,9 +48,10 @@ export async function callConfiguredApi(apiInvocation, state) {
   const allowEnvOverride = apiInvocation.auth.strategy !== 'aws-sts' || config.get('cdpEnvironment') === 'local'
   const baseUrl = resolveServiceBaseUrl(apiInvocation.service, { allowEnvOverride })
   const request = buildApiRequest(apiInvocation, state, baseUrl)
+  const { origin, pathname } = new URL(apiInvocation.path, baseUrl)
   const context = {
     // Origin and path only: the query string carries user answers and must not be logged.
-    endpoint: new URL(apiInvocation.path, baseUrl).href,
+    endpoint: `${origin}${pathname}`,
     service: apiInvocation.service.cdpService ?? apiInvocation.service.baseUrlEnv
   }
 

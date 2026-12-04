@@ -46,8 +46,6 @@ pages:
     config:
       derivedState:
         stateKeys: [totalScore]
-        calculationInputs:
-          - businessesUsingWater
         requiresAcknowledgement: true
       apiInvocation:
         method: GET

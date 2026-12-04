@@ -11,14 +11,6 @@ export const SCORE_STATE_KEYS = [
 
 export const scoreDerivedState = () => ({
   stateKeys: [...SCORE_STATE_KEYS],
-  calculationInputs: [
-    'sectorsIrrigated',
-    'projectLocated__easting',
-    'projectLocated__northing',
-    'businessesUsingWater',
-    'havePlanningPermission',
-    'haveAbstractionLicence'
-  ],
   requiresAcknowledgement: true
 })
 

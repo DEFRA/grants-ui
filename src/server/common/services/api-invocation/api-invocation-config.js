@@ -23,7 +23,7 @@ import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
  * @property {ApiInvocationService} service
  * @property {string} path
  * @property {ApiInvocationAuth} auth
- * @property {Record<string, string>} [query] - GET only: request parameter -> state path.
+ * @property {Record<string, string>} [query] - Request parameter -> state path.
  * @property {Record<string, string>} [body] - POST only: JSON field -> state path.
  * @property {Record<string, string>} response - State key -> response field path.
  */
@@ -53,7 +53,7 @@ const mappingSchema = Joi.object().pattern(mappingKeySchema, statePathSchema).mi
 const credentialEnvSchema = Joi.string().pattern(CREDENTIALS_ENV_PATTERN)
 
 const requestPathSchema = Joi.string()
-  .pattern(/^\/[^?#]*$/)
+  .pattern(/^\/[^#]*$/)
   .custom((path, helpers) =>
     new URL(path, PATH_CHECK_BASE).origin === PATH_CHECK_BASE ? path : helpers.error(INVALID)
   )
@@ -85,7 +85,7 @@ const apiInvocationSchema = Joi.object({
       otherwise: Joi.forbidden()
     })
   }).required(),
-  query: Joi.when('method', { is: 'GET', then: mappingSchema, otherwise: Joi.forbidden() }),
+  query: mappingSchema,
   body: Joi.when('method', { is: 'POST', then: mappingSchema, otherwise: Joi.forbidden() }),
   response: Joi.object().pattern(mappingKeySchema, responsePathSchema).min(1).required()
 }).required()
@@ -121,17 +121,28 @@ export function validateApiInvocationConfig(config, derivedState, pagePath = 'un
     throw configError(pagePath, 'response keys must exactly equal derivedState.stateKeys')
   }
 
-  const mappedPaths = Object.values(apiInvocation.query ?? apiInvocation.body ?? {})
-  if (!derivedState.calculationInputs) {
-    throw configError(pagePath, 'derivedState.calculationInputs is required')
-  }
-  const inputs = new Set(derivedState.calculationInputs)
-  const unlisted = mappedPaths.filter((path) => !inputs.has(path))
-  if (unlisted.length) {
-    throw configError(pagePath, `derivedState.calculationInputs must include ${unlisted.join(', ')}`)
+  const mappedPaths = mappedStatePaths(apiInvocation)
+  if (derivedState.calculationInputs) {
+    const inputs = new Set(derivedState.calculationInputs)
+    const unlisted = mappedPaths.filter((path) => !inputs.has(path))
+    if (unlisted.length) {
+      throw configError(pagePath, `derivedState.calculationInputs must include ${unlisted.join(', ')}`)
+    }
+  } else if (!mappedPaths.length) {
+    throw configError(pagePath, 'derivedState.calculationInputs is required when no query or body is mapped')
   }
 
   return deepFreeze(structuredClone(apiInvocation))
+}
+
+/**
+ * The state paths a configured API call reads, in mapping order.
+ * @param {Readonly<ApiInvocationConfig>} apiInvocation
+ * @returns {string[]}
+ */
+export function mappedStatePaths(apiInvocation) {
+  const paths = [...Object.values(apiInvocation.query ?? {}), ...Object.values(apiInvocation.body ?? {})]
+  return [...new Set(paths)]
 }
 
 /**

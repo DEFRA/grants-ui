@@ -9,6 +9,7 @@ describe('isCdpHttpsUrl', () => {
     ['https://evil.cdp-int.defra.cloud.example.com', false],
     ['https://cdp-int.defra.cloud.evil', false],
     ['https://evilcdp-int.defra.cloud', false],
+    ['https://example.com//example.cdp-int.defra.cloud/', false],
     ['https://api.os.uk', false],
     ['not a url', false]
   ])('%s -> %s', (url, expected) => {

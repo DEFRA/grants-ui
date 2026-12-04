@@ -56,5 +56,9 @@ export function buildRequestUrl(url, queryParams) {
   })
 
   const query = searchParams.toString()
-  return query ? `${url}?${query}` : url
+  if (!query) {
+    return url
+  }
+  const separator = url.includes('?') ? '&' : '?'
+  return `${url}${separator}${query}`
 }

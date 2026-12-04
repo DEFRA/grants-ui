@@ -17,6 +17,12 @@ describe('buildRequestUrl', () => {
     )
   })
 
+  it('appends to a URL that already has a query string', () => {
+    expect(buildRequestUrl('https://api.example/path?version=2', { a: 'x' })).toBe(
+      'https://api.example/path?version=2&a=x'
+    )
+  })
+
   it('serialises arrays comma-joined', () => {
     expect(buildRequestUrl('https://api.example/path', { sectors: ['Soft & Cane Fruit', 'Cereals'] })).toBe(
       'https://api.example/path?sectors=Soft+%26+Cane+Fruit%2CCereals'
