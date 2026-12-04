@@ -18,6 +18,7 @@
   - [Testing](#testing)
   - [Monitoring and Observability](#monitoring-and-observability)
   - [Request Tracing](#request-tracing)
+  - [Outbound Call Metrics](#outbound-call-metrics)
   - [Standard Logging Approach](#standard-logging-approach)
   - [Adding New Log Codes](#adding-new-log-codes)
   - [Development Workflow](#development-workflow)
@@ -399,6 +400,15 @@ CDP adds an `x-cdp-request-id` header (configurable through `TRACING_HEADER`) to
 - **New internal service**: add its name and endpoint config key to `TRACED_ENDPOINT_CONFIG_KEYS`. Do not add the header by hand or call `withTraceId`.
 - **Log fields**: logs written during a request carry the ID in `trace.id` (logger mixin) and in `req.headers.x-cdp-request-id` (request logger, including the `[response]` completion log).
 - **Outside a request**: logs and calls made at startup or by background jobs have no request ID.
+
+### Outbound Call Metrics
+
+When `isMetricsEnabled` is set, `src/server/common/helpers/metrics/outbound-call-metrics.js` times every outgoing `fetch`/undici call. It does this without changes at the call sites, using the same `diagnostics_channel` approach as request tracing. Each call is recorded once, as an `OutboundCall` CDP Metrics `millis` metric, from request creation until the response body is received or the request fails.
+
+- **Dimensions**: `host` (target host and port, or the forwarded target behind the proxy), `method`, `statusClass` (`2xx`–`5xx`, `error` or `UNKNOWN`) and `grantCode` (the journey's `slug`, or `non-grant-specific`). Paths and query strings are never recorded.
+- **Coverage**: undici/`fetch` only. Calls made with `node:http` (Wreck, h2o2) are not timed.
+- **Failures**: a metrics failure is logged with `LogCodes.SYSTEM.OUTBOUND_CALL_METRICS_FAILED` and never affects the request.
+- **Proxy**: both this and request tracing resolve the real target of a proxied request with `undiciRequestTarget()` from `src/server/common/helpers/proxy/undici-request-target.js`.
 
 ### Standard Logging Approach
 
