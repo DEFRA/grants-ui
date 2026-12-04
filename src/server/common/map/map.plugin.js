@@ -4,14 +4,8 @@ import { ROUTES } from './map-routes.js'
 import { approximateLocationRoute } from './approximate-location.js'
 import { osTileParams, parcelTileParams } from './tile-params.js'
 import { parcelsQuery, parcelSearchQuery, parcelBboxParams } from './parcels-query.js'
-import {
-  parcelsHandler,
-  parcelSearchHandler,
-  parcelBboxHandler,
-  tilesHandler,
-  osBasemapHandler,
-  osTileProxyHandler
-} from './handlers.js'
+import { parcelsHandler, parcelSearchHandler, parcelBboxHandler, tilesHandler, osBasemapHandler } from './handlers.js'
+import { osTileProxyHandler } from './os-tile-proxy.js'
 
 const sessionAuth = { auth: { mode: 'required', strategy: 'session' } }
 

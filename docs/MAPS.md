@@ -355,7 +355,9 @@ Serves a locally built MapLibre style for the OS Maps **raster** basemap. No ups
 
 ### `GET /api/map/os-tiles/{z}/{x}/{y}`
 
-Proxies OS Maps raster tile requests to the configured `maps.land.baseUrl`, injecting the API key server-side so the browser never sees it. The basemap layer is fixed server-side, so clients cannot spend our key on anything else. A non-OK upstream status (e.g. `401` from a key without the right product) is logged and passed through. Responses are served with `Cache-Control: public, max-age=3600`, because basemap tiles are identical for every user.
+Uses the existing `@hapi/h2o2` proxy plugin to stream OS Maps raster tiles from the configured `maps.land.baseUrl`, injecting the API key server-side so the browser never sees it. Session authentication, coordinate validation and the fixed `Outdoor_3857` layer remain enforced. Browser headers and query parameters are not forwarded. Successful tiles use the upstream content type and length, with `Cache-Control: public, max-age=3600` (configurable), because basemap tiles are identical for every user.
+
+Non-success upstream statuses (e.g. `401` from a key without the right product) are logged and passed through with an empty body. Redirects are not followed or exposed to the browser, to avoid exposing a key-bearing `Location`. Network failures and request timeouts return `503`; bodyless `204`/`205` responses return `502`. Error logs omit the key-bearing query string, upstream body and raw Wreck error, which can contain the secret URL.
 
 ---
 
