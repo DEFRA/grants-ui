@@ -38,6 +38,7 @@ function setup(overrides = {}, { lastEvent } = {}) {
   // Replacing the document simulates navigation, which discards its timers.
   vi.clearAllTimers()
   const $ = renderPage(overrides)
+  document.title = $('title').text()
   document.body.innerHTML = $('body').html()
   document.getElementById('selected-parcel-details').scrollIntoView = vi.fn()
   const map = document.getElementById('parcel-map')
@@ -589,19 +590,32 @@ describe('parcel map and list views', () => {
     expect(window.localStorage.getItem(PARCEL_VIEW_STORAGE_KEY)).toBe('map')
   })
 
-  it('selects a radio with Enter without implicitly submitting a pagination button', () => {
+  it('submits the selection when using a GOV.UK pagination link and updates the title when switching views', () => {
     setup({
       showParcelList: true,
-      parcelPagination: { page: 2, pageCount: 3, items: [1, 2, 3] },
-      selectedParcelIds: ['SO3757-3186'],
-      carriedParcelIds: ['SO3757-3186']
+      parcelPagination: {
+        page: 2,
+        pageCount: 3,
+        items: [{ number: 3, href: '?parcelPage=3' }]
+      }
     })
-    const event = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
-    radio(PARCEL_A).dispatchEvent(event)
+    const form = document.getElementById('parcel-select-form')
+    const submissions = vi.fn((event) => {
+      event.preventDefault()
+      return new FormData(form, event.submitter)
+    })
+    form.addEventListener('submit', submissions)
+    radio(PARCEL_A).click()
+    document.querySelector('#parcel-pagination-links a').click()
+    const data = submissions.mock.results[0].value
+    expect(data.get('goToParcelPage')).toBe('3')
+    expect(data.get('landParcels')).toBe(PARCEL_A)
+    expect(document.title).toContain('(page 2 of 3)')
 
-    expect(event.defaultPrevented).toBe(true)
-    expect(radio(PARCEL_A).checked).toBe(true)
-    expect(submittedIds()).toEqual([PARCEL_A])
+    clickToggle()
+    expect(document.title).not.toContain('(page 2 of 3)')
+    clickToggle()
+    expect(document.title).toContain('(page 2 of 3)')
   })
 
   it('keeps off-page checkbox selections when the visible selection changes and when switching views', () => {
@@ -614,7 +628,9 @@ describe('parcel map and list views', () => {
       multiSelect: true
     })
     const carriedIds = () => new FormData(document.getElementById('parcel-select-form')).getAll('carriedLandParcels')
+    const submittedView = () => new FormData(document.getElementById('parcel-select-form')).get('parcelView')
     expect(list().hidden).toBe(false)
+    expect(submittedView()).toBe('list')
     radio(PARCEL_A).click()
     expect(submittedIds()).toEqual([PARCEL_A])
     expect(carriedIds()).toEqual([offPageId])
@@ -623,6 +639,7 @@ describe('parcel map and list views', () => {
     page.ready()
     expect(submittedIds()).toEqual([offPageId, PARCEL_A])
     expect(carriedIds()).toEqual([])
+    expect(submittedView()).toBeNull()
 
     expect(clickToggle()).toBe(false)
     expect(radio(PARCEL_A).checked).toBe(true)

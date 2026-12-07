@@ -1,3 +1,5 @@
+import { formatParcelReference } from '~/src/shared/format-parcel.js'
+
 export const PARCEL_VIEW_STORAGE_KEY = 'grants-ui-parcel-view'
 export const PARCEL_SELECTION_STORAGE_KEY = 'grants-ui-parcel-view-selection'
 
@@ -61,18 +63,35 @@ function initialParcelView(list) {
   }
 }
 
-/** @param {KeyboardEvent} event */
-function selectParcelOnEnter(event) {
-  const input = event.target
-  if (
-    event.key === 'Enter' &&
-    input instanceof HTMLInputElement &&
-    input.name === 'landParcels' &&
-    input.type === 'radio'
-  ) {
-    // Enter can otherwise submit the form using the first pagination button.
-    event.preventDefault()
-    input.click()
+function enhanceParcelPagination() {
+  const links = document.getElementById('parcel-pagination-links')
+  const submit = document.getElementById('parcel-pagination-submit')
+  if (!links || !(submit instanceof window.HTMLButtonElement) || !submit.form) {
+    return () => {}
+  }
+
+  const form = submit.form
+  links.hidden = false
+  links.addEventListener('click', (event) => {
+    const link = event.target instanceof window.Element ? event.target.closest('a') : null
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return
+    }
+    const page = new URL(link.href).searchParams.get('parcelPage')
+    if (page) {
+      event.preventDefault()
+      submit.value = page
+      form.requestSubmit(submit)
+    }
+  })
+
+  const mapTitle = document.title
+  const suffix = links.dataset.pageSuffix ?? ''
+  const separator = mapTitle.indexOf(' | ')
+  const listTitle =
+    separator === -1 ? mapTitle + suffix : mapTitle.slice(0, separator) + suffix + mapTitle.slice(separator)
+  return (/** @type {boolean} */ isMap) => {
+    document.title = isMap ? mapTitle : listTitle
   }
 }
 
@@ -149,37 +168,42 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   const inputs = [...list.querySelectorAll('input')].filter((input) => input.name === 'landParcels')
   const visibleIds = new Set(inputs.map((input) => input.value))
   const carriedInputs = document.getElementById('carried-parcel-inputs')
+  const carriedSummary = document.getElementById('carried-parcel-summary')
   const panels = [...list.querySelectorAll('[data-parcel-details]')]
   // A query-only link reloads this path without its fragment. Set the query
   // through the URL property so location data cannot supply a link protocol.
   link.setAttribute('href', '?')
   ;/** @type {HTMLAnchorElement} */ (link).search = window.location.search
-  const errorLinks = [...document.querySelectorAll('.govuk-error-summary a[href="#land-parcels"]')]
+  const errorLinks = [
+    ...document.querySelectorAll(
+      '.govuk-error-summary a[href="#land-parcels"], .govuk-error-summary a[href="#parcel-selection"]'
+    )
+  ]
   let view = initialParcelView(list)
+  const updateTitle = enhanceParcelPagination()
 
   /** @param {string[]} ids */
   const syncSelection = (ids) => {
     syncParcelSelection(inputs, panels, ids)
-    updateCarriedInputs(
-      carriedInputs,
-      ids.filter((id) => !visibleIds.has(id)),
-      view === 'map'
-    )
+    const carriedIds = ids.filter((id) => !visibleIds.has(id))
+    updateCarriedInputs(carriedInputs, carriedIds, view === 'map')
+    const references = carriedSummary?.querySelector('span')
+    if (carriedSummary && references) {
+      references.textContent = carriedIds.map(formatParcelReference).join(', ')
+      carriedSummary.hidden = carriedIds.length === 0
+    }
   }
 
   const applyView = () => {
     const isMap = view === 'map'
     applyParcelViewVisibility(list, map, inputs, isMap)
+    updateTitle(isMap)
     syncSelection(getSelectedIds())
     link.textContent = isMap ? 'View parcels as a list' : 'View parcels on a map'
     errorLinks.forEach((errorLink) => errorLink.setAttribute('href', isMap ? '#parcel-map' : '#land-parcels'))
     if (isMap) {
       onMapView()
     }
-  }
-
-  if (carriedInputs) {
-    list.addEventListener('keydown', selectParcelOnEnter)
   }
 
   list.addEventListener('change', () => {
