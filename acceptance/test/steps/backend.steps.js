@@ -28,7 +28,8 @@ Then(
   async function (crn, sbi, grantCode, dataTable) {
     const state = (await Backend.getState(crn, sbi, grantCode)).state
     for (const row of dataTable.hashes()) {
-      expect(state[row.FIELD]).toEqual(transformStepArgument(row.VALUE))
+      const storedValue = row.FIELD.split('.').reduce((value, key) => value?.[key], state)
+      expect(String(storedValue)).toEqual(transformStepArgument(row.VALUE))
     }
   }
 )
