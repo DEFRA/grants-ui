@@ -139,15 +139,3 @@ Then('(the user )should see the parcel range {string} with {int} rows', async fu
 Then('(the user )should not see land parcel pagination', async function () {
   await expect(this.page.getByRole('navigation', { name: 'Land parcel pagination' })).toHaveCount(0)
 })
-
-When('the user selects the first parcel in the list', async function () {
-  await this.page.locator('#land-parcels').getByRole('radio').first().check()
-})
-
-When('the user goes to the {string} of land parcels', async function (page) {
-  await this.page.getByRole('navigation', { name: 'Land parcel pagination' }).getByRole('link', { name: page }).click()
-})
-
-Then('the first parcel in the list should still be selected', async function () {
-  await expect(this.page.locator('#land-parcels').getByRole('radio').first()).toBeChecked()
-})
