@@ -166,9 +166,10 @@ pages:
 
 #### Page `config` flags
 
-| Flag          | Type      | Default | Effect                                           |
-| ------------- | --------- | ------- | ------------------------------------------------ |
-| `multiSelect` | `boolean` | `false` | Allow selecting more than one parcel. See above. |
+| Flag             | Type             | Default | Effect                                                                  |
+| ---------------- | ---------------- | ------- | ----------------------------------------------------------------------- |
+| `multiSelect`    | `boolean`        | `false` | Allow selecting more than one parcel. See above.                        |
+| `parcelPageSize` | Positive integer | `20`    | Parcels per text-list page. Missing and invalid values fall back to 20. |
 
 With `multiSelect`, the text list renders checkboxes instead of radios, and the map and list keep every selected parcel when switching views. Available actions and requirements are only shown when exactly one parcel is selected.
 
@@ -184,6 +185,8 @@ Extends `QuestionPageController` (wrapped in `withTaskContext`). Renders `map-se
 
 - Writes `selectedParcelId` (first parcel), `selectedParcelIds` (full array), and `selectedParcelsDisplay` (comma-separated string) to session state.
 - In single-select mode, appends `?parcelId=<id>` to the redirect URL so downstream controllers (e.g. `SelectLandActionsPageController`) receive the parcel ID via query string.
+
+The text list displays the range of parcels on each page. When there is more than one page, the GOV.UK pagination links submit the current selection and destination page. With JavaScript disabled, the full text list is shown so applicants can select parcels and continue in a single form submission. Paging carries selections from other pages without saving application state or checking eligibility. Continue validates the complete selection and keeps the active view if validation fails.
 
 ##### Session state written by `MapSelectPageController`
 

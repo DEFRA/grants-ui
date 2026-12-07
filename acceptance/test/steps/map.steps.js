@@ -145,10 +145,7 @@ When('the user selects the first parcel in the list', async function () {
 })
 
 When('the user goes to the {string} of land parcels', async function (page) {
-  await this.page
-    .getByRole('navigation', { name: 'Land parcel pagination' })
-    .getByRole('button', { name: page })
-    .click()
+  await this.page.getByRole('navigation', { name: 'Land parcel pagination' }).getByRole('link', { name: page }).click()
 })
 
 Then('the first parcel in the list should still be selected', async function () {

@@ -4,15 +4,6 @@
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/error-message/macro.njk" import govukErrorMessage %}
 
-{% block pageTitle %}
-  {% if parcelPagination %}
-    {{ "Error: " if errors | length }}{{ pageTitle }}
-    (page {{ parcelPagination.page }} of {{ parcelPagination.pageCount }}) | {{ serviceName }}
-  {% else %}
-    {{ super() }}
-  {% endif %}
-{% endblock %}
-
 {% block bodyStart %}
   {# Apply the layout before any visible content, independently of the deferred modules. #}
   {% if not showParcelList %}
@@ -96,7 +87,17 @@
                     }}
                   {% endfor %}
                 {% endif %}
-                {% include "parcel-list.html" %}
+                <div id="parcel-selection" tabindex="-1">
+                  {% include "parcel-list.html" %}
+                  {% if parcelPagination %}
+                    <noscript>
+                      {% set parcels = allParcels %}
+                      {% set parcelRange = { first: 1, last: allParcels.length, total: allParcels.length } %}
+                      {% set fullParcelList = true %}
+                      {% include "parcel-list.html" %}
+                    </noscript>
+                  {% endif %}
+                </div>
 
                 {# tabindex makes the element a focus target: the "Change" link below and,
                  once JavaScript shows the map view, the error-summary links point at
@@ -220,6 +221,9 @@
                 disabled: parcels is defined and not parcels.length
                 })
               }}
+              {% if parcelPagination %}
+                <button type="submit" name="goToParcelPage" id="parcel-pagination-submit" hidden></button>
+              {% endif %}
               {% if cancelHref %}
                 <div>
                   <a class="govuk-link govuk-link--no-visited-state" href="{{ cancelHref }}">Cancel</a>

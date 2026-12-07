@@ -125,42 +125,20 @@ describe('MapSelectPageController', () => {
       )
     }
 
-    it.each([
-      [8, 8, false],
-      [20, 20, false],
-      [21, 20, true],
-      [45, 20, true]
-    ])('renders the sorted range for %i parcels', async (total, last, paginated) => {
-      seedParcels(total)
-      const h = makeH()
-      await makeController().handleGet(makeRequest(), makeContext(), h)
-      const view = h.view.mock.calls[0][1]
-      expect(view.parcels).toHaveLength(last)
-      expect(view.parcels[0].id).toBe('SD7148-9000')
-      expect(view.parcelRange).toEqual({ first: 1, last, total })
-      expect(Boolean(view.parcelPagination)).toBe(paginated)
-      expect(view.totalArea).toBe((total * 1.5).toFixed(4))
-    })
-
-    it.each([
-      [3, { first: 41, last: 45, total: 45 }],
-      [99, { first: 1, last: 20, total: 45 }]
-    ])('renders the correct range when requesting page %i', async (page, range) => {
+    it('preserves the query when building pagination links', async () => {
       seedParcels(45)
       const h = makeH()
-      const request = makeRequest()
-      request.query.parcelPage = String(page)
+      const request = {
+        ...makeRequest(),
+        query: { parcelPage: '2' },
+        url: new URL('http://localhost/select-land-parcel?origin=confirm-land-and-actions&parcelPage=2')
+      }
       await makeController().handleGet(request, makeContext(), h)
-      expect(h.view.mock.calls[0][1].parcelRange).toEqual(range)
-    })
-
-    it('includes the neighbouring numbers and uses ellipses for skipped pages', async () => {
-      seedParcels(42)
-      const h = makeH()
-      const request = makeRequest()
-      request.query.parcelPage = '7'
-      await makeController({ parcelPageSize: 1 }).handleGet(request, makeContext(), h)
-      expect(h.view.mock.calls[0][1].parcelPagination.items).toEqual([1, null, 6, 7, 8, null, 42])
+      expect(h.view.mock.calls[0][1].parcelPagination).toMatchObject({
+        previous: { href: '?origin=confirm-land-and-actions&parcelPage=1' },
+        next: { href: '?origin=confirm-land-and-actions&parcelPage=3' },
+        items: [{ number: 1 }, { number: 2, current: true }, { number: 3 }]
+      })
     })
 
     it('uses the configured page size', async () => {
@@ -195,6 +173,7 @@ describe('MapSelectPageController', () => {
       expect(h.view.mock.lastCall[1]).toMatchObject({
         parcelRange: { first: 21, last: 40, total: 45 },
         carriedParcelIds: ['SD7148-9000'],
+        carriedParcelReferences: 'SD7148 9000',
         focusParcelRange: true,
         showParcelList: true
       })
@@ -220,6 +199,23 @@ describe('MapSelectPageController', () => {
       })
       expect(controller.setState).not.toHaveBeenCalled()
       expect(fetchActionsForParcel).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [{}, false],
+      [{ parcelView: 'list' }, true]
+    ])('keeps the active view on a rejected Continue with %j', async (payload, showParcelList) => {
+      seedParcels(45)
+      const request = { ...makeRequest(payload), method: 'post', query: { parcelPage: '2' } }
+      const h = makeH()
+
+      await makeController().handlePost(request, makeContext(), h)
+
+      expect(h.view.mock.lastCall[1]).toMatchObject({
+        parcelRange: { first: 21, last: 40, total: 45 },
+        errors: [{ text: 'Select a land parcel before you continue.', href: '#parcel-selection' }],
+        showParcelList
+      })
     })
 
     it.each([

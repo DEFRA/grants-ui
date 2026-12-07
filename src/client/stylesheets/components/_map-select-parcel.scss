@@ -22,33 +22,8 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
   }
 
   .parcel-list .govuk-pagination__item {
-    // The controller already limits the numbers to the current page, its neighbours and the endpoints.
+    // The list view model already limits the numbers to the current page, its neighbours and the endpoints.
     display: block;
-  }
-
-  .parcel-pagination-button {
-    font: inherit;
-    padding: 0;
-    border: 0;
-    color: $govuk-link-colour;
-    background: transparent;
-    cursor: pointer;
-
-    &:hover {
-      color: $govuk-link-hover-colour;
-    }
-
-    &:active {
-      color: $govuk-link-active-colour;
-    }
-
-    &[aria-current='page']:not(:focus) {
-      color: govuk-colour('white');
-    }
-
-    &:focus {
-      @include govuk-focused-text;
-    }
   }
 
   .parcel-list-item {

@@ -2,7 +2,7 @@ import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/Q
 import { withTaskContext } from '~/src/server/task-list/task-list.helper.js'
 import { getParcelIdsFromPayload } from '~/src/server/land-grants/utils/parcel-request.utils.js'
 import { fetchActionsForParcel, fetchParcels } from '~/src/server/land-grants/services/land-grants.service.js'
-import { buildParcelList } from './parcel-list.view-model.js'
+import { buildParcelList, paginateParcelList } from './parcel-list.view-model.js'
 import { attempt } from '~/src/server/common/helpers/attempt.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
 import { readUpstreamStatus } from '~/src/server/common/helpers/errors.js'
@@ -22,20 +22,6 @@ import {
 const PARCELS_UPSTREAM_ENDPOINT = 'Land parcels lookup'
 const SERVICE_LAND_GRANTS = 'land-grants-api'
 const DEFAULT_PARCEL_PAGE_SIZE = 20
-
-/** @param {unknown} value @param {number} pageCount */
-function parcelPageNumber(value, pageCount) {
-  const page = Number(value)
-  return Number.isSafeInteger(page) && page >= 1 && page <= pageCount ? page : 1
-}
-
-/** @param {number} current @param {number} last */
-function parcelPageItems(current, last) {
-  const pages = [...new Set([1, current - 1, current, current + 1, last])]
-    .filter((page) => page >= 1 && page <= last)
-    .sort((a, b) => a - b)
-  return pages.flatMap((page, index) => (page - pages[index - 1] > 1 ? [null, page] : [page]))
-}
 
 /** @param {string} selectedParcelId */
 const noEligibleActionsError = (selectedParcelId) =>
@@ -157,36 +143,60 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @param {Record<string, unknown> & {errors: Array<Record<string, unknown>>}} extra
    */
   buildParcelPage(request, context, parcels, totalArea, { errors, ...extra }) {
-    const total = parcels.length
-    const pageCount = Math.ceil(total / this.parcelPageSize)
-    const page = parcelPageNumber(extra.parcelPage ?? request.query?.parcelPage, pageCount)
-    const offset = (page - 1) * this.parcelPageSize
-    const pageParcels = parcels.slice(offset, offset + this.parcelPageSize)
+    const { parcelPage, selectedParcelIds, ...viewData } = extra
+    const list = paginateParcelList(
+      parcels,
+      this.parcelPageSize,
+      parcelPage ?? request.query?.parcelPage,
+      /** @type {string[] | undefined} */ (selectedParcelIds)
+    )
     const viewModel = this.buildViewModel(request, context, {
-      ...extra,
-      parcels: pageParcels,
+      ...viewData,
+      ...list,
       totalArea,
-      parcelRange: { first: total ? offset + 1 : 0, last: offset + pageParcels.length, total },
       ...(errors.length ? { errors } : {})
     })
-
-    if (pageCount > 1) {
-      const parcelIds = new Set(parcels.map(({ id }) => id))
-      const visibleIds = new Set(pageParcels.map(({ id }) => id))
-      const selectedIds = /** @type {string[]} */ (extra.selectedParcelIds ?? [])
-      const selectedParcelIds = selectedIds.filter((id) => parcelIds.has(id))
-      return {
-        ...viewModel,
-        formAction: `${viewModel.formAction}${viewModel.formAction.includes('?') ? '&' : '?'}parcelPage=${page}`,
-        selectedParcelIds,
-        carriedParcelIds: selectedParcelIds.filter((id) => !visibleIds.has(id)),
-        focusParcelRange: extra.parcelPage !== undefined,
-        showParcelList: extra.parcelPage !== undefined || request.query?.parcelPage !== undefined,
-        parcelPagination: { page, pageCount, items: parcelPageItems(page, pageCount) }
-      }
+    const pagination = list.parcelPagination
+    if (!pagination) {
+      return viewModel
     }
 
-    return viewModel
+    const [path, actionQuery] = viewModel.formAction.split('?')
+    const query = new URLSearchParams(request.url?.search ?? actionQuery)
+    for (const [key, value] of new URLSearchParams(actionQuery)) {
+      query.set(key, value)
+    }
+    /** @param {number} page */
+    const href = (page) => {
+      query.set('parcelPage', String(page))
+      return `?${query}`
+    }
+    const { page, pageCount, items } = pagination
+    const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
+    return {
+      ...viewModel,
+      formAction: `${path}${href(page)}`,
+      allParcels: parcels,
+      ...(errors.length && {
+        errors: errors.map((error) =>
+          error.href === '#land-parcels' ? { ...error, href: '#parcel-selection' } : error
+        )
+      }),
+      focusParcelRange: parcelPage !== undefined,
+      showParcelList:
+        parcelPage !== undefined ||
+        payload?.parcelView === 'list' ||
+        (request.method === 'get' && request.query?.parcelPage !== undefined),
+      parcelPagination: {
+        page,
+        pageCount,
+        previous: page > 1 ? { href: href(page - 1) } : undefined,
+        next: page < pageCount ? { href: href(page + 1) } : undefined,
+        items: items.map((number) =>
+          number === null ? { ellipsis: true } : { number, href: href(number), current: number === page }
+        )
+      }
+    }
   }
 
   /**
