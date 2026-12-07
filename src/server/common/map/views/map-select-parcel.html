@@ -6,7 +6,7 @@
 
 {% block bodyStart %}
   {# Apply the layout before any visible content, independently of the deferred modules. #}
-  {% if not showParcelList %}
+  {% if not showParcelList and not parcelPagination %}
     <script nonce="{{ cspNonce }}">
       ;(function () {
         var isMap = true
@@ -90,12 +90,10 @@
                 <div id="parcel-selection" tabindex="-1">
                   {% include "parcel-list.html" %}
                   {% if parcelPagination %}
-                    <noscript>
-                      {% set parcels = allParcels %}
-                      {% set parcelRange = { first: 1, last: allParcels.length, total: allParcels.length } %}
-                      {% set fullParcelList = true %}
-                      {% include "parcel-list.html" %}
-                    </noscript>
+                    {% set parcels = allParcels %}
+                    {% set parcelRange = { first: 1, last: allParcels.length, total: allParcels.length } %}
+                    {% set fullParcelList = true %}
+                    {% include "parcel-list.html" %}
                   {% endif %}
                 </div>
 

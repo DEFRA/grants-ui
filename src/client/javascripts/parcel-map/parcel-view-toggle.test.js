@@ -34,7 +34,7 @@ const renderPage = createPageRenderer(
   ['src/server/common/map/views']
 )
 
-function setup(overrides = {}, { lastEvent } = {}) {
+function setup(overrides = {}, { lastEvent, beforeInit } = {}) {
   // Replacing the document simulates navigation, which discards its timers.
   vi.clearAllTimers()
   const $ = renderPage(overrides)
@@ -67,6 +67,7 @@ function setup(overrides = {}, { lastEvent } = {}) {
   if (lastEvent) {
     map.getLastEvent = (type) => (lastEvent.type === type ? lastEvent : null)
   }
+  beforeInit?.()
   initParcelSelectPage(map)
   return {
     map,
@@ -616,6 +617,39 @@ describe('parcel map and list views', () => {
     expect(document.title).not.toContain('(page 2 of 3)')
     clickToggle()
     expect(document.title).toContain('(page 2 of 3)')
+  })
+
+  it('keeps selections and focus when enhancing a full list the applicant has started using', () => {
+    const offPageId = 'SO3757-3186'
+    setup(
+      {
+        multiSelect: true,
+        selectedParcelIds: [PARCEL_A],
+        allParcels: [PARCEL_A, PARCEL_B, offPageId].map((id) => ({
+          id,
+          reference: id.replace('-', ' '),
+          area: '1 ha'
+        })),
+        parcelPagination: { page: 1, pageCount: 2, next: { href: '?parcelPage=2' } }
+      },
+      {
+        beforeInit() {
+          const fullList = document.getElementById('all-land-parcels')
+          fullList.querySelector(`[value="${PARCEL_A}"]`).checked = false
+          const visibleParcel = fullList.querySelector(`[value="${PARCEL_B}"]`)
+          visibleParcel.checked = true
+          visibleParcel.focus()
+          fullList.querySelector(`[value="${offPageId}"]`).checked = true
+        }
+      }
+    )
+
+    expect(document.getElementById('all-land-parcels')).toBeNull()
+    expect(list().hidden).toBe(false)
+    expect(document.activeElement).toBe(radio(PARCEL_B))
+    expect(submittedIds()).toEqual([PARCEL_B])
+    const data = new FormData(document.getElementById('parcel-select-form'))
+    expect(data.getAll('carriedLandParcels')).toEqual([offPageId])
   })
 
   it('keeps off-page checkbox selections when the visible selection changes and when switching views', () => {

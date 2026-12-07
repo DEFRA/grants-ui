@@ -128,7 +128,7 @@ describe('map-select-parcel.html', () => {
     )
   })
 
-  it('shows the entire list and submits only its selections when JavaScript is disabled', () => {
+  it.each([false, true])('keeps the full list usable without the page module (JavaScript enabled=%s)', (javaScript) => {
     const first = { id: 'SD7148-9000', reference: 'SD7148 9000', area: '1 ha' }
     const second = { id: 'SD7148-9020', reference: 'SD7148 9020', area: '2 ha' }
     const $ = renderPage({
@@ -139,11 +139,13 @@ describe('map-select-parcel.html', () => {
       parcelPagination: { page: 2, pageCount: 2, previous: { href: '?parcelPage=1' } },
       multiSelect: true
     })
-    const dom = new JSDOM($.html())
+    const dom = new JSDOM($.html(), javaScript ? { runScripts: 'dangerously' } : {})
     const { document, FormData } = dom.window
     const form = document.getElementById('parcel-select-form')
     const fullList = document.getElementById('all-land-parcels')
     expect(document.getElementById('land-parcels').hidden).toBe(true)
+    expect(document.body.classList.contains('map-select-parcel--map')).toBe(false)
+    expect(fullList.hidden).toBe(false)
     expect(normalise(fullList.textContent)).toContain('Showing 1 to 2 of 2 parcels')
     expect(fullList.querySelectorAll('.parcel-list-item')).toHaveLength(2)
     expect(fullList.querySelector('nav')).toBeNull()

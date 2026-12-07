@@ -179,7 +179,14 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
       '.govuk-error-summary a[href="#land-parcels"], .govuk-error-summary a[href="#parcel-selection"]'
     )
   ]
-  let view = initialParcelView(list)
+  const fullList = document.getElementById('all-land-parcels')
+  const fullListInputs = [...(fullList?.querySelectorAll('input') ?? [])]
+  const focusedInput = fullListInputs.find((input) => input === document.activeElement)
+  const selectionChanged = fullListInputs.some((input) => input.checked !== input.defaultChecked)
+  if (selectionChanged) {
+    onListSelection(fullListInputs.filter((input) => input.checked).map((input) => input.value))
+  }
+  let view = selectionChanged || focusedInput ? 'list' : initialParcelView(list)
   const updateTitle = enhanceParcelPagination()
 
   /** @param {string[]} ids */
@@ -224,6 +231,13 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   })
 
   applyView()
+  fullList?.remove()
+  if (focusedInput) {
+    const replacement = inputs.find((input) => input.value === focusedInput.value)
+    ;(replacement ?? list).focus()
+  } else if (view === 'list') {
+    ;/** @type {HTMLElement | null} */ (list.querySelector('[autofocus]'))?.focus()
+  }
   document.getElementById('parcel-view-toggle-container')?.removeAttribute('hidden')
 
   return {
