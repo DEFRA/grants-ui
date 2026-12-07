@@ -423,6 +423,13 @@ config.validate({ allowed: 'strict' })
 validateBackendAuthConfig(config)
 validateConsolidatedViewAuthConfig(config)
 
+// ENVIRONMENT defaults to local, which uses mock tokens and accepts http API URLs.
+if (isProduction && !process.env.ENVIRONMENT) {
+  throw new Error(
+    'ENVIRONMENT must be set when NODE_ENV=production. Use ENVIRONMENT=local to run a production build locally.'
+  )
+}
+
 /**
  * @import { SchemaObj } from 'convict'
  */
