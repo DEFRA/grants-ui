@@ -1,4 +1,3 @@
-import { Readable } from 'node:stream'
 import { config } from '~/src/config/config.js'
 import { statusCodes } from '~/src/server/common/constants/status-codes.js'
 import { attempt } from '~/src/server/common/helpers/attempt.js'
@@ -16,7 +15,7 @@ import { compactParcelReference, stringifyParcel } from '~/src/shared/format-par
 import { ROUTES } from './map-routes.js'
 import { toParcelData, toGeoJsonFeatures } from './parcel-features.js'
 import { withCompoundParcelIds } from './mvt-compound-id.js'
-import { buildOsBasemapStyle, fetchOsTile } from './os-maps.js'
+import { buildOsBasemapStyle } from './os-maps.js'
 import { getLandGrantsUserContext } from '~/src/server/land-grants/services/land-grants-user-context.js'
 import { fetchAuthorisedParcelIds } from '~/src/server/land-grants/services/parcel-cache.js'
 import { getAuthorisedParcel } from '~/src/server/land-grants/services/parcel-authorisation.js'
@@ -208,40 +207,6 @@ export function osBasemapHandler(request, h) {
     .code(statusCodes.ok)
     .type('application/json')
     .header(CACHE_CONTROL_HEADER, `private, max-age=${TILE_CACHE_MAX_AGE_SECONDS}`)
-}
-
-/**
- * Proxies OS Maps raster tile requests ({z}/{x}/{y}) to api.os.uk via the OS
- * client, which appends the API key server-side so it never reaches the browser.
- * @param {Request} request
- * @param {ResponseToolkit} h
- */
-export async function osTileProxyHandler(request, h) {
-  const { z, x, y } = request.params
-
-  const response = await fetchOsTile(z, x, y, request)
-  if (!response) {
-    return h.response().code(statusCodes.serviceUnavailable)
-  }
-  if (!response.ok) {
-    return h.response().code(response.status)
-  }
-  // An ok-but-empty upstream (204/null body) would throw in Readable.fromWeb and
-  // surface as a 500; degrade to a clean 502 instead.
-  if (!response.body) {
-    return h.response().code(statusCodes.badGateway)
-  }
-
-  const contentLength = response.headers.get('content-length')
-  let tileResponse = h
-    .response(Readable.fromWeb(/** @type {import('stream/web').ReadableStream} */ (response.body)))
-    .code(statusCodes.ok)
-    .type(response.headers.get('content-type') ?? 'image/png')
-    .header(CACHE_CONTROL_HEADER, `public, max-age=${TILE_CACHE_MAX_AGE_SECONDS}`)
-  if (contentLength) {
-    tileResponse = tileResponse.bytes(Number(contentLength))
-  }
-  return tileResponse
 }
 
 /**

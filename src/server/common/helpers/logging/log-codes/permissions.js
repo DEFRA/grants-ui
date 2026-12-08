@@ -19,6 +19,11 @@ export const PERMISSIONS = {
     messageFunc: (messageOptions) =>
       `Permission check successful for grantCode=${messageOptions.grantCode}, permission=${messageOptions.permission}, CRN=${maskCrn(messageOptions.userId)}, authorised=${messageOptions.authorised}, path=${messageOptions.path}`
   },
+  MISSING_SBI: {
+    level: 'warn',
+    messageFunc: (messageOptions) =>
+      `Fetching permissions with a missing signed-in SBI, sbi=${messageOptions.sbiValue}, CRN=${maskCrn(messageOptions.userId)}, relationshipFieldCount=${messageOptions.relationshipFieldCount}, sessionVersion=${messageOptions.sessionVersion}, path=${messageOptions.path}`
+  },
   FAILURE: {
     level: 'warn',
     messageFunc: (messageOptions) =>
