@@ -1,4 +1,4 @@
-import { formatParcelReference } from '~/src/shared/format-parcel.js'
+import { initParcelListPagination } from './parcel-list-pagination.js'
 
 export const PARCEL_VIEW_STORAGE_KEY = 'grants-ui-parcel-view'
 export const PARCEL_SELECTION_STORAGE_KEY = 'grants-ui-parcel-view-selection'
@@ -67,51 +67,6 @@ function initialParcelView(list) {
   }
 }
 
-function enhanceParcelPagination() {
-  const links = document.getElementById('parcel-pagination-links')
-  const submit = document.getElementById('parcel-pagination-submit')
-  if (!links || !(submit instanceof window.HTMLButtonElement) || !submit.form) {
-    return () => {}
-  }
-
-  const form = submit.form
-  links.hidden = false
-  links.addEventListener('click', (event) => {
-    const link = event.target instanceof window.Element ? event.target.closest('a') : null
-    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return
-    }
-    const page = new URL(link.href).searchParams.get('parcelPage')
-    if (page) {
-      event.preventDefault()
-      submit.value = page
-      form.requestSubmit(submit)
-    }
-  })
-
-  const mapTitle = document.title
-  const suffix = links.dataset.pageSuffix ?? ''
-  const separator = mapTitle.indexOf(' | ')
-  const listTitle =
-    separator === -1 ? mapTitle + suffix : mapTitle.slice(0, separator) + suffix + mapTitle.slice(separator)
-  return (/** @type {boolean} */ isMap) => {
-    document.title = isMap ? mapTitle : listTitle
-  }
-}
-
-/** @param {HTMLElement | null} container @param {string[]} ids */
-function updateCarriedInputs(container, ids) {
-  container?.replaceChildren(
-    ...ids.map((id) => {
-      const input = document.createElement('input')
-      input.type = 'hidden'
-      input.name = 'carriedLandParcels'
-      input.value = id
-      return input
-    })
-  )
-}
-
 /**
  * Save the view preference and indicate whether the toggle can reload with GET.
  * @param {'map' | 'list'} view
@@ -169,45 +124,30 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   }
   document.getElementById('parcel-selection-map-hint')?.removeAttribute('hidden')
   const inputs = [...list.querySelectorAll('input')].filter((input) => input.name === 'landParcels')
-  const visibleIds = new Set(inputs.map((input) => input.value))
-  const carriedInputs = document.getElementById('carried-parcel-inputs')
-  const carriedSummary = document.getElementById('carried-parcel-summary')
   const panels = [...list.querySelectorAll('[data-parcel-details]')]
   // A query-only link reloads this path without its fragment. Set the query
   // through the URL property so location data cannot supply a link protocol.
   link.setAttribute('href', '?')
   ;/** @type {HTMLAnchorElement} */ (link).search = window.location.search
-  const errorLinks = [
-    ...document.querySelectorAll(
-      '.govuk-error-summary a[href="#land-parcels"], .govuk-error-summary a[href="#parcel-selection"]'
-    )
-  ]
-  const fullList = document.getElementById('all-land-parcels')
-  const initialInputs = fullList ? [...fullList.querySelectorAll('input')] : inputs
-  const focusedInput = initialInputs.find((input) => input === document.activeElement)
-  const selectionChanged = initialInputs.some((input) => input.checked !== input.defaultChecked)
+  const errorLinks = [...document.querySelectorAll('.govuk-error-summary a[href="#land-parcels"]')]
+  const focusedInput = inputs.find((input) => input === document.activeElement)
+  const selectionChanged = inputs.some((input) => input.checked !== input.defaultChecked)
   if (selectionChanged) {
-    onListSelection(initialInputs.filter((input) => input.checked).map((input) => input.value))
+    onListSelection(inputs.filter((input) => input.checked).map((input) => input.value))
   }
   let view = selectionChanged || focusedInput ? 'list' : initialParcelView(list)
-  const updateTitle = enhanceParcelPagination()
+  const pagination = initParcelListPagination(list, focusedInput)
 
   /** @param {string[]} ids */
   const syncSelection = (ids) => {
     syncParcelSelection(inputs, panels, ids)
-    const carriedIds = ids.filter((id) => !visibleIds.has(id))
-    updateCarriedInputs(carriedInputs, carriedIds)
-    const references = carriedSummary?.querySelector('span')
-    if (carriedSummary && references) {
-      references.textContent = carriedIds.map(formatParcelReference).join(', ')
-      carriedSummary.hidden = carriedIds.length === 0
-    }
+    pagination?.updateSelection()
   }
 
   const applyView = () => {
     const isMap = view === 'map'
     applyParcelViewVisibility(list, map, inputs, isMap)
-    updateTitle(isMap)
+    pagination?.setMap(isMap)
     syncSelection(getSelectedIds())
     link.textContent = isMap ? 'View parcels as a list' : 'View parcels on a map'
     errorLinks.forEach((errorLink) => errorLink.setAttribute('href', isMap ? '#parcel-map' : '#land-parcels'))
@@ -217,15 +157,13 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   }
 
   list.addEventListener('change', () => {
-    const checkedIds = inputs.filter((input) => input.checked).map((input) => input.value)
-    const carriedIds = getSelectedIds().filter((id) => !visibleIds.has(id))
-    const ids = inputs[0]?.type === 'radio' && checkedIds.length ? checkedIds : [...carriedIds, ...checkedIds]
+    const ids = inputs.filter((input) => input.checked).map((input) => input.value)
     syncSelection(ids)
     onListSelection(ids)
   })
   link.addEventListener('click', (event) => {
     view = view === 'map' ? 'list' : 'map'
-    if (canReloadParcelView(view, Boolean(carriedInputs), getSelectedIds)) {
+    if (canReloadParcelView(view, Boolean(pagination), getSelectedIds)) {
       // Reload the unpaginated view with GET, including after a failed POST.
       return
     }
@@ -234,13 +172,6 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   })
 
   applyView()
-  fullList?.remove()
-  if (focusedInput) {
-    const replacement = inputs.find((input) => input.value === focusedInput.value)
-    ;(replacement ?? list).focus()
-  } else if (view === 'list') {
-    ;/** @type {HTMLElement | null} */ (list.querySelector('[autofocus]'))?.focus()
-  }
   document.getElementById('parcel-view-toggle-container')?.removeAttribute('hidden')
 
   return {

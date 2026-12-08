@@ -1,4 +1,4 @@
-import { buildParcelList, paginateParcelList } from './parcel-list.view-model.js'
+import { buildParcelList } from './parcel-list.view-model.js'
 
 describe('buildParcelList', () => {
   const parcel = (sheetId, parcelId, value = 1.5, actions = []) => ({ sheetId, parcelId, area: { value }, actions })
@@ -49,44 +49,5 @@ describe('buildParcelList', () => {
       '1.2500'
     )
     expect(buildParcelList([], {})).toEqual({ parcels: [], totalArea: '0.0000' })
-  })
-})
-
-describe('paginateParcelList', () => {
-  function parcels(count) {
-    return buildParcelList(
-      Array.from({ length: count }, (_, index) => ({
-        sheetId: 'SD7148',
-        parcelId: String(9000 + index),
-        area: { value: 1.5 }
-      })).reverse(),
-      {}
-    ).parcels
-  }
-
-  it.each([
-    [0, 0, false],
-    [8, 8, false],
-    [20, 20, false],
-    [21, 20, true],
-    [45, 20, true]
-  ])('returns the first range for %i parcels', (total, last, paginated) => {
-    const view = paginateParcelList(parcels(total), 20, undefined)
-    expect(view.parcels).toHaveLength(last)
-    expect(view.parcelRange).toEqual({ first: total ? 1 : 0, last, total })
-    expect(Boolean(view.parcelPagination)).toBe(paginated)
-  })
-
-  it.each([
-    [3, { first: 41, last: 45, total: 45 }],
-    [99, { first: 1, last: 20, total: 45 }]
-  ])('returns the correct range when requesting page %i', (page, range) => {
-    expect(paginateParcelList(parcels(45), 20, page).parcelRange).toEqual(range)
-  })
-
-  it('includes neighbouring pages and ellipses, and carries only available off-page parcels', () => {
-    const view = paginateParcelList(parcels(42), 1, 7, ['SD7148-9000', 'SD7148-9006', 'SD7148-9999'])
-    expect(view.parcelPagination.items).toEqual([1, null, 6, 7, 8, null, 42])
-    expect(view.carriedParcelIds).toEqual(['SD7148-9000'])
   })
 })

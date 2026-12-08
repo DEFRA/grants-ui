@@ -74,12 +74,12 @@ describe('parcel view before the page modules load', () => {
     const dom = openPage({
       preference: 'map',
       viewData: {
-        allParcels: [{ id: 'SD7148-9000', reference: 'SD7148 9000', area: '1 ha' }],
-        parcelPagination: { page: 1, pageCount: 2, next: { href: '?parcelPage=2' } }
+        parcels: [{ id: 'SD7148-9000', reference: 'SD7148 9000', area: '1 ha' }],
+        parcelPagination: { pageSize: 1 }
       }
     })
     const { document, getComputedStyle } = dom.window
-    const fullList = document.getElementById('all-land-parcels')
+    const fullList = document.getElementById('land-parcels')
     const map = document.getElementById('parcel-map-view')
     expect(getComputedStyle(fullList).display).toBe('none')
     expect(getComputedStyle(map).minHeight).toBe(MAP_DEFAULT_HEIGHT)
@@ -123,41 +123,14 @@ describe('map-select-parcel.html', () => {
     expect($('#land-parcels').text()).not.toContain('Showing')
   })
 
-  it('renders numbered links and carried selections inside the parcel form', () => {
-    const $ = renderPage({
-      parcelRange: { first: 21, last: 40, total: 45 },
-      parcelPagination: {
-        page: 2,
-        pageCount: 3,
-        previous: { href: '?parcelPage=1' },
-        next: { href: '?parcelPage=3' },
-        items: [{ number: 2, current: true, href: '?parcelPage=2' }]
-      },
-      focusParcelRange: true,
-      carriedParcelIds: ['SD7148-9000'],
-      carriedParcelReferences: 'SD7148 9000'
-    })
-    const list = $('#parcel-select-form #land-parcels')
-    expect(normalise(list.find('[autofocus][tabindex="-1"]').text())).toBe('Showing 21 to 40 of 45 parcels')
-    expect(list.find('.govuk-pagination__prev a').attr('href')).toBe('?parcelPage=1')
-    expect(list.find('[aria-current="page"]').attr('href')).toBe('?parcelPage=2')
-    expect(list.find('.govuk-pagination__next a').attr('href')).toBe('?parcelPage=3')
-    expect($('#parcel-select-form button[type="submit"]').first().attr('id')).toBe('map-select-continue')
-    expect(list.find('input[name="carriedLandParcels"]').val()).toBe('SD7148-9000')
-    expect(normalise(list.find('#carried-parcel-summary:not([hidden])').text())).toBe(
-      'Selected on other pages: SD7148 9000'
-    )
-  })
-
   it.each([false, true])('keeps the full list usable without the page module (JavaScript enabled=%s)', (javaScript) => {
     const first = { id: 'SD7148-9000', reference: 'SD7148 9000', area: '1 ha' }
     const second = { id: 'SD7148-9020', reference: 'SD7148 9020', area: '2 ha' }
     const $ = renderPage({
-      parcels: [second],
-      allParcels: [first, second],
+      parcels: [first, second],
+      parcelRange: { first: 1, last: 2, total: 2 },
       selectedParcelIds: [first.id, second.id],
-      carriedParcelIds: [first.id],
-      parcelPagination: { page: 2, pageCount: 2, previous: { href: '?parcelPage=1' } },
+      parcelPagination: { pageSize: 1 },
       multiSelect: true
     })
     const dom = new JSDOM($.html(), javaScript ? { runScripts: 'dangerously' } : {})
@@ -166,20 +139,19 @@ describe('map-select-parcel.html', () => {
     }
     const { document, FormData } = dom.window
     const form = document.getElementById('parcel-select-form')
-    const fullList = document.getElementById('all-land-parcels')
-    expect(document.getElementById('land-parcels').hidden).toBe(true)
+    const fullList = document.getElementById('land-parcels')
     expect(document.body.classList.contains('map-select-parcel--map')).toBe(false)
     expect(fullList.hidden).toBe(false)
     expect(normalise(fullList.textContent)).toContain('Showing 1 to 2 of 2 parcels')
     expect(fullList.querySelectorAll('.parcel-list-item')).toHaveLength(2)
-    expect(fullList.querySelector('nav')).toBeNull()
+    expect(fullList.querySelector('#parcel-pagination-links').hidden).toBe(true)
+    expect(form.querySelectorAll('button[type=submit]')).toHaveLength(1)
     expect(document.title).not.toContain('(page 2 of 2)')
     expect(new FormData(form).getAll('landParcels')).toEqual([first.id, second.id])
 
-    fullList.querySelector('input').checked = false
+    fullList.querySelector('input[name=landParcels]').checked = false
     const data = new FormData(form)
     expect(data.getAll('landParcels')).toEqual([second.id])
-    expect(data.has('carriedLandParcels')).toBe(false)
     dom.window.close()
   })
 

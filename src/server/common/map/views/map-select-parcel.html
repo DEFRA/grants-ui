@@ -87,15 +87,7 @@
                     }}
                   {% endfor %}
                 {% endif %}
-                <div id="parcel-selection" tabindex="-1">
-                  {% include "parcel-list.html" %}
-                  {% if parcelPagination %}
-                    {% set parcels = allParcels %}
-                    {% set parcelRange = { first: 1, last: allParcels.length, total: allParcels.length } %}
-                    {% set fullParcelList = true %}
-                    {% include "parcel-list.html" %}
-                  {% endif %}
-                </div>
+                {% include "parcel-list.html" %}
 
                 {# tabindex makes the element a focus target: the "Change" link below and,
                  once JavaScript shows the map view, the error-summary links point at
@@ -219,9 +211,6 @@
                 disabled: parcels is defined and not parcels.length
                 })
               }}
-              {% if parcelPagination %}
-                <button type="submit" name="goToParcelPage" id="parcel-pagination-submit" hidden></button>
-              {% endif %}
               {% if cancelHref %}
                 <div>
                   <a class="govuk-link govuk-link--no-visited-state" href="{{ cancelHref }}">Cancel</a>
