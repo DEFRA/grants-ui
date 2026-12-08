@@ -1,7 +1,6 @@
 {% extends baseLayoutPath %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
-{% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "support-details/macro.njk" import defraSupportDetails %}
 
 {% block content %}
@@ -43,7 +42,7 @@
       <form class="form" method="post">
         <input type="hidden" name="action" value="send" />
         <input type="hidden" name="crumb" value="{{ crumb }}" />
-        {{ govukButton({ text: "Submit", preventDoubleClick: true }) }}
+        <button data-prevent-double-click="true" class="govuk-button" data-module="govuk-button">Submit</button>
       </form>
 
       {{ defraSupportDetails({typeOfSupport: 'question', email: page.def.metadata.supportEmail}) }}

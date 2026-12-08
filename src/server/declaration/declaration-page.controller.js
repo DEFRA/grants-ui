@@ -164,14 +164,13 @@ export default class DeclarationPageController extends SummaryPageController {
   }
 
   /**
-   * @param {Record<string, unknown> | undefined} [config]
    * @returns {DeclarationContent['hiddenFields']}
    */
-  #getHiddenFields(config = this.getPageConfig()) {
+  #getHiddenFields() {
     if (this.viewName === 'woodland-declaration-page.html') {
       return WOODLAND_HIDDEN_FIELDS
     }
-    return /** @type {DeclarationContent['hiddenFields']} */ (config?.hiddenFields)
+    return /** @type {DeclarationContent['hiddenFields']} */ (this.getPageConfig()?.hiddenFields)
   }
 
   /**
@@ -211,9 +210,11 @@ export default class DeclarationPageController extends SummaryPageController {
   buildDeclarationContent() {
     const config = this.getPageConfig()
 
-    const defaults = config ? BASE_DEFAULTS : UNCONFIGURED_DEFAULTS
-    const hiddenFields = this.#getHiddenFields(config)
-    return { ...defaults, ...config, ...(hiddenFields && { hiddenFields }) }
+    if (!config) {
+      return { ...UNCONFIGURED_DEFAULTS }
+    }
+
+    return { ...BASE_DEFAULTS, ...config }
   }
 
   /**
@@ -319,7 +320,8 @@ export default class DeclarationPageController extends SummaryPageController {
   buildApplicationData(request, context) {
     const { state, relevantState, referenceNumber, payload } = context
 
-    const { crumb, action, consentOptional, ...fields } = payload
+    // Include form fields from declaration page and convert to booleans as appropriate
+    const { action, consentOptional, ...rest } = payload
     /** @param {unknown} value */
     const toBoolean = (value) => {
       if (value === 'true') {
@@ -330,7 +332,7 @@ export default class DeclarationPageController extends SummaryPageController {
       }
       return value
     }
-    const declarationPayload = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, toBoolean(value)]))
+    const declarationPayload = Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, toBoolean(value)]))
     for (const { name, type } of this.collection.fields) {
       if (type === ComponentType.DeclarationField) {
         declarationPayload[name] = state[name]
@@ -563,11 +565,6 @@ export default class DeclarationPageController extends SummaryPageController {
 
       const hiddenFields = this.#getHiddenFields()
       if (hiddenFields && context.errors?.some(({ name }) => Object.hasOwn(hiddenFields, name))) {
-        log(
-          LogCodes.FORMS.FORM_VALIDATION_ERROR,
-          { formName: request.params.slug, errorMessage: 'Posted hidden fields do not match the declaration' },
-          request
-        )
         return this.proceed(request, h, this.path)
       }
 

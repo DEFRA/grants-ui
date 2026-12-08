@@ -58,9 +58,10 @@
 
           {{ componentList(components) }}
 
-          {% for name, value in declarationContent.hiddenFields %}
-            <input type="hidden" id="{{ name }}" name="{{ name }}" value="{{ value }}" />
-          {% endfor %}
+          {# GAS wants us to send this as confirmation that the user has reached this page #}
+          <input type="hidden" id="guidanceRead" name="guidanceRead" value="true" />
+          <input type="hidden" id="includedAllEligibleWoodland" name="includedAllEligibleWoodland" value="true" />
+          <input type="hidden" id="applicationConfirmation" name="applicationConfirmation" value="true" />
 
           {{
             govukButton({
