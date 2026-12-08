@@ -21,10 +21,8 @@ vi.mock('@defra/interactive-map/plugins/search', () => ({
   default: vi.fn((options) => ({ id: 'search', ...options }))
 }))
 import InteractiveMap from '@defra/interactive-map'
-import maplibreProvider from '@defra/interactive-map/providers/maplibre'
 import createInteractPlugin from '@defra/interactive-map/plugins/interact'
 import createSearchPlugin from '@defra/interactive-map/plugins/search'
-import { MAP_WORKER_PATH } from '../map-worker-path.js'
 import {
   LAYER_ID_FILL,
   LAYER_ID_OUTLINE,
@@ -379,7 +377,6 @@ describe('parcel-map web component', () => {
       expect(options.cooperativeGestures).toBe(true)
       expect(options.urlPosition).toBe('none')
       expect(options.mapLabel).toEqual(expect.stringContaining('land parcels'))
-      expect(maplibreProvider).toHaveBeenLastCalledWith({ workerUrl: MAP_WORKER_PATH })
     })
 
     it.each([

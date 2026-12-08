@@ -182,7 +182,11 @@ export default {
     usedExports: true
   },
   plugins: [
-    new webpack.IgnorePlugin({ resourceRegExp: /^(ol|proj4|@arcgis\/core)(\/|$)/ }),
+    // Only MapLibre is configured; the other interactive-map adapters are optional.
+    new webpack.IgnorePlugin({
+      resourceRegExp: /^(ol|proj4|@arcgis\/core)(\/|$)/,
+      contextRegExp: /[/\\]@defra[/\\]interactive-map[/\\]/
+    }),
     new CleanWebpackPlugin(),
     new WebpackAssetsManifest(),
     new CopyPlugin({
