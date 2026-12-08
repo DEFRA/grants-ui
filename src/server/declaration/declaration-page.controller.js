@@ -130,7 +130,7 @@ export default class DeclarationPageController extends SummaryPageController {
     }
 
     const hiddenSchema = Object.fromEntries(
-      Object.entries(this.#getHiddenFields() ?? {}).map(([name, value]) => [name, Joi.valid(value).required()])
+      Object.entries(this.#getHiddenFields() ?? {}).map(([name, value]) => [name, Joi.valid(String(value)).required()])
     )
 
     // The summary collection replaces the question collection, including its
@@ -165,7 +165,7 @@ export default class DeclarationPageController extends SummaryPageController {
 
   /**
    * @param {Record<string, unknown> | undefined} [config]
-   * @returns {Record<string, string> | undefined}
+   * @returns {DeclarationContent['hiddenFields']}
    */
   #getHiddenFields(config = this.getPageConfig()) {
     if (this.viewName === 'woodland-declaration-page.html') {
@@ -563,7 +563,11 @@ export default class DeclarationPageController extends SummaryPageController {
 
       const hiddenFields = this.#getHiddenFields()
       if (hiddenFields && context.errors?.some(({ name }) => Object.hasOwn(hiddenFields, name))) {
-        // The posted hidden values no longer match this version of the declaration.
+        log(
+          LogCodes.FORMS.FORM_VALIDATION_ERROR,
+          { formName: request.params.slug, errorMessage: 'Posted hidden fields do not match the declaration' },
+          request
+        )
         return this.proceed(request, h, this.path)
       }
 
@@ -605,7 +609,7 @@ export default class DeclarationPageController extends SummaryPageController {
  * @property {boolean} [showOptionalConsent] - Show the optional contact-consent checkbox
  * @property {boolean} [showDataProtection] - Show the Defra data controller footer
  * @property {boolean} [showSupportDetails] - Show the RPA support details panel
- * @property {Record<string, string>} [hiddenFields] - Hidden inputs posted with the form
+ * @property {Record<string, string | boolean>} [hiddenFields] - Hidden inputs posted with the form
  */
 
 /**

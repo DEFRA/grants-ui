@@ -22,7 +22,7 @@ const render = {
   [woodlandView]: createPageRenderer(import.meta.url, woodlandView, {}, ['src/server/woodland/views'])
 }
 
-const hiddenFields = { guidanceRead: 'true', isRenewal: 'false', guidanceTitle: 'Water & land' }
+const hiddenFields = { guidanceRead: true, isRenewal: false, quotedFlag: 'true', guidanceTitle: 'Water & land' }
 const route = '/declaration'
 
 async function createJourney(view = declarationView, previousAnswers = {}) {
@@ -144,7 +144,7 @@ describe('Declaration POST through the forms engine', () => {
   })
 
   it.each([
-    [declarationView, { guidanceRead: true, isRenewal: false, guidanceTitle: 'Water & land' }],
+    [declarationView, { guidanceRead: true, isRenewal: false, quotedFlag: true, guidanceTitle: 'Water & land' }],
     [woodlandView, { guidanceRead: true, includedAllEligibleWoodland: true, applicationConfirmation: true }]
   ])('sends only valid component answers and the posted flags from %s', async (view, flags) => {
     journey = await createJourney(view)
