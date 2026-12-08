@@ -8,6 +8,103 @@ function pageItems(current, last) {
   return pages.flatMap((page, index) => (page - pages[index - 1] > 1 ? [null, page] : [page]))
 }
 
+/** @param {number} number */
+function pageQuery(number) {
+  const query = new URLSearchParams(window.location.search)
+  query.set('parcelPage', String(number))
+  return `?${query}`
+}
+
+/** @param {number} lastPage */
+function pageFromUrl(lastPage) {
+  const number = Number(new URLSearchParams(window.location.search).get('parcelPage'))
+  return Number.isSafeInteger(number) && number >= 1 && number <= lastPage ? number : 1
+}
+
+/** @param {Element | null} control @param {number} number @param {number} lastPage */
+function updateDirection(control, number, lastPage) {
+  control?.toggleAttribute('hidden', number < 1 || number > lastPage)
+  control?.querySelector('a')?.setAttribute('href', pageQuery(number))
+}
+
+/** @param {HTMLElement} pagination */
+function createPaginationControls(pagination) {
+  const numbers = pagination.querySelector('.govuk-pagination__list')
+  const items = [...pagination.querySelectorAll('.govuk-pagination__item')].filter((item) => item.querySelector('a'))
+  const ellipses = [...pagination.querySelectorAll('.govuk-pagination__item--ellipsis')]
+  const previous = pagination.querySelector('.govuk-pagination__prev')
+  const next = pagination.querySelector('.govuk-pagination__next')
+
+  return (/** @type {number} */ page, /** @type {number} */ lastPage) => {
+    let itemIndex = 0
+    let ellipsisIndex = 0
+    const controls = pageItems(page, lastPage).map((number) => {
+      if (number === null) {
+        const ellipsis = ellipses[ellipsisIndex]
+        ellipsisIndex += 1
+        return ellipsis
+      }
+      const item = items[itemIndex]
+      itemIndex += 1
+      const anchor = item.querySelector('a')
+      item.classList.toggle('govuk-pagination__item--current', number === page)
+      if (anchor) {
+        anchor.href = pageQuery(number)
+        anchor.textContent = String(number)
+        anchor.setAttribute('aria-label', `Page ${number}`)
+        if (number === page) {
+          anchor.setAttribute('aria-current', 'page')
+        } else {
+          anchor.removeAttribute('aria-current')
+        }
+      }
+      return item
+    })
+    numbers?.replaceChildren(...controls)
+    updateDirection(previous, page - 1, lastPage)
+    updateDirection(next, page + 1, lastPage)
+  }
+}
+
+/** @param {HTMLFormElement | null} form @param {number} page */
+function updateFormAction(form, page) {
+  if (form) {
+    const action = new URL(form.action)
+    const query = new URLSearchParams(pageQuery(page))
+    for (const [key, value] of action.searchParams) {
+      if (!query.has(key)) {
+        query.set(key, value)
+      }
+    }
+    action.search = query.toString()
+    form.action = action.href
+  }
+}
+
+/** @param {string} originalTitle @param {number} page @param {number} lastPage @param {boolean} isMap */
+function updatePageTitle(originalTitle, page, lastPage, isMap) {
+  const suffix = ` (page ${page} of ${lastPage})`
+  const separator = originalTitle.indexOf(' | ')
+  const listTitle =
+    separator === -1
+      ? originalTitle + suffix
+      : originalTitle.slice(0, separator) + suffix + originalTitle.slice(separator)
+  document.title = isMap ? originalTitle : listTitle
+}
+
+/** @param {HTMLElement} list */
+function updateSelectionSummary(list) {
+  const summary = document.getElementById('carried-parcel-summary')
+  const text = summary?.querySelector('span')
+  if (summary && text) {
+    const references = [...list.querySelectorAll('.parcel-list-item[hidden] input:checked')]
+      .map((input) => formatParcelReference(/** @type {HTMLInputElement} */ (input).value))
+      .join(', ')
+    summary.hidden = !references
+    text.textContent = references
+  }
+}
+
 /** @param {HTMLElement} list @param {HTMLInputElement | undefined} focusedInput */
 export function initParcelListPagination(list, focusedInput) {
   const pagination = document.getElementById('parcel-pagination-links')
@@ -17,57 +114,15 @@ export function initParcelListPagination(list, focusedInput) {
   }
 
   const rows = [...list.querySelectorAll('.parcel-list-item')]
-  const summary = document.getElementById('carried-parcel-summary')
   const form = list.closest('form')
   const pageSize = Number(pagination.dataset.pageSize)
   const lastPage = Math.ceil(rows.length / pageSize)
-  const numbers = pagination.querySelector('.govuk-pagination__list')
-  const items = [...pagination.querySelectorAll('.govuk-pagination__item')].filter((item) => item.querySelector('a'))
-  const ellipses = [...pagination.querySelectorAll('.govuk-pagination__item--ellipsis')]
-  const previous = pagination.querySelector('.govuk-pagination__prev')
-  const next = pagination.querySelector('.govuk-pagination__next')
   const originalTitle = document.title
+  const renderControls = createPaginationControls(pagination)
   let page = 1
   let isMap = false
-
-  /** @param {number} number */
-  const pageQuery = (number) => {
-    const query = new URLSearchParams(window.location.search)
-    query.set('parcelPage', String(number))
-    return `?${query}`
-  }
-
-  const pageFromUrl = () => {
-    const number = Number(new URLSearchParams(window.location.search).get('parcelPage'))
-    return Number.isSafeInteger(number) && number >= 1 && number <= lastPage ? number : 1
-  }
-
-  const updateTitle = () => {
-    const suffix = ` (page ${page} of ${lastPage})`
-    const separator = originalTitle.indexOf(' | ')
-    const listTitle =
-      separator === -1
-        ? originalTitle + suffix
-        : originalTitle.slice(0, separator) + suffix + originalTitle.slice(separator)
-    document.title = isMap ? originalTitle : listTitle
-  }
-
-  const updateSelection = () => {
-    const references = [...list.querySelectorAll('.parcel-list-item[hidden] input:checked')]
-      .map((input) => formatParcelReference(/** @type {HTMLInputElement} */ (input).value))
-      .join(', ')
-    const text = summary?.querySelector('span')
-    if (summary && text) {
-      summary.hidden = !references
-      text.textContent = references
-    }
-  }
-
-  /** @param {Element | null} control @param {number} number */
-  const updateDirection = (control, number) => {
-    control?.toggleAttribute('hidden', number < 1 || number > lastPage)
-    control?.querySelector('a')?.setAttribute('href', pageQuery(number))
-  }
+  const updateSelection = () => updateSelectionSummary(list)
+  const updateTitle = () => updatePageTitle(originalTitle, page, lastPage, isMap)
 
   /** @param {number} destination */
   const renderPage = (destination) => {
@@ -76,42 +131,8 @@ export function initParcelListPagination(list, focusedInput) {
     const end = Math.min(first + pageSize, rows.length)
     rows.forEach((row, index) => row.toggleAttribute('hidden', index < first || index >= end))
     range.textContent = `Showing ${first + 1} to ${end} of ${rows.length} parcels`
-    let itemIndex = 0
-    let ellipsisIndex = 0
-    numbers?.replaceChildren(
-      ...pageItems(page, lastPage).map((number) => {
-        if (number === null) {
-          return ellipses[ellipsisIndex++]
-        }
-        const item = items[itemIndex++]
-        const anchor = item.querySelector('a')
-        item.classList.toggle('govuk-pagination__item--current', number === page)
-        if (anchor) {
-          anchor.href = pageQuery(number)
-          anchor.textContent = String(number)
-          anchor.setAttribute('aria-label', `Page ${number}`)
-          if (number === page) {
-            anchor.setAttribute('aria-current', 'page')
-          } else {
-            anchor.removeAttribute('aria-current')
-          }
-        }
-        return item
-      })
-    )
-    updateDirection(previous, page - 1)
-    updateDirection(next, page + 1)
-    if (form) {
-      const action = new URL(form.action)
-      const query = new URLSearchParams(pageQuery(page))
-      for (const [key, value] of action.searchParams) {
-        if (!query.has(key)) {
-          query.set(key, value)
-        }
-      }
-      action.search = query.toString()
-      form.action = action.href
-    }
+    renderControls(page, lastPage)
+    updateFormAction(form, page)
     updateSelection()
     updateTitle()
   }
@@ -130,7 +151,7 @@ export function initParcelListPagination(list, focusedInput) {
     range.focus()
   })
   window.addEventListener('popstate', () => {
-    const destination = pageFromUrl()
+    const destination = pageFromUrl(lastPage)
     if (destination !== page) {
       renderPage(destination)
       if (!isMap) {
@@ -140,8 +161,8 @@ export function initParcelListPagination(list, focusedInput) {
   })
 
   const focusedRow = focusedInput?.closest('.parcel-list-item')
-  const initialPage = focusedRow ? Math.floor(rows.indexOf(focusedRow) / pageSize) + 1 : pageFromUrl()
-  if (initialPage !== pageFromUrl()) {
+  const initialPage = focusedRow ? Math.floor(rows.indexOf(focusedRow) / pageSize) + 1 : pageFromUrl(lastPage)
+  if (initialPage !== pageFromUrl(lastPage)) {
     window.history.replaceState(null, '', pageQuery(initialPage))
   }
   renderPage(initialPage)

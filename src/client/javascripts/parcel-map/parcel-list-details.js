@@ -97,7 +97,8 @@ function initialiseDetailRows(panel) {
   const rows = document.getElementById('parcel-detail-rows')
   const noActions = document.getElementById('parcel-no-actions')
   if (rows instanceof window.HTMLTemplateElement && noActions instanceof window.HTMLTemplateElement) {
-    panel.querySelector('dl')?.append(rows.content.cloneNode(true))
+    const detailRows = rows.content.querySelector('dl')?.children ?? []
+    panel.querySelector('dl')?.append(...Array.from(detailRows, (row) => row.cloneNode(true)))
     panel.append(noActions.content.cloneNode(true))
   }
 }
