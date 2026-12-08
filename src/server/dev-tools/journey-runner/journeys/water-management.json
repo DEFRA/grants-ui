@@ -32,21 +32,21 @@
     "value": "THE_CROWN"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "task-list",
-    "name": "Task list — check project eligibility",
+    "name": "Task list — check-your-eligibility",
     "type": "clickLink",
     "linkSlug": "eligibility-crops-irrigated"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-crops-irrigated",
     "name": "Eligibility crops irrigated — first option selected",
     "type": "checkboxes",
     "fieldName": "sectorsIrrigated"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-project-location",
     "name": "Where is project located — easting and northing, location confirmed",
     "type": "fields",
@@ -57,7 +57,7 @@
     ]
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-work-started",
     "name": "Work started — yes prep",
     "type": "radios",
@@ -65,7 +65,7 @@
     "value": "YES_PREPARATORY_WORK"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-organisation",
     "name": "Eligible organisation - yes, can apply",
     "type": "radios",
@@ -73,7 +73,7 @@
     "value": "Y"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-applicant-type",
     "name": "Organisation type - landlord",
     "type": "radios",
@@ -81,14 +81,14 @@
     "value": "LANDOWNER_LANDLORD"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-landowner-landlord-requirements",
     "name": "What you need to do — confirm consulted with tenants",
     "type": "checkboxes",
     "fieldName": "confirmConsultedWithTenants"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-other-businesses-use-water",
     "name": "How many businesses will use the water - Five or more",
     "type": "radios",
@@ -96,14 +96,14 @@
     "value": "FIVE_OR_MORE"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-water-source",
     "name": "Where water will come from - surface water (first option)",
     "type": "checkboxes",
     "fieldName": "whereWaterWillComeFrom"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-planning-permission",
     "name": "Have planning permission — yes",
     "type": "radios",
@@ -111,7 +111,7 @@
     "value": "Y"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-planning-permission-reference-number",
     "name": "Planning permission reference number - abc123",
     "type": "textFields",
@@ -120,7 +120,7 @@
     }
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-abstraction-licence",
     "name": "Need abstraction licence — yes",
     "type": "radios",
@@ -128,7 +128,7 @@
     "value": "Y"
   },
   {
-    "section": "check-project-eligibility",
+    "section": "check-your-eligibility",
     "slug": "eligibility-abstraction-licence-number",
     "name": "Abstraction licence consent number - def456",
     "type": "textFields",
@@ -137,8 +137,8 @@
     }
   },
   {
-    "section": "check-project-eligibility",
-    "slug": "project-score-results",
+    "section": "check-your-eligibility",
+    "slug": "eligibility-score-results",
     "name": "Score results — confirm want to continue",
     "type": "checkboxes",
     "fieldName": "confirmWantToContinueOnScorePage"
