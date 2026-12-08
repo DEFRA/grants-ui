@@ -25,8 +25,8 @@ describe('parcel view before the page modules load', () => {
     ).css
   })
 
-  function openPage({ preference, blockedStorage = false, javaScript = true } = {}) {
-    const $ = renderPage({ cspNonce: 'test-nonce' })
+  function openPage({ preference, blockedStorage = false, javaScript = true, viewData = {} } = {}) {
+    const $ = renderPage({ cspNonce: 'test-nonce', ...viewData })
     $('head').append(`<style>${css}</style>`)
     return new JSDOM($.html(), {
       url: 'https://grants.example/select-land-parcel',
@@ -67,6 +67,27 @@ describe('parcel view before the page modules load', () => {
     expect(dom.window.document.body.classList.contains('map-select-parcel--map')).toBe(false)
     expect(dom.window.getComputedStyle(dom.window.document.getElementById('land-parcels')).display).not.toBe('none')
     expect(dom.window.getComputedStyle(dom.window.document.getElementById('parcel-map-view')).display).toBe('none')
+    dom.window.close()
+  })
+
+  it('reserves map space on a paginated page and reveals the full list if enhancement fails', () => {
+    const dom = openPage({
+      preference: 'map',
+      viewData: {
+        allParcels: [{ id: 'SD7148-9000', reference: 'SD7148 9000', area: '1 ha' }],
+        parcelPagination: { page: 1, pageCount: 2, next: { href: '?parcelPage=2' } }
+      }
+    })
+    const { document, getComputedStyle } = dom.window
+    const fullList = document.getElementById('all-land-parcels')
+    const map = document.getElementById('parcel-map-view')
+    expect(getComputedStyle(fullList).display).toBe('none')
+    expect(getComputedStyle(map).minHeight).toBe(MAP_DEFAULT_HEIGHT)
+
+    dom.window.dispatchEvent(new dom.window.Event('load'))
+
+    expect(getComputedStyle(fullList).display).not.toBe('none')
+    expect(getComputedStyle(map).display).toBe('none')
     dom.window.close()
   })
 
@@ -140,6 +161,9 @@ describe('map-select-parcel.html', () => {
       multiSelect: true
     })
     const dom = new JSDOM($.html(), javaScript ? { runScripts: 'dangerously' } : {})
+    if (javaScript) {
+      dom.window.dispatchEvent(new dom.window.Event('load'))
+    }
     const { document, FormData } = dom.window
     const form = document.getElementById('parcel-select-form')
     const fullList = document.getElementById('all-land-parcels')

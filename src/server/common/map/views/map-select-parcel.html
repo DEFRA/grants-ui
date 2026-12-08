@@ -6,7 +6,7 @@
 
 {% block bodyStart %}
   {# Apply the layout before any visible content, independently of the deferred modules. #}
-  {% if not showParcelList and not parcelPagination %}
+  {% if not showParcelList %}
     <script nonce="{{ cspNonce }}">
       ;(function () {
         var isMap = true
