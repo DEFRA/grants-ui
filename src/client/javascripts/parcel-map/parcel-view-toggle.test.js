@@ -591,32 +591,34 @@ describe('parcel map and list views', () => {
     expect(window.localStorage.getItem(PARCEL_VIEW_STORAGE_KEY)).toBe('map')
   })
 
-  it('submits the selection when using a GOV.UK pagination link and updates the title when switching views', () => {
+  it('pages without submitting the form, keeps the selected radio and updates the URL and title', () => {
+    window.history.replaceState(null, '', '/select-land-parcel?origin=confirm-land-and-actions')
     setup({
       showParcelList: true,
-      parcelPagination: {
-        page: 2,
-        pageCount: 3,
-        items: [{ number: 3, href: '?parcelPage=3' }]
-      }
+      parcelRange: { first: 1, last: 2, total: 2 },
+      parcelPagination: { pageSize: 1 }
     })
     const form = document.getElementById('parcel-select-form')
-    const submissions = vi.fn((event) => {
-      event.preventDefault()
-      return new FormData(form, event.submitter)
-    })
-    form.addEventListener('submit', submissions)
+    const submit = vi.fn((event) => event.preventDefault())
+    form.addEventListener('submit', submit)
     radio(PARCEL_A).click()
-    document.querySelector('#parcel-pagination-links a').click()
-    const data = submissions.mock.results[0].value
-    expect(data.get('goToParcelPage')).toBe('3')
-    expect(data.get('landParcels')).toBe(PARCEL_A)
-    expect(document.title).toContain('(page 2 of 3)')
+    document.querySelector('.govuk-pagination__next a').click()
+
+    expect(submit).not.toHaveBeenCalled()
+    expect(window.location.search).toBe('?origin=confirm-land-and-actions&parcelPage=2')
+    expect(new URL(form.action).search).toBe(window.location.search)
+    expect(document.activeElement.textContent).toBe('Showing 2 to 2 of 2 parcels')
+    expect(radio(PARCEL_A).closest('.parcel-list-item').hidden).toBe(true)
+    expect(submittedIds()).toEqual([PARCEL_A])
+    expect(document.title).toContain('(page 2 of 2)')
+    expect(document.querySelector('#carried-parcel-summary').textContent).toContain('SO3757 3184')
 
     clickToggle()
-    expect(document.title).not.toContain('(page 2 of 3)')
+    expect(document.title).not.toContain('(page 2 of 2)')
     clickToggle()
-    expect(document.title).toContain('(page 2 of 3)')
+    document.querySelector('.govuk-pagination__prev a').click()
+    expect(radio(PARCEL_A).checked).toBe(true)
+    expect(radio(PARCEL_A).closest('.parcel-list-item').hidden).toBe(false)
   })
 
   it('keeps a parcel selected before the single-page list is enhanced', () => {
@@ -635,65 +637,70 @@ describe('parcel map and list views', () => {
     expect(submittedIds()).toEqual([PARCEL_B])
   })
 
-  it('keeps selections and focus when enhancing a full list the applicant has started using', () => {
-    const offPageId = 'SO3757-3186'
+  it('keeps selections and focus if the applicant starts using the full list before enhancement', () => {
     setup(
       {
         multiSelect: true,
         selectedParcelIds: [PARCEL_A],
-        allParcels: [PARCEL_A, PARCEL_B, offPageId].map((id) => ({
-          id,
-          reference: id.replace('-', ' '),
-          area: '1 ha'
-        })),
-        parcelPagination: { page: 1, pageCount: 2, next: { href: '?parcelPage=2' } }
+        parcelRange: { first: 1, last: 2, total: 2 },
+        parcelPagination: { pageSize: 1 }
       },
       {
         beforeInit() {
-          const fullList = document.getElementById('all-land-parcels')
-          fullList.querySelector(`[value="${PARCEL_A}"]`).checked = false
-          const visibleParcel = fullList.querySelector(`[value="${PARCEL_B}"]`)
-          visibleParcel.checked = true
-          visibleParcel.focus()
-          fullList.querySelector(`[value="${offPageId}"]`).checked = true
+          radio(PARCEL_B).checked = true
+          radio(PARCEL_B).focus()
         }
       }
     )
 
-    expect(document.getElementById('all-land-parcels')).toBeNull()
     expect(list().hidden).toBe(false)
     expect(document.activeElement).toBe(radio(PARCEL_B))
-    expect(submittedIds()).toEqual([PARCEL_B])
-    const data = new FormData(document.getElementById('parcel-select-form'))
-    expect(data.getAll('carriedLandParcels')).toEqual([offPageId])
+    expect(radio(PARCEL_B).closest('.parcel-list-item').hidden).toBe(false)
+    expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
+    expect(window.location.search).toBe('?parcelPage=2')
   })
 
-  it('keeps off-page checkbox selections when the visible selection changes and when switching views', () => {
-    const offPageId = 'SO3757-3186'
+  it('renders the shared parcel details when a parcel is selected in a paginated list', async () => {
+    setup({
+      showParcelList: true,
+      parcelRange: { first: 1, last: 2, total: 2 },
+      parcelPagination: { pageSize: 1 }
+    })
+    const details = document.getElementById(`${radio(PARCEL_A).id}-details`)
+    expect(details.querySelector('[data-parcel-actions-row]')).toBeNull()
+
+    radio(PARCEL_A).click()
+    await vi.advanceTimersByTimeAsync(PARCEL_DETAILS_DEBOUNCE_MS + PARCEL_DETAILS_LOADING_MIN_DURATION_MS)
+
+    expect(details.querySelector('[data-parcel-actions-row]')).not.toBeNull()
+  })
+
+  it('keeps checkbox selections between pages, after history navigation and when switching views', () => {
+    window.history.replaceState(null, '', '/?parcelPage=2')
     const page = setup({
       showParcelList: true,
-      parcelPagination: { page: 2, pageCount: 3, items: [1, 2, 3] },
-      selectedParcelIds: [offPageId],
-      carriedParcelIds: [offPageId],
+      parcelRange: { first: 1, last: 2, total: 2 },
+      parcelPagination: { pageSize: 1 },
+      selectedParcelIds: [PARCEL_A],
       multiSelect: true
     })
-    const carriedIds = () => new FormData(document.getElementById('parcel-select-form')).getAll('carriedLandParcels')
-    const submittedView = () => new FormData(document.getElementById('parcel-select-form')).get('parcelView')
-    expect(list().hidden).toBe(false)
-    expect(submittedView()).toBe('list')
-    radio(PARCEL_A).click()
-    expect(submittedIds()).toEqual([PARCEL_A])
-    expect(carriedIds()).toEqual([offPageId])
+    radio(PARCEL_B).click()
+    expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
+
+    window.history.replaceState(null, '', '/?parcelPage=1')
+    window.dispatchEvent(new window.PopStateEvent('popstate'))
+    expect(document.activeElement.textContent).toBe('Showing 1 to 1 of 2 parcels')
+    expect(radio(PARCEL_A).checked).toBe(true)
+    expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
 
     expect(clickToggle()).toBe(false)
     page.ready()
-    expect(submittedIds()).toEqual([offPageId, PARCEL_A])
-    expect(carriedIds()).toEqual([])
-    expect(submittedView()).toBeNull()
+    expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
+    expect(new FormData(document.getElementById('parcel-select-form')).has('parcelView')).toBe(false)
 
     expect(clickToggle()).toBe(false)
     expect(radio(PARCEL_A).checked).toBe(true)
-    expect(carriedIds()).toEqual([offPageId])
+    expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
   })
 
   describe('multi-select', () => {

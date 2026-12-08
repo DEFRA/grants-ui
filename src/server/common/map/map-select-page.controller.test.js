@@ -125,80 +125,24 @@ describe('MapSelectPageController', () => {
       )
     }
 
-    it('preserves the query when building pagination links', async () => {
-      seedParcels(45)
+    it.each([
+      [20, undefined],
+      [21, { pageSize: 20 }]
+    ])('renders all %i parcels with pagination enabled only above the threshold', async (total, parcelPagination) => {
+      seedParcels(total)
       const h = makeH()
-      const request = {
-        ...makeRequest(),
-        query: { parcelPage: '2' },
-        url: new URL('http://localhost/select-land-parcel?origin=confirm-land-and-actions&parcelPage=2')
-      }
-      await makeController().handleGet(request, makeContext(), h)
-      expect(h.view.mock.calls[0][1].parcelPagination).toMatchObject({
-        previous: { href: '?origin=confirm-land-and-actions&parcelPage=1' },
-        next: { href: '?origin=confirm-land-and-actions&parcelPage=3' },
-        items: [{ number: 1 }, { number: 2, current: true }, { number: 3 }]
-      })
+      await makeController().handleGet(makeRequest(), makeContext(), h)
+      const view = h.view.mock.lastCall[1]
+      expect(view.parcels).toHaveLength(total)
+      expect(view.parcelRange).toEqual({ first: 1, last: total, total })
+      expect(view.parcelPagination).toEqual(parcelPagination)
     })
 
-    it('uses the configured page size', async () => {
+    it('passes the configured page size to the list', async () => {
       seedParcels(8)
       const h = makeH()
       await makeController({ parcelPageSize: 5 }).handleGet(makeRequest(), makeContext(), h)
-      expect(h.view.mock.calls[0][1].parcelRange).toEqual({ first: 1, last: 5, total: 8 })
-    })
-
-    it('does not render forms-engine answer validation errors when paging without a selection', async () => {
-      seedParcels(45)
-      vi.spyOn(Object.getPrototypeOf(MapSelectPageController.prototype), 'getViewModel').mockImplementation(
-        (_request, context) => ({ errors: context.errors })
-      )
-      const h = makeH()
-      const context = {
-        ...makeContext(),
-        errors: [{ text: 'Select land parcel' }, { text: 'goToParcelPage is not allowed' }]
-      }
-
-      await makeController().handlePost(makeRequest({ goToParcelPage: '2' }), context, h)
-
-      expect(h.view.mock.lastCall[1].parcelRange).toEqual({ first: 21, last: 40, total: 45 })
-      expect(h.view.mock.lastCall[1].errors).toBeUndefined()
-    })
-
-    it('carries selections between pages without saving the application or checking actions', async () => {
-      seedParcels(45)
-      const controller = makeController({ multiSelect: true }, { enabledLandActions: ['CLIG3'] })
-      const h = makeH()
-      await controller.handlePost(makeRequest({ goToParcelPage: '2', landParcels: 'SD7148-9000' }), makeContext(), h)
-      expect(h.view.mock.lastCall[1]).toMatchObject({
-        parcelRange: { first: 21, last: 40, total: 45 },
-        carriedParcelIds: ['SD7148-9000'],
-        carriedParcelReferences: 'SD7148 9000',
-        focusParcelRange: true,
-        showParcelList: true
-      })
-
-      await controller.handlePost(
-        makeRequest({ goToParcelPage: '1', carriedLandParcels: 'SD7148-9000', landParcels: 'SD7148-9020' }),
-        makeContext(),
-        h
-      )
-      expect(h.view.mock.lastCall[1]).toMatchObject({
-        selectedParcelIds: ['SD7148-9000', 'SD7148-9020'],
-        carriedParcelIds: ['SD7148-9020']
-      })
-
-      await controller.handlePost(
-        makeRequest({ goToParcelPage: '2', carriedLandParcels: 'SD7148-9020' }),
-        makeContext(),
-        h
-      )
-      expect(h.view.mock.lastCall[1]).toMatchObject({
-        selectedParcelIds: ['SD7148-9020'],
-        carriedParcelIds: []
-      })
-      expect(controller.setState).not.toHaveBeenCalled()
-      expect(fetchActionsForParcel).not.toHaveBeenCalled()
+      expect(h.view.mock.lastCall[1].parcelPagination).toEqual({ pageSize: 5 })
     })
 
     it.each([
@@ -212,25 +156,10 @@ describe('MapSelectPageController', () => {
       await makeController().handlePost(request, makeContext(), h)
 
       expect(h.view.mock.lastCall[1]).toMatchObject({
-        parcelRange: { first: 21, last: 40, total: 45 },
-        errors: [{ text: 'Select a land parcel before you continue.', href: '#parcel-selection' }],
+        parcelRange: { first: 1, last: 45, total: 45 },
+        errors: [{ text: 'Select a land parcel before you continue.', href: '#land-parcels' }],
         showParcelList
       })
-    })
-
-    it.each([
-      [{ carriedLandParcels: 'SD7148-9000' }, 'SD7148-9000'],
-      [{ carriedLandParcels: 'SD7148-9000', landParcels: 'SD7148-9020' }, 'SD7148-9020']
-    ])('continues from another page with the correct radio selection for %j', async (payload, id) => {
-      const controller = makeController()
-      await controller.handlePost(makeRequest(payload), makeContext(), makeH())
-      expect(controller.setState).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          selectedParcelId: id,
-          selectedParcelIds: [id]
-        })
-      )
     })
   })
 

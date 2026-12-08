@@ -2,7 +2,7 @@ import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/Q
 import { withTaskContext } from '~/src/server/task-list/task-list.helper.js'
 import { getParcelIdsFromPayload } from '~/src/server/land-grants/utils/parcel-request.utils.js'
 import { fetchActionsForParcel, fetchParcels } from '~/src/server/land-grants/services/land-grants.service.js'
-import { buildParcelList, paginateParcelList } from './parcel-list.view-model.js'
+import { buildParcelList } from './parcel-list.view-model.js'
 import { attempt } from '~/src/server/common/helpers/attempt.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
 import { readUpstreamStatus } from '~/src/server/common/helpers/errors.js'
@@ -143,78 +143,21 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @param {Record<string, unknown> & {errors: Array<Record<string, unknown>>}} extra
    */
   buildParcelPage(request, context, parcels, totalArea, { errors, ...extra }) {
-    const { parcelPage, selectedParcelIds, ...viewData } = extra
-    const list = paginateParcelList(
+    const total = parcels.length
+    const paginated = total > this.parcelPageSize
+    const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
+    return this.buildViewModel(request, context, {
+      ...extra,
       parcels,
-      this.parcelPageSize,
-      parcelPage ?? request.query?.parcelPage,
-      /** @type {string[] | undefined} */ (selectedParcelIds)
-    )
-    const viewModel = this.buildViewModel(request, context, {
-      ...viewData,
-      ...list,
       totalArea,
+      parcelRange: { first: total ? 1 : 0, last: total, total },
+      ...(paginated && {
+        parcelPagination: { pageSize: this.parcelPageSize },
+        showParcelList:
+          payload?.parcelView === 'list' || (request.method === 'get' && request.query?.parcelPage !== undefined)
+      }),
       ...(errors.length ? { errors } : {})
     })
-    const pagination = list.parcelPagination
-    if (!pagination) {
-      return viewModel
-    }
-
-    const [path, actionQuery] = viewModel.formAction.split('?')
-    const query = new URLSearchParams(request.url?.search ?? actionQuery)
-    for (const [key, value] of new URLSearchParams(actionQuery)) {
-      query.set(key, value)
-    }
-    /** @param {number} page */
-    const href = (page) => {
-      query.set('parcelPage', String(page))
-      return `?${query}`
-    }
-    const { page, pageCount, items } = pagination
-    const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
-    return {
-      ...viewModel,
-      formAction: `${path}${href(page)}`,
-      allParcels: parcels,
-      ...(errors.length && {
-        errors: errors.map((error) =>
-          error.href === '#land-parcels' ? { ...error, href: '#parcel-selection' } : error
-        )
-      }),
-      focusParcelRange: parcelPage !== undefined,
-      showParcelList:
-        parcelPage !== undefined ||
-        payload?.parcelView === 'list' ||
-        (request.method === 'get' && request.query?.parcelPage !== undefined),
-      parcelPagination: {
-        page,
-        pageCount,
-        previous: page > 1 ? { href: href(page - 1) } : undefined,
-        next: page < pageCount ? { href: href(page + 1) } : undefined,
-        items: items.map((number) =>
-          number === null ? { ellipsis: true } : { number, href: href(number), current: number === page }
-        )
-      }
-    }
-  }
-
-  /**
-   * A visible radio replaces the previous selection. Checkboxes add to the
-   * selection carried from other pages.
-   * @param {FormRequestPayload} request
-   */
-  getSelection(request) {
-    const visible = getParcelIdsFromPayload(request)
-    const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
-    const carried = [payload?.carriedLandParcels]
-      .flat()
-      .filter((id) => typeof id === 'string')
-      .filter(Boolean)
-    if (!carried.length) {
-      return visible
-    }
-    return this.multiSelect ? [...new Set([...carried, ...visible])] : [...visible, ...carried].slice(0, 1)
   }
 
   /**
@@ -311,18 +254,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    */
   async handlePost(request, context, h) {
     const { state } = context
-    const selectedParcelIds = this.getSelection(request)
-    const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
-    if (payload?.goToParcelPage !== undefined) {
-      // The forms engine validates the POST as an answer before calling this
-      // handler. Paging can happen without an answer and uses its own fields.
-      const pagingContext = { ...context }
-      delete pagingContext.errors
-      return this.renderSelection(request, pagingContext, h, {
-        parcelPage: payload.goToParcelPage,
-        selectedParcelIds
-      })
-    }
+    const selectedParcelIds = getParcelIdsFromPayload(request)
 
     if (selectedParcelIds.length === 0) {
       const errorText = this.multiSelect
