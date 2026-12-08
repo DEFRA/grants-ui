@@ -5,6 +5,8 @@ import { load } from 'cheerio'
 import * as filters from '~/src/config/nunjucks/filters/filters.js'
 import * as globals from '~/src/config/nunjucks/globals.js'
 import { buildNavigation } from '~/src/config/nunjucks/context/build-navigation.js'
+import { buildCookieBannerConfig } from '~/src/config/nunjucks/context/build-cookie-banner-config.js'
+import { buildEnvironmentBannerConfig } from '~/src/config/nunjucks/context/build-environment-banner-config.js'
 import { templatePaths } from '~/src/extended-forms-engine/index.js'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -49,6 +51,58 @@ const renderPage = ({ govukBranding = false, layout = 'layouts/page.njk', reques
   )
 
 describe.each(['layouts/page.njk', 'layouts/dxt-form.njk'])('%s branding phases', (layout) => {
+  describe('environment banner', () => {
+    test.each(['local', 'dev', 'test', 'perf-test', 'ext-test'])(
+      'renders one accessible warning immediately after the skip link in %s for every grant phase',
+      (cdpEnvironment) => {
+        for (const govukBranding of [false, true]) {
+          const environmentBanner = buildEnvironmentBannerConfig(cdpEnvironment)
+          const $ = renderPage({
+            layout,
+            govukBranding,
+            cdpEnvironment,
+            environmentBanner,
+            cookiesPolicy: { confirmed: false },
+            cookieBannerConfig: buildCookieBannerConfig(
+              'Farm and Land Service',
+              'consent',
+              365,
+              undefined,
+              '/cookies',
+              undefined
+            )
+          })
+          const $banner = $('[data-testid="environment-banner"]')
+
+          expect($banner).toHaveLength(1)
+          expect(
+            $banner.is(`div.app-environment-banner--${cdpEnvironment}[role="region"][aria-label="Environment"]`)
+          ).toBe(true)
+          expect($banner.attr('data-environment')).toBe(cdpEnvironment)
+          expect($banner.find('strong').text()).toBe(cdpEnvironment.toUpperCase())
+          expect($banner.find('p').text()).toBe(environmentBanner?.message)
+          expect($banner.find('a, button, input, select, textarea, [tabindex], [contenteditable]')).toHaveLength(0)
+          expect($banner.prev().is('body > .govuk-skip-link')).toBe(true)
+          expect($banner.next().find('.govuk-cookie-banner')).toHaveLength(1)
+          expect($banner.nextAll('header')).toHaveLength(1)
+        }
+      }
+    )
+
+    test.each(['prod', 'infra-dev', 'infra-test', 'management', '', undefined, 'unknown'])(
+      'omits the banner for %j',
+      (cdpEnvironment) => {
+        const $ = renderPage({
+          layout,
+          cdpEnvironment,
+          environmentBanner: buildEnvironmentBannerConfig(cdpEnvironment)
+        })
+
+        expect($('[data-testid="environment-banner"]')).toHaveLength(0)
+      }
+    )
+  })
+
   describe('service navigation links', () => {
     test.each([undefined, false, 'true', true])('renders the applications link only when enabled (%j)', (enabled) => {
       const $ = renderPage({
