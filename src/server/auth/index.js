@@ -18,6 +18,7 @@ import { clearCachedPermissions } from '../common/helpers/permissions/clear-cach
 import { allowFormActionTo } from '~/src/plugins/content-security-policy.js'
 import { getOidcConfig } from '~/src/server/auth/get-oidc-config.js'
 import { clearAccountBarNames } from '../common/services/consolidated-view/account-bar-names.js'
+import { statusCodes } from '~/src/server/common/constants/status-codes.js'
 
 const UNKNOWN_USER = 'unknown'
 const USER_AGENT = 'user-agent'
@@ -251,7 +252,7 @@ function renderUnauthorisedView(request, h) {
   )
 
   try {
-    const result = h.view('unauthorised')
+    const result = h.view('errors/401').code(statusCodes.unauthorized)
     log(
       LogCodes.AUTH.AUTH_DEBUG,
       {
