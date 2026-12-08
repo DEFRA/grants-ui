@@ -6,7 +6,7 @@
 
 {% block beforeCookieConsent %}
   {# Apply the map layout before the form content and independently of the deferred modules. #}
-  {% if not showParcelList and not parcelPagination %}
+  {% if not showParcelList %}
     <script nonce="{{ cspNonce }}">
       ;(function () {
         var isMap = true

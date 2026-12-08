@@ -619,6 +619,22 @@ describe('parcel map and list views', () => {
     expect(document.title).toContain('(page 2 of 3)')
   })
 
+  it('keeps a parcel selected before the single-page list is enhanced', () => {
+    window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, 'list')
+    setup(
+      {},
+      {
+        beforeInit() {
+          radio(PARCEL_B).click()
+        }
+      }
+    )
+
+    expect(list().hidden).toBe(false)
+    expect(radio(PARCEL_B).checked).toBe(true)
+    expect(submittedIds()).toEqual([PARCEL_B])
+  })
+
   it('keeps selections and focus when enhancing a full list the applicant has started using', () => {
     const offPageId = 'SO3757-3186'
     setup(

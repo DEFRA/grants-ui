@@ -22,9 +22,13 @@ export function restoreParcelViewSelection(mapEl) {
     const inputs = [...document.querySelectorAll('#land-parcels input')].map(
       (input) => /** @type {HTMLInputElement} */ (input)
     )
+    if (inputs.some((input) => input.checked !== input.defaultChecked)) {
+      return
+    }
     const selectedIds = inputs.filter((input) => ids.includes(input.value)).map((input) => input.value)
     inputs.forEach((input) => {
-      input.checked = selectedIds.includes(input.value)
+      input.defaultChecked = selectedIds.includes(input.value)
+      input.checked = input.defaultChecked
     })
     mapEl.dataset.selectedParcels = selectedIds.join(',')
   } catch {
@@ -95,15 +99,14 @@ function enhanceParcelPagination() {
   }
 }
 
-/** @param {HTMLElement | null} container @param {string[]} ids @param {boolean} disabled */
-function updateCarriedInputs(container, ids, disabled) {
+/** @param {HTMLElement | null} container @param {string[]} ids */
+function updateCarriedInputs(container, ids) {
   container?.replaceChildren(
     ...ids.map((id) => {
       const input = document.createElement('input')
       input.type = 'hidden'
       input.name = 'carriedLandParcels'
       input.value = id
-      input.disabled = disabled
       return input
     })
   )
@@ -180,11 +183,11 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     )
   ]
   const fullList = document.getElementById('all-land-parcels')
-  const fullListInputs = [...(fullList?.querySelectorAll('input') ?? [])]
-  const focusedInput = fullListInputs.find((input) => input === document.activeElement)
-  const selectionChanged = fullListInputs.some((input) => input.checked !== input.defaultChecked)
+  const initialInputs = fullList ? [...fullList.querySelectorAll('input')] : inputs
+  const focusedInput = initialInputs.find((input) => input === document.activeElement)
+  const selectionChanged = initialInputs.some((input) => input.checked !== input.defaultChecked)
   if (selectionChanged) {
-    onListSelection(fullListInputs.filter((input) => input.checked).map((input) => input.value))
+    onListSelection(initialInputs.filter((input) => input.checked).map((input) => input.value))
   }
   let view = selectionChanged || focusedInput ? 'list' : initialParcelView(list)
   const updateTitle = enhanceParcelPagination()
@@ -193,7 +196,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   const syncSelection = (ids) => {
     syncParcelSelection(inputs, panels, ids)
     const carriedIds = ids.filter((id) => !visibleIds.has(id))
-    updateCarriedInputs(carriedInputs, carriedIds, view === 'map')
+    updateCarriedInputs(carriedInputs, carriedIds)
     const references = carriedSummary?.querySelector('span')
     if (carriedSummary && references) {
       references.textContent = carriedIds.map(formatParcelReference).join(', ')

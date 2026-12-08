@@ -186,7 +186,7 @@ Extends `QuestionPageController` (wrapped in `withTaskContext`). Renders `map-se
 - Writes `selectedParcelId` (first parcel), `selectedParcelIds` (full array), and `selectedParcelsDisplay` (comma-separated string) to session state.
 - In single-select mode, appends `?parcelId=<id>` to the redirect URL so downstream controllers (e.g. `SelectLandActionsPageController`) receive the parcel ID via query string.
 
-The text list displays the range of parcels on each page. When there is more than one page, the GOV.UK pagination links submit the current selection and destination page. The page starts with the full text list, so applicants can select parcels and continue even when JavaScript is disabled or fails to load. When the page script starts, it carries any selections into the enhanced view. Paging carries selections from other pages without saving application state or checking eligibility. Continue validates the complete selection and keeps the active view if validation fails.
+The text list displays the range of parcels on each page. When there is more than one page, the GOV.UK pagination links submit the current selection and destination page. The page includes the full text list so applicants can select parcels and continue when JavaScript is disabled or the page module fails to load. The inline bootstrap reserves space for the map when it is the preferred view. When the page script starts, it carries any selections into the enhanced view. Paging carries selections from other pages without saving application state or checking eligibility. Continue validates the complete selection and keeps the active view if validation fails.
 
 ##### Session state written by `MapSelectPageController`
 

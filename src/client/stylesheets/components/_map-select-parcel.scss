@@ -21,11 +21,6 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
     display: none;
   }
 
-  .parcel-list .govuk-pagination__item {
-    // The list view model already limits the numbers to the current page, its neighbours and the endpoints.
-    display: block;
-  }
-
   .parcel-list-item {
     margin-bottom: govuk-spacing(2);
   }
