@@ -4,7 +4,8 @@ import hapiVision from '@hapi/vision'
 
 import { config } from '~/src/config/config.js'
 import { context } from './context/context.js'
-import { prepareGrantsEnvironment } from './prepare-environment.js'
+import * as filters from './filters/filters.js'
+import * as globals from './globals.js'
 import { govukFrontendPath, viewPaths } from './view-paths.js'
 
 export { viewPaths }
@@ -53,7 +54,13 @@ export const nunjucksConfig = {
   }
 }
 
-prepareGrantsEnvironment(nunjucksEnvironment, config.get('baseUrl'))
+Object.entries(globals).forEach(([name, global]) => {
+  nunjucksEnvironment.addGlobal(name, global)
+})
+
+Object.entries(filters).forEach(([name, filter]) => {
+  nunjucksEnvironment.addFilter(name, filter)
+})
 
 /**
  * @import { ServerRegisterPluginObject } from '@hapi/hapi'

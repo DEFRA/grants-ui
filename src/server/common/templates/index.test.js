@@ -2,7 +2,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { load } from 'cheerio'
 import nunjucks from 'nunjucks'
-import { prepareGrantsEnvironment } from '~/src/config/nunjucks/prepare-environment.js'
+import * as filters from '~/src/config/nunjucks/filters/filters.js'
+import * as globals from '~/src/config/nunjucks/globals.js'
 import { templatePaths } from '~/src/extended-forms-engine/index.js'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -22,7 +23,9 @@ const environment = nunjucks.configure(
   { autoescape: true, trimBlocks: true, lstripBlocks: true }
 )
 
-prepareGrantsEnvironment(environment)
+Object.entries(globals).forEach(([name, global]) => environment.addGlobal(name, global))
+Object.entries(filters).forEach(([name, filter]) => environment.addFilter(name, filter))
+environment.addFilter('evaluate', (value) => value)
 
 const makePage = (pageConfig, extra = {}) => ({
   path: '/check-your-answers',

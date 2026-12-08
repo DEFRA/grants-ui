@@ -81,8 +81,7 @@ vi.mock('@defra/forms-engine-plugin/controllers/SummaryPageController.js', () =>
   return { SummaryPageController }
 })
 
-vi.mock('@defra/forms-engine-plugin', async (importActual) => ({
-  prepareNunjucksEnvironment: (await importActual()).prepareNunjucksEnvironment,
+vi.mock('@defra/forms-engine-plugin', () => ({
   plugin: {
     name: 'forms-engine-plugin',
     register: vi.fn(),

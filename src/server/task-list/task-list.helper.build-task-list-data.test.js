@@ -53,43 +53,6 @@ describe('task-list.helper', () => {
       expect(data[0].items[1].status.tag.text).toBe('Not started')
     })
 
-    it('uses the first question for an untitled task with multiple questions', () => {
-      const pages = [
-        {
-          section: 's1',
-          path: '/untitled',
-          components: [
-            { type: 'TrackingField', name: 'visited', title: 'Visited' },
-            { type: 'TextField', name: 'location', title: 'Project location' },
-            { type: 'TextField', name: 'description', title: 'Project description' }
-          ]
-        }
-      ]
-      const viewModel = { serviceUrl: '/service', page: { def: { pages, sections: oneSection } } }
-      const formModel = { def: { pages, metadata: {} }, pageMap: buildPageMap(pages) }
-
-      const [section] = buildTaskListData(viewModel, formModel, {})
-
-      expect(section.items[0].title.text).toBe('Project location')
-    })
-
-    it('retains an explicit task title when a question shares the page with a hidden field', () => {
-      const fields = [
-        { type: 'TextField', name: 'location', title: 'Project location', label: 'Project location' },
-        { type: 'HiddenField', name: 'coarseLocation', title: 'Coarse location', options: { required: false } }
-      ]
-      const pages = [{ section: 's1', path: '/location', title: 'Tell us about the site', components: fields }]
-      const viewModel = { serviceUrl: '/service', page: { def: { pages, sections: oneSection } } }
-      const formModel = {
-        def: { pages, metadata: {} },
-        pageMap: new Map([['/location', { collection: { fields } }]])
-      }
-
-      const [section] = buildTaskListData(viewModel, formModel, {})
-
-      expect(section.items[0].title.text).toBe('Tell us about the site')
-    })
-
     describe('parcel-actions task entry', () => {
       const makeModels = (showQuestions = true) => {
         const pages = [
@@ -325,11 +288,11 @@ describe('task-list.helper', () => {
     })
 
     describe('getTaskTitle (via buildTaskListData)', () => {
-      const makeModel = (components) => ({
+      const makeModel = (components, title = 'Page Title') => ({
         serviceUrl: '/service',
         page: {
           def: {
-            pages: [{ title: 'Page Title', section: 's1', path: '/t1', components }],
+            pages: [{ title, section: 's1', path: '/t1', components }],
             sections: [{ id: 's1', title: 'Section 1' }]
           }
         }
@@ -355,6 +318,18 @@ describe('task-list.helper', () => {
         ])
         const data = buildTaskListData(model, makeFormModel(model), { q1: 'a', q2: 'b' })
         expect(data[0].items[0].title.text).toBe('Page Title')
+      })
+
+      it('uses the first question title when a page with multiple questions is untitled', () => {
+        const model = makeModel(
+          [
+            { type: 'TextField', name: 'q1', title: 'First name' },
+            { type: 'TextField', name: 'q2', title: 'Last name' }
+          ],
+          ''
+        )
+        const data = buildTaskListData(model, makeFormModel(model), {})
+        expect(data[0].items[0].title.text).toBe('First name')
       })
 
       it('should use pageDef.title when there are no question components', () => {

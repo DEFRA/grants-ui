@@ -21,8 +21,7 @@ vi.mock('hapi-pino', async () => {
   }
 })
 
-vi.mock('@defra/forms-engine-plugin', async (importActual) => ({
-  ...(await importActual()),
+vi.mock('@defra/forms-engine-plugin', () => ({
   default: {
     plugin: {
       name: 'forms-engine-plugin',

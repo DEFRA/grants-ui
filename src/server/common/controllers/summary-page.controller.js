@@ -5,10 +5,9 @@ export class GrantsSummaryPageController extends EngineSummaryPageController {
   /**
    * @param {import('@defra/forms-engine-plugin/types').FormContextRequest} request
    * @param {import('@defra/forms-engine-plugin/types').FormContext} context
-   * @param {import('@defra/forms-engine-plugin/types').FormContext['translator']} [translator]
    */
-  getSummaryViewModel(request, context, translator) {
-    const viewModel = super.getSummaryViewModel(request, context, translator)
+  getSummaryViewModel(request, context) {
+    const viewModel = super.getSummaryViewModel(request, context)
     formatSummaryNumberAnswers(viewModel, context)
     return viewModel
   }

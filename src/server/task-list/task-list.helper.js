@@ -307,7 +307,7 @@ function triggersExitPage(pageDef, state, formModel) {
  * @returns {string} The title to display in the task list
  */
 function getTaskTitle(pageDef, formModel) {
-  const fields = formModel.pageMap.get(pageDef.path).collection.fields.filter((field) => field.type !== 'TrackingField')
+  const fields = formModel.pageMap.get(pageDef.path).collection.fields
 
   return (fields.length === 1 ? fields[0].label : undefined) ?? getPageDisplayTitle(pageDef)
 }
@@ -826,8 +826,8 @@ export function withTaskContext(Base) {
      * Wraps the parent's view-model builder to add back-link / back-to-task-list.
      * Works whether the parent exposes `getViewModel` or `buildViewModel`.
      */
-    getViewModel(request, context, translator) {
-      const viewModel = super.getViewModel(request, context, translator)
+    getViewModel(request, context) {
+      const viewModel = super.getViewModel(request, context)
       return applyTaskPageViewModel(viewModel, this.pageDef, !!request.query?.returnUrl)
     }
 

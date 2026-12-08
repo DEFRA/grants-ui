@@ -2,11 +2,26 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import nunjucks from 'nunjucks'
 import { load } from 'cheerio'
-import { prepareGrantsEnvironment } from '~/src/config/nunjucks/prepare-environment.js'
+import * as filters from '~/src/config/nunjucks/filters/filters.js'
+import * as globals from '~/src/config/nunjucks/globals.js'
 import { templatePaths } from '~/src/extended-forms-engine/index.js'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(dirname, '../../../..')
+
+/**
+ * Configures a nunjucks environment with filters and globals
+ * @param {nunjucks.Environment} env
+ */
+function configureNunjucksEnv(env) {
+  Object.entries(globals).forEach(([name, global]) => {
+    env.addGlobal(name, global)
+  })
+
+  Object.entries(filters).forEach(([name, filter]) => {
+    env.addFilter(name, filter)
+  })
+}
 
 /**
  * Creates a renderer function for a nunjucks component
@@ -32,7 +47,7 @@ export function createComponentRenderer(callerMetaUrl, macroName) {
     }
   )
 
-  prepareGrantsEnvironment(env)
+  configureNunjucksEnv(env)
 
   return function render(params, callBlock) {
     const macroPath = `${componentName}/macro.njk`
@@ -75,7 +90,13 @@ export function createPageRenderer(callerMetaUrl, template, defaults = {}, extra
     { autoescape: true, trimBlocks: true, lstripBlocks: true }
   )
 
-  prepareGrantsEnvironment(env)
+  configureNunjucksEnv(env)
+
+  // The engine plugin supplies these at runtime; all are identity functions
+  // outside a form context, which is what these tests render in.
+  env.addFilter('evaluate', (value) => value)
+  env.addGlobal('checkComponentTemplates', (component) => component)
+  env.addGlobal('checkErrorTemplates', (errors) => errors)
 
   return (viewModel = {}) =>
     load(

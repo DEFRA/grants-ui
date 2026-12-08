@@ -116,7 +116,7 @@ describe('print-application-service', () => {
       expect(result.sections[0].title).toBe('Your details')
     })
 
-    test('uses the first displayed question as the section heading when the page has no title', () => {
+    test('should exclude display-only components', () => {
       const displayOnlyAnswers = Object.fromEntries(MOCK_DISPLAY_ONLY_COMPONENTS.map((c) => [c.name, 'some content']))
 
       const result = buildPrintViewModel({
@@ -124,20 +124,39 @@ describe('print-application-service', () => {
         definition: {
           pages: [
             {
+              title: 'Info page',
               components: [
                 ...MOCK_DISPLAY_ONLY_COMPONENTS,
-                { type: 'TrackingField', name: 'visited', title: 'Visited' },
                 { type: 'TextField', name: 'realField', title: 'Real field' }
               ]
             }
           ]
         },
-        answers: { ...displayOnlyAnswers, visited: true, realField: 'actual answer' }
+        answers: { ...displayOnlyAnswers, realField: 'actual answer' }
       })
 
       expect(result.sections).toHaveLength(1)
-      expect(result.sections[0].title).toBe('Real field')
       expect(result.sections[0].questions).toEqual([{ label: 'Real field', answer: 'actual answer' }])
+    })
+
+    test('uses the first question title as the section heading for an untitled page', () => {
+      const result = buildPrintViewModel({
+        ...baseParams,
+        definition: {
+          pages: [
+            {
+              title: '',
+              components: [
+                { type: 'Markdown', name: 'info', title: 'Guidance' },
+                { type: 'TextField', name: 'realField', title: 'Real field' }
+              ]
+            }
+          ]
+        },
+        answers: { realField: 'actual answer' }
+      })
+
+      expect(result.sections[0].title).toBe('Real field')
     })
 
     test('should exclude components with $$-prefixed names', () => {

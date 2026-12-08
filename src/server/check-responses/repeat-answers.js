@@ -29,10 +29,12 @@ function renderAnswerValue(field, itemState, translator) {
     return renderMultilineAnswer(field.getContextValueFromState(itemState)?.join('\n'))
   }
 
+  if (field instanceof EastingNorthingField || field instanceof LatLongField) {
+    return renderMultilineAnswer(field.getDisplayStringFromState(itemState, translator))
+  }
+
   const text = field.getDisplayStringFromState(itemState, translator)
-  return field instanceof MultilineTextField || field instanceof EastingNorthingField || field instanceof LatLongField
-    ? renderMultilineAnswer(text)
-    : { text: text || NOT_PROVIDED }
+  return field instanceof MultilineTextField ? renderMultilineAnswer(text) : { text: text || NOT_PROVIDED }
 }
 
 function renderMultilineAnswer(text) {
@@ -45,10 +47,9 @@ function renderMultilineAnswer(text) {
  * @param {{ details?: Detail[], checkAnswers?: AnswerSection[] }} viewModel
  * @param {FormContext} context
  * @param {string} returnUrl
- * @param {FormContext['translator']} [translator]
  * @returns {Map<SummaryListRow, SummaryList[]>}
  */
-export function buildRepeatAnswerCards(viewModel, context, returnUrl, translator = context.translator) {
+export function buildRepeatAnswerCards(viewModel, context, returnUrl) {
   const cardsByRow = new Map()
   viewModel.details?.forEach((detail, sectionIndex) => {
     detail.items?.forEach((item, itemIndex) => {
@@ -70,12 +71,12 @@ export function buildRepeatAnswerCards(viewModel, context, returnUrl, translator
         return
       }
 
-      const itemTranslator = translator ?? page.model.createTranslator()
+      const translator = context.translator ?? page.model.createTranslator()
       cardsByRow.set(
         row,
         list.map((itemState, index) => {
           const itemContext = { ...context, relevantState: { ...context.relevantState, ...itemState } }
-          const title = `${evaluateTemplate(item.title, itemContext)} ${index + 1}`
+          const title = `${evaluateTemplate(page.repeat.options.title, itemContext)} ${index + 1}`
           const inputs = getNumberFieldInputs(context.state, page.repeat.options.name, itemState.itemId)
           return {
             card: {
@@ -93,7 +94,7 @@ export function buildRepeatAnswerCards(viewModel, context, returnUrl, translator
               }
             },
             rows: fields.map((field) => {
-              const answer = ItemField(page, itemState, field, { path: page.path }, itemTranslator)
+              const answer = ItemField(page, itemState, field, { path: page.path }, translator)
               const component = /** @type {{ type: string, options?: { format?: string } } | undefined} */ (
                 context.componentDefMap.get(field.name)
               )
@@ -105,7 +106,7 @@ export function buildRepeatAnswerCards(viewModel, context, returnUrl, translator
               const formatted = formatNumberAnswer(component, displayValue)
               const value =
                 formatted === undefined
-                  ? renderAnswerValue(field, itemState, itemTranslator)
+                  ? renderAnswerValue(field, itemState, translator)
                   : { text: formatted || NOT_PROVIDED }
               return {
                 key: { text: evaluateTemplate(answer.title, itemContext) },
