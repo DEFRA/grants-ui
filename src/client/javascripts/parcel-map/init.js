@@ -8,6 +8,7 @@ import createInteractPlugin from '@defra/interactive-map/plugins/interact'
 import { getMapStyle, withParcelMapProvider } from './helpers.js'
 import { attachWheelZoom } from './parcel-map-wheel-zoom.js'
 import { createParcelSearchPlugin } from './search.js'
+import { MAP_WORKER_PATH } from '../map-worker-path.js'
 import {
   CLASS_CANVAS,
   CLASS_WRAPPER,
@@ -97,7 +98,7 @@ export function initMap(host, { multiSelect, skeleton, isLoading, cleanups }) {
     behaviour: 'inline',
     mapLabel: MAP_LABEL,
     containerHeight,
-    mapProvider: withParcelMapProvider(maplibreProvider()),
+    mapProvider: withParcelMapProvider(maplibreProvider({ workerUrl: MAP_WORKER_PATH })),
     mapStyle: getMapStyle(),
     plugins: [interactPlugin, createParcelSearchPlugin()],
     center: MAP_DEFAULT_CENTER,

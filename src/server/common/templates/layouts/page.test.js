@@ -2,8 +2,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import nunjucks from 'nunjucks'
 import { load } from 'cheerio'
-import * as filters from '~/src/config/nunjucks/filters/filters.js'
-import * as globals from '~/src/config/nunjucks/globals.js'
+import { prepareGrantsEnvironment } from '~/src/config/nunjucks/prepare-environment.js'
 import { buildNavigation } from '~/src/config/nunjucks/context/build-navigation.js'
 import { buildCookieBannerConfig } from '~/src/config/nunjucks/context/build-cookie-banner-config.js'
 import { buildEnvironmentBannerConfig } from '~/src/config/nunjucks/context/build-environment-banner-config.js'
@@ -25,9 +24,7 @@ const env = nunjucks.configure(
   }
 )
 
-Object.entries(globals).forEach(([name, global]) => env.addGlobal(name, global))
-Object.entries(filters).forEach(([name, filter]) => env.addFilter(name, filter))
-env.addFilter('evaluate', (value) => value)
+prepareGrantsEnvironment(env)
 
 /**
  * @param {{ govukBranding?: boolean, layout?: string, request?: Parameters<typeof buildNavigation>[0], [key: string]: unknown }} branding

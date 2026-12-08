@@ -22,8 +22,8 @@ export function enableRepeatTaskContext(formRequest) {
 
   const { getViewModel, getListSummaryViewModel, makePostListSummaryRouteHandler, makeGetItemDeleteRouteHandler } = page
 
-  page.getViewModel = function (request, context) {
-    const viewModel = getViewModel.call(this, request, context)
+  page.getViewModel = function (request, context, translator) {
+    const viewModel = getViewModel.call(this, request, context, translator)
     const taskViewModel = applyTaskPageViewModel(viewModel, this.pageDef, !!request.query.returnUrl)
     if (this.getItemId(request) && (this.getListFromState(context.state).length || request.query.returnUrl)) {
       taskViewModel.backLink = {
@@ -34,8 +34,8 @@ export function enableRepeatTaskContext(formRequest) {
     return taskViewModel
   }
 
-  page.getListSummaryViewModel = function (request, context, list) {
-    const viewModel = getListSummaryViewModel.call(this, request, context, list)
+  page.getListSummaryViewModel = function (request, context, list, translator) {
+    const viewModel = getListSummaryViewModel.call(this, request, context, list, translator)
     const returnUrl = getRepeatListHref(this, request)
     const actions = viewModel.checkAnswers
       .flatMap((section) => section.summaryList.rows)

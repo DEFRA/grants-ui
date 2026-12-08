@@ -1,4 +1,5 @@
 import { SummaryPageController } from '@defra/forms-engine-plugin/controllers/SummaryPageController.js'
+import Joi from 'joi'
 import * as formSlugHelper from '~/src/server/common/helpers/form-slug-helper.js'
 import {
   submitClaim,
@@ -38,7 +39,7 @@ vi.mock('@defra/forms-engine-plugin/controllers/SummaryPageController.js', () =>
       constructor(model, pageDef) {
         this.model = model
         this.pageDef = pageDef
-        this.collection = { getViewErrors: vi.fn((errors) => errors) }
+        this.collection = { fields: [], formSchema: Joi.object(), getViewErrors: vi.fn((errors) => errors) }
       }
 
       getSummaryViewModel(request, context) {
@@ -91,6 +92,7 @@ describe('DeclarationPageController', () => {
       getSection: (id) => ({ id: '79d03fa4-bf5b-4a78-8f6e-eb94bab7a5c4', title: 'Example Section' })
     }
     mockPageDef = {
+      path: '/declaration',
       section: '79d03fa4-bf5b-4a78-8f6e-eb94bab7a5c4'
     }
 
@@ -694,10 +696,10 @@ describe('DeclarationPageController', () => {
       )
     })
 
-    test('should exclude the presentational consent checkbox from the GAS payload', () => {
+    test('should exclude form controls and convert validated flags in the GAS payload', () => {
       controller.buildApplicationData(mockRequest, {
         ...mockContext,
-        payload: { action: 'send', consentOptional: 'CONSENT_OPTIONAL', guidanceRead: 'true' }
+        payload: { crumb: 'csrf-token', action: 'send', consentOptional: 'CONSENT_OPTIONAL', guidanceRead: 'true' }
       })
 
       expect(transformStateObjectToGasApplication).toHaveBeenCalledWith(

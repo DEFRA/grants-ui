@@ -1,4 +1,4 @@
-import { DeclarationField } from '@defra/forms-engine-plugin/engine/components/DeclarationField.js'
+import { t } from '@defra/forms-engine-plugin/engine/i18n/index.js'
 import { formatNumberAnswer } from '~/src/server/common/helpers/number-formatter.js'
 import { compareParcelReferences } from '~/src/shared/format-parcel.js'
 import { COMPONENT_TYPES, MONTH_NAMES } from '~/src/server/common/helpers/print-application-service/constants.js'
@@ -140,12 +140,9 @@ function formatGeospatial(_component, value) {
  * @returns {string}
  */
 function formatDeclaration(component, value) {
-  const def = /** @type {DeclarationFieldComponent} */ ({ ...component, options: component.options ?? {} })
-  // No page or model is needed: the constructor only reads props.page?.pageDef and the
-  // display methods read only the state and label.
-  const props = /** @type {ConstructorParameters<typeof DeclarationField>[1]} */ ({})
-  const field = new DeclarationField(def, props)
-  return field.getDisplayStringFromState({ [field.name]: value })
+  return value === true
+    ? (component.options?.declarationConfirmationLabel ?? t('components.declarationField.defaultLabel', 'en-GB'))
+    : t('components.declarationField.notProvided', 'en-GB')
 }
 
 /**
@@ -197,7 +194,6 @@ export function formatAnswer(component, value) {
 }
 
 /**
- * @import { DeclarationFieldComponent } from '@defra/forms-model'
  * @typedef {{ text?: string, value?: unknown }} ListItem
- * @typedef {{ type: string, name?: string, options?: { format?: string }, items?: ListItem[], list?: string | { items?: ListItem[] } }} Component
+ * @typedef {{ type: string, name?: string, options?: { format?: string, declarationConfirmationLabel?: string }, items?: ListItem[], list?: string | { items?: ListItem[] } }} Component
  */

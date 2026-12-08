@@ -1,7 +1,7 @@
 import { shouldDisplayAnswer } from './answer-components.js'
 
 describe('shouldDisplayAnswer', () => {
-  it.each(['Html', 'Details', 'InsetText', 'Markdown', 'List', 'NotificationBanner', 'HiddenField'])(
+  it.each(['Html', 'Details', 'InsetText', 'Markdown', 'List', 'NotificationBanner', 'HiddenField', 'TrackingField'])(
     'excludes %s from displayed answers',
     (type) => {
       expect(shouldDisplayAnswer({ type })).toBe(false)

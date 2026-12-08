@@ -17,6 +17,7 @@ import { TagClasses } from '../common/constants/tag-classes.js'
  */
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
 import { hasAnyItemWithNonEmptyKey } from '~/src/server/common/utils/objects.js'
+import { getPageDisplayTitle } from '../common/helpers/page-display-title.js'
 
 const MAP_SELECT_PAGE_CONTROLLER = 'MapSelectPageController'
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'
@@ -306,12 +307,9 @@ function triggersExitPage(pageDef, state, formModel) {
  * @returns {string} The title to display in the task list
  */
 function getTaskTitle(pageDef, formModel) {
-  const fields = formModel.pageMap.get(pageDef.path).collection.fields
+  const fields = formModel.pageMap.get(pageDef.path).collection.fields.filter((field) => field.type !== 'TrackingField')
 
-  if (fields.length === 1) {
-    return fields[0].label ?? pageDef.title
-  }
-  return pageDef.title
+  return (fields.length === 1 ? fields[0].label : undefined) ?? getPageDisplayTitle(pageDef)
 }
 
 /**
@@ -828,8 +826,8 @@ export function withTaskContext(Base) {
      * Wraps the parent's view-model builder to add back-link / back-to-task-list.
      * Works whether the parent exposes `getViewModel` or `buildViewModel`.
      */
-    getViewModel(request, context) {
-      const viewModel = super.getViewModel(request, context)
+    getViewModel(request, context, translator) {
+      const viewModel = super.getViewModel(request, context, translator)
       return applyTaskPageViewModel(viewModel, this.pageDef, !!request.query?.returnUrl)
     }
 

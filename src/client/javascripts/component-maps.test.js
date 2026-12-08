@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { geospatialMap, map } from '@defra/forms-engine-plugin/shared.js'
 import { processLocation } from './location-map.js'
 import { initialiseComponentMaps } from './component-maps.js'
+import { MAP_WORKER_PATH } from './map-worker-path.js'
 
 vi.hoisted(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -28,6 +29,11 @@ vi.mock('./location-map.js', async (importOriginal) => ({
 }))
 
 const UK_VIEW = { center: [-2.421975, 53.825564], zoom: '6' }
+const MAP_CONFIG = {
+  apiPath: '/api',
+  assetPath: '/public/assets',
+  workerPath: MAP_WORKER_PATH
+}
 const initialViews = []
 const initialUrl = window.location.href
 const gazetteerEntry = (name = 'SW1A 1AA', type = 'Postcode', coordinates = {}) => ({
@@ -117,12 +123,11 @@ describe('forms component maps', () => {
     await initialiseComponentMaps()
     expect(fetch).not.toHaveBeenCalled()
     expect(map.defaultConfig).toEqual(UK_VIEW)
-    expect(processLocation).toHaveBeenCalledWith(
-      { apiPath: '/api', assetPath: '/public/assets' },
-      document.querySelector('.app-location-field'),
-      0,
-      { hideMapHelpPanel: true, zoomToPostcode: true, showApproximateLocation: false }
-    )
+    expect(processLocation).toHaveBeenCalledWith(MAP_CONFIG, document.querySelector('.app-location-field'), 0, {
+      hideMapHelpPanel: true,
+      zoomToPostcode: true,
+      showApproximateLocation: false
+    })
     expect(initialViews).toEqual([UK_VIEW])
   })
 
@@ -142,7 +147,12 @@ describe('forms component maps', () => {
       expect(initialViews).toEqual([{ center: [-0.1276, 51.5074], zoom: 10 }])
       expect(map.defaultConfig).toEqual(UK_VIEW)
       expect(document.querySelector('input, textarea').value).toBe('')
-      expect(type === 'geospatial' ? geospatialMap.processGeospatial : processLocation).toHaveBeenCalledTimes(1)
+      const field = document.querySelector('.app-geospatial-field, .app-location-field')
+      if (type === 'geospatial') {
+        expect(geospatialMap.processGeospatial).toHaveBeenCalledExactlyOnceWith(MAP_CONFIG, field, 0)
+      } else {
+        expect(processLocation).toHaveBeenCalledExactlyOnceWith(MAP_CONFIG, field, 0, expect.any(Object))
+      }
     }
   )
 
@@ -370,12 +380,11 @@ describe('forms component maps', () => {
     addOptions('location', { hideMapHelpPanel: 'false' })
     document.body.insertAdjacentHTML('beforeend', '<div class="app-geospatial-field"></div>')
     await initialiseComponentMaps()
-    expect(processLocation).toHaveBeenCalledWith(
-      { apiPath: '/api', assetPath: '/public/assets' },
-      document.querySelector('.app-location-field'),
-      0,
-      { hideMapHelpPanel: false, zoomToPostcode: true, showApproximateLocation: false }
-    )
+    expect(processLocation).toHaveBeenCalledWith(MAP_CONFIG, document.querySelector('.app-location-field'), 0, {
+      hideMapHelpPanel: false,
+      zoomToPostcode: true,
+      showApproximateLocation: false
+    })
     const fields = document.querySelectorAll('.app-location-field, .app-geospatial-field')
     const first = addHelpPanel(fields[0])
     const second = addHelpPanel(fields[1], 'geospatialmap_0')
@@ -395,12 +404,11 @@ describe('forms component maps', () => {
       addPostcode('')
       addOptions('location', { hideMapHelpPanel: setting })
       await initialiseComponentMaps()
-      expect(processLocation).toHaveBeenCalledWith(
-        { apiPath: '/api', assetPath: '/public/assets' },
-        document.querySelector('.app-location-field'),
-        0,
-        { hideMapHelpPanel: setting === 'true', zoomToPostcode: true, showApproximateLocation: false }
-      )
+      expect(processLocation).toHaveBeenCalledWith(MAP_CONFIG, document.querySelector('.app-location-field'), 0, {
+        hideMapHelpPanel: setting === 'true',
+        zoomToPostcode: true,
+        showApproximateLocation: false
+      })
     }
   )
 

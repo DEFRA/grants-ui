@@ -23,8 +23,8 @@ export function enableRepeatPageItemNames(formRequest) {
 
   const { getListSummaryViewModel, makeGetItemDeleteRouteHandler } = page
 
-  page.getListSummaryViewModel = function (request, context, list) {
-    const viewModel = getListSummaryViewModel.call(this, request, context, list)
+  page.getListSummaryViewModel = function (request, context, list, translator) {
+    const viewModel = getListSummaryViewModel.call(this, request, context, list, translator)
     const title = this.repeat.options.title.toLowerCase()
     const itemName = (count) => pluralize(title, count)
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachWheelZoom } from './parcel-map-wheel-zoom.js'
+import { mountGestureMap } from './maplibre.test-helpers.js'
 import { makeMlMap } from './test-helpers.js'
 
 describe('parcel map wheel zoom', () => {
@@ -125,64 +126,6 @@ describe('parcel map wheel zoom', () => {
     expect(ml.panBy).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['wheel', -4.000244140625],
-    ['touchpad scroll', -1.5],
-    ['ambiguous wheel delta', -20]
-  ])('finishes native %s zoom after ordinary scrolling and accepts another zoom', async (_name, deltaY) => {
-    const { ScrollZoomHandler } = await import('maplibre-gl/src/ui/handler/scroll_zoom.ts')
-    cleanups.forEach((cleanup) => cleanup())
-    cleanups = []
-    container.removeEventListener('wheel', nativeWheel)
-    ml.transform = {
-      zoom: 10,
-      scale: 1024,
-      getCameraLngLat: () => ({ lng: 0, lat: 0 }),
-      applyConstrain: (_center, zoom) => ({ zoom })
-    }
-    ml.getZoomSnap = () => 0
-    ml.cooperativeGestures = { isEnabled: () => false }
-    let framePending = false
-    const render = () => {
-      if (framePending) {
-        return
-      }
-      framePending = true
-      globalThis.setTimeout(() => {
-        framePending = false
-        if (!ml.scrollZoom.isEnabled()) {
-          return
-        }
-        const result = ml.scrollZoom.renderFrame()
-        if (result) {
-          ml.transform.zoom += result.zoomDelta
-          ml.transform.scale = 2 ** ml.transform.zoom
-          if (result.needsRenderFrame) {
-            render()
-          }
-        }
-      }, 16)
-    }
-    ml.scrollZoom = new ScrollZoomHandler(ml, render)
-    container.addEventListener('wheel', (event) => ml.scrollZoom.wheel(event))
-    attachWheelZoom(ml, cleanups, wrapper)
-    cleanups.push(() => ml.scrollZoom.reset())
-
-    wheel({ metaKey: true, deltaY })
-    vi.advanceTimersByTime(deltaY === -4.000244140625 ? 16 : 0)
-    const beforeScroll = ml.transform.zoom
-    expect(wheel({ deltaY: 2 }).defaultPrevented).toBe(false)
-    vi.advanceTimersByTime(450)
-
-    expect(ml.transform.zoom).toBeGreaterThan(beforeScroll)
-    expect(ml.scrollZoom.isZooming()).toBe(false)
-    const finishedZoom = ml.transform.zoom
-    wheel({ metaKey: true, deltaY: -4.000244140625 })
-    vi.advanceTimersByTime(450)
-    expect(ml.transform.zoom).toBeGreaterThan(finishedZoom)
-    expect(ml.scrollZoom.isZooming()).toBe(false)
-  })
-
   it('renders a visible, accessible hint in a row after the map before any scrolling', () => {
     expect(container.nextElementSibling).toBe(hint)
     expect(container.contains(hint)).toBe(false)
@@ -274,5 +217,53 @@ describe('parcel map wheel zoom', () => {
     expect(event.defaultPrevented).toBe(false)
     expect(zoomEnabled).toBe(false)
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('parcel wheel gate with MapLibre', () => {
+  let fixture
+  let cleanups
+
+  beforeEach(async () => {
+    vi.useFakeTimers()
+    cleanups = []
+    fixture = await mountGestureMap({ scrollZoom: false, cooperativeGestures: true })
+    attachWheelZoom(fixture.map, cleanups, fixture.map.getContainer())
+  })
+
+  afterEach(async () => {
+    cleanups.forEach((cleanup) => cleanup())
+    await fixture?.remove()
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['wheel', -4.000244140625],
+    ['touchpad scroll', -1.5],
+    ['ambiguous wheel delta', -20]
+  ])('finishes native %s zoom after ordinary scrolling and accepts another zoom', async (_name, deltaY) => {
+    const { map, advanceFrames } = fixture
+    const wheel = (deltaY, ctrlKey = false) => {
+      const event = new window.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY, ctrlKey })
+      map.getCanvas().dispatchEvent(event)
+      return event
+    }
+
+    expect(wheel(deltaY, true).defaultPrevented).toBe(true)
+    if (deltaY === -4.000244140625) {
+      await advanceFrames()
+    }
+    const beforeScroll = map.getZoom()
+    expect(wheel(2).defaultPrevented).toBe(false)
+    await advanceFrames(30)
+
+    expect(map.getZoom()).toBeGreaterThan(beforeScroll)
+    expect(map.isZooming()).toBe(false)
+    const finishedZoom = map.getZoom()
+    expect(wheel(-4.000244140625, true).defaultPrevented).toBe(true)
+    await advanceFrames(30)
+
+    expect(map.getZoom()).toBeGreaterThan(finishedZoom)
+    expect(map.isZooming()).toBe(false)
   })
 })

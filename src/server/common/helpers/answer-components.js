@@ -6,5 +6,7 @@ export const DISPLAY_ONLY_TYPES = new Set(['Html', 'Details', 'InsetText', 'Mark
  * @returns {boolean}
  */
 export function shouldDisplayAnswer(component) {
-  return component.type !== 'HiddenField' && !DISPLAY_ONLY_TYPES.has(component.type)
+  return (
+    component.type !== 'HiddenField' && component.type !== 'TrackingField' && !DISPLAY_ONLY_TYPES.has(component.type)
+  )
 }

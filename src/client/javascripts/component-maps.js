@@ -1,6 +1,7 @@
 import { geospatialMap, map } from '@defra/forms-engine-plugin/shared.js'
 import { processLocation, readLocationPoint } from './location-map.js'
 import { isValidEastingNorthing } from './map-coordinate-utils.js'
+import { MAP_WORKER_PATH } from './map-worker-path.js'
 
 const GEOSPATIAL_FIELD_SELECTOR = '.app-geospatial-field'
 const MAP_FIELDS = [
@@ -177,7 +178,7 @@ export async function initialiseComponentMaps() {
     )
     return options
   }
-  const config = { apiPath: '/api', assetPath: '/public/assets' }
+  const config = { apiPath: '/api', assetPath: '/public/assets', workerPath: MAP_WORKER_PATH }
 
   // Each engine helper copies the default synchronously; keep native indices for saved URL views.
   try {

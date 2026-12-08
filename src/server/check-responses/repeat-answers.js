@@ -18,9 +18,10 @@ import { getNumberFieldInputs } from '../common/helpers/state/persist-formatting
 
 const NOT_PROVIDED = 'Not provided'
 
-function renderAnswerValue(field, itemState) {
+function renderAnswerValue(field, itemState, translator) {
   if (field instanceof CheckboxesField || field instanceof FileUploadField) {
-    const html = markdown.parse(escapeText(getAnswerMarkdown(field, itemState)), { async: false }).trim()
+    const answer = getAnswerMarkdown(field, itemState, { format: 'summary' }, translator)
+    const html = markdown.parse(escapeText(answer), { async: false }).trim()
     return html ? { html } : { text: NOT_PROVIDED }
   }
 
@@ -28,12 +29,10 @@ function renderAnswerValue(field, itemState) {
     return renderMultilineAnswer(field.getContextValueFromState(itemState)?.join('\n'))
   }
 
-  if (field instanceof EastingNorthingField || field instanceof LatLongField) {
-    return renderMultilineAnswer(field.getContextValueFromState(itemState))
-  }
-
-  const text = field.getDisplayStringFromState(itemState)
-  return field instanceof MultilineTextField ? renderMultilineAnswer(text) : { text: text || NOT_PROVIDED }
+  const text = field.getDisplayStringFromState(itemState, translator)
+  return field instanceof MultilineTextField || field instanceof EastingNorthingField || field instanceof LatLongField
+    ? renderMultilineAnswer(text)
+    : { text: text || NOT_PROVIDED }
 }
 
 function renderMultilineAnswer(text) {
@@ -46,9 +45,10 @@ function renderMultilineAnswer(text) {
  * @param {{ details?: Detail[], checkAnswers?: AnswerSection[] }} viewModel
  * @param {FormContext} context
  * @param {string} returnUrl
+ * @param {FormContext['translator']} [translator]
  * @returns {Map<SummaryListRow, SummaryList[]>}
  */
-export function buildRepeatAnswerCards(viewModel, context, returnUrl) {
+export function buildRepeatAnswerCards(viewModel, context, returnUrl, translator = context.translator) {
   const cardsByRow = new Map()
   viewModel.details?.forEach((detail, sectionIndex) => {
     detail.items?.forEach((item, itemIndex) => {
@@ -70,11 +70,12 @@ export function buildRepeatAnswerCards(viewModel, context, returnUrl) {
         return
       }
 
+      const itemTranslator = translator ?? page.model.createTranslator()
       cardsByRow.set(
         row,
         list.map((itemState, index) => {
           const itemContext = { ...context, relevantState: { ...context.relevantState, ...itemState } }
-          const title = `${evaluateTemplate(page.repeat.options.title, itemContext)} ${index + 1}`
+          const title = `${evaluateTemplate(item.title, itemContext)} ${index + 1}`
           const inputs = getNumberFieldInputs(context.state, page.repeat.options.name, itemState.itemId)
           return {
             card: {
@@ -92,7 +93,7 @@ export function buildRepeatAnswerCards(viewModel, context, returnUrl) {
               }
             },
             rows: fields.map((field) => {
-              const answer = ItemField(page, itemState, field, { path: page.path })
+              const answer = ItemField(page, itemState, field, { path: page.path }, itemTranslator)
               const component = /** @type {{ type: string, options?: { format?: string } } | undefined} */ (
                 context.componentDefMap.get(field.name)
               )
@@ -103,7 +104,9 @@ export function buildRepeatAnswerCards(viewModel, context, returnUrl) {
                   : rawValue
               const formatted = formatNumberAnswer(component, displayValue)
               const value =
-                formatted === undefined ? renderAnswerValue(field, itemState) : { text: formatted || NOT_PROVIDED }
+                formatted === undefined
+                  ? renderAnswerValue(field, itemState, itemTranslator)
+                  : { text: formatted || NOT_PROVIDED }
               return {
                 key: { text: evaluateTemplate(answer.title, itemContext) },
                 value: { ...value, classes: 'app-prose-scope' }

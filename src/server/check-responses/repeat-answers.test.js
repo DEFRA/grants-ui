@@ -19,7 +19,7 @@ const renderPrint = createPageRenderer(import.meta.url, 'print-submitted-applica
 ])
 const normalise = (value) => value.replace(/\s+/g, ' ').trim()
 
-function createSummary({ sections = true, force = false, withHiddenFields = false, hiddenOnly = false, format } = {}) {
+function createSummary({ sections = true, force = false, withHiddenFields = false, privateTankType, format } = {}) {
   const model = new FormModel(
     {
       name: 'Repeat answers test',
@@ -61,7 +61,8 @@ function createSummary({ sections = true, force = false, withHiddenFields = fals
             ...(withHiddenFields
               ? [
                   { type: 'HiddenField', name: 'internal', title: 'Internal answer', options: { required: false } },
-                  { type: 'HiddenField', name: 'blank', title: 'Blank hidden answer', options: { required: false } }
+                  { type: 'HiddenField', name: 'blank', title: 'Blank hidden answer', options: { required: false } },
+                  { type: 'TrackingField', name: 'visited', title: 'Visited first page' }
                 ]
               : []),
             { type: 'TextField', name: 'before', title: 'Before repeats' }
@@ -77,7 +78,8 @@ function createSummary({ sections = true, force = false, withHiddenFields = fals
             ...(withHiddenFields
               ? [
                   { type: 'HiddenField', name: 'internal', title: 'Internal answer', options: { required: false } },
-                  { type: 'HiddenField', name: 'blank', title: 'Blank hidden answer', options: { required: false } }
+                  { type: 'HiddenField', name: 'blank', title: 'Blank hidden answer', options: { required: false } },
+                  { type: 'TrackingField', name: 'recorded', title: 'Recorded repeat item' }
                 ]
               : []),
             { type: 'TextField', name: 'name', title: 'Reservoir name' },
@@ -101,8 +103,8 @@ function createSummary({ sections = true, force = false, withHiddenFields = fals
           section: sections ? 'other' : undefined,
           controller: 'RepeatPageController',
           repeat: { options: { name: 'tanks', title: 'Tank' }, schema: { min: 1, max: 5 } },
-          components: hiddenOnly
-            ? [{ type: 'HiddenField', name: 'tankName', title: 'Tank name' }]
+          components: privateTankType
+            ? [{ type: privateTankType, name: 'tankName', title: 'Tank name' }]
             : [
                 { type: 'TextField', name: 'tankName', title: 'Tank name' },
                 { type: 'CheckboxesField', name: 'tankLinings', title: 'Tank linings', list: 'linings' },
@@ -112,6 +114,12 @@ function createSummary({ sections = true, force = false, withHiddenFields = fals
                   type: 'EastingNorthingField',
                   name: 'tankLocation',
                   title: 'Tank location',
+                  options: { required: false }
+                },
+                {
+                  type: 'LatLongField',
+                  name: 'tankCoordinates',
+                  title: 'Tank coordinates',
                   options: { required: false }
                 }
               ]
@@ -126,13 +134,13 @@ function createSummary({ sections = true, force = false, withHiddenFields = fals
   validateNumberFormats(model.def)
   const state = {
     $$__referenceNumber: 'test-reference',
-    ...(withHiddenFields ? { internal: 'Internal top-level value', blank: null } : {}),
+    ...(withHiddenFields ? { internal: 'Internal top-level value', blank: null, visited: true } : {}),
     before: 'First answer',
     after: 'Last answer',
     reservoirs: [
       {
         itemId: randomUUID(),
-        ...(withHiddenFields ? { internal: 'Internal first item', blank: null } : {}),
+        ...(withHiddenFields ? { internal: 'Internal first item', blank: null, recorded: true } : {}),
         name: 'North reservoir',
         capacity: 0,
         lining: 'clay',
@@ -144,7 +152,7 @@ function createSummary({ sections = true, force = false, withHiddenFields = fals
       },
       {
         itemId: randomUUID(),
-        ...(withHiddenFields ? { internal: 'Internal second item', blank: null } : {}),
+        ...(withHiddenFields ? { internal: 'Internal second item', blank: null, recorded: true } : {}),
         name: 'South reservoir',
         capacity: 200000,
         lining: 'synthetic',
@@ -155,7 +163,7 @@ function createSummary({ sections = true, force = false, withHiddenFields = fals
         notes: null
       }
     ],
-    tanks: [{ itemId: randomUUID(), tankName: 'Rainwater tank' }]
+    tanks: [{ itemId: randomUUID(), tankName: privateTankType === 'TrackingField' ? true : 'Rainwater tank' }]
   }
   const request = {
     method: 'get',
@@ -194,36 +202,43 @@ const renderBoth = (journey) => [
 
 describe('repeat answers on Check answers with the forms engine', () => {
   it.each([false, true])(
-    'hides ordinary and repeated hidden fields with preview=%s without changing engine data',
+    'hides internal and tracking fields on Check answers and print with preview=%s without changing engine data',
     (force) => {
       const journey = createSummary({ withHiddenFields: true, force })
       const originalState = structuredClone(journey.state)
       const originalFields = journey.model.pages.map((page) => [...page.collection.fields])
-      const $ = journey.view()
+      const [$, print] = renderBoth(journey)
 
-      expect($('main').text()).not.toContain('Internal answer')
-      expect($('main').text()).not.toContain('Blank hidden answer')
-      expect($('main').text()).not.toContain('Internal top-level value')
-      expect($('main').text()).not.toContain('Internal first item')
-      expect($('main').text()).not.toContain('Internal second item')
+      for (const main of [$('main'), print('main')]) {
+        expect(main.text()).not.toContain('Internal answer')
+        expect(main.text()).not.toContain('Blank hidden answer')
+        expect(main.text()).not.toContain('Internal top-level value')
+        expect(main.text()).not.toContain('Internal first item')
+        expect(main.text()).not.toContain('Internal second item')
+        expect(main.text()).not.toContain('Visited first page')
+        expect(main.text()).not.toContain('Recorded repeat item')
+      }
       expect($('.govuk-summary-card')).toHaveLength(3)
       expect(normalise($('.check-answers-summary > dl dt').first().text())).toBe('Before repeats')
       expect($('.govuk-summary-card').first().find('.govuk-summary-list__row')).toHaveLength(6)
       expect(journey.state).toEqual(originalState)
       expect(journey.context.relevantState.internal).toBe('Internal top-level value')
       expect(journey.context.relevantState.reservoirs[0].internal).toBe('Internal first item')
+      expect(journey.context.relevantState.visited).toBe(true)
+      expect(journey.context.relevantState.reservoirs[0].recorded).toBe(true)
       expect(journey.model.pages.map((page) => page.collection.fields)).toEqual(originalFields)
     }
   )
 
-  it('omits repeat cards and section headings when every field in them is hidden', () => {
-    const journey = createSummary({ hiddenOnly: true })
-    const $ = journey.view()
-    expect($('.govuk-summary-card')).toHaveLength(2)
-    expect($('main').text()).not.toContain('Other details')
-    expect($('main').text()).not.toContain('Tank name')
-    expect($('main').text()).not.toContain('Tank 1')
-    expect(journey.state.tanks[0].tankName).toBe('Rainwater tank')
+  it.each(['HiddenField', 'TrackingField'])('omits repeat cards and section headings containing only %s', (type) => {
+    const journey = createSummary({ privateTankType: type })
+    for (const $ of renderBoth(journey)) {
+      expect($('.govuk-summary-card')).toHaveLength(2)
+      expect($('main').text()).not.toContain('Other details')
+      expect($('main').text()).not.toContain('Tank name')
+      expect($('main').text()).not.toContain('Tank 1')
+    }
+    expect(journey.state.tanks[0].tankName).toBe(type === 'TrackingField' ? true : 'Rainwater tank')
   })
 
   it('formats each repeated currency answer on Check answers and print without changing saved numbers', () => {
@@ -282,7 +297,14 @@ describe('repeat answers on Check answers with the forms engine', () => {
         .find('dt')
         .map((_, label) => $(label).text().trim())
         .get()
-    ).toEqual(['Tank name', 'Tank linings', 'Tank evidence', 'Tank address (optional)', 'Tank location (optional)'])
+    ).toEqual([
+      'Tank name',
+      'Tank linings',
+      'Tank evidence',
+      'Tank address (optional)',
+      'Tank location (optional)',
+      'Tank coordinates (optional)'
+    ])
     expect(cards.eq(2).text()).toContain('Rainwater tank')
     expect(cards.first().find('.govuk-summary-list__row').last().find('dd').html()).toMatch(
       /First line<br>\s*Second line/
@@ -446,7 +468,9 @@ describe('repeat answers on Check answers with the forms engine', () => {
       tankAddress__town: 'Penrith',
       tankAddress__postcode: 'CA10 1AA',
       tankLocation__easting: 351000,
-      tankLocation__northing: 530000
+      tankLocation__northing: 530000,
+      tankCoordinates__latitude: 51.5,
+      tankCoordinates__longitude: -0.12
     })
 
     const $ = journey.view()
@@ -465,6 +489,10 @@ describe('repeat answers on Check answers with the forms engine', () => {
     expect(answer('Tank location (optional)').html().trim().split('<br>').map(normalise)).toEqual([
       'Easting: 351000',
       'Northing: 530000'
+    ])
+    expect(answer('Tank coordinates (optional)').html().trim().split('<br>').map(normalise)).toEqual([
+      'Latitude: 51.5',
+      'Longitude: -0.12'
     ])
   })
 

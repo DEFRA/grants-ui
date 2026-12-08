@@ -3,9 +3,14 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import nunjucks from 'nunjucks'
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { prepareNunjucksEnvironment } from '@defra/forms-engine-plugin'
 import { map } from '@defra/forms-engine-plugin/shared.js'
 import { processLocation } from './location-map.js'
 import { initialiseComponentMaps } from './component-maps.js'
+import { MAP_WORKER_PATH } from './map-worker-path.js'
+
+vi.unmock('@defra/forms-engine-plugin')
+vi.unmock('@defra/forms-model')
 
 // jsdom has no media queries; supply only the missing browser API.
 vi.hoisted(() => {
@@ -29,7 +34,12 @@ const environment = nunjucks.configure(
   ],
   { autoescape: true }
 )
-const CONFIG = { apiPath: '/api', assetPath: '/public/assets' }
+prepareNunjucksEnvironment(environment, {})
+const CONFIG = {
+  apiPath: '/api',
+  assetPath: '/public/assets',
+  workerPath: MAP_WORKER_PATH
+}
 const UK_VIEW = { center: [-2.421975, 53.825564], zoom: '6' }
 const POSTCODE_CENTER = [-0.1283539, 51.5039908]
 const MARKER_CENTER = [-0.12, 51.5]

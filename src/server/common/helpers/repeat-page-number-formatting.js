@@ -26,8 +26,8 @@ export function enableRepeatNumberFormatting(formRequest) {
   }
 
   const { getListSummaryViewModel } = page
-  page.getListSummaryViewModel = function (request, context, list) {
-    const viewModel = getListSummaryViewModel.call(this, request, context, list)
+  page.getListSummaryViewModel = function (request, context, list, translator) {
+    const viewModel = getListSummaryViewModel.call(this, request, context, list, translator)
     const component = /** @type {{ type: string, options?: { format?: string } } | undefined} */ (
       context.componentDefMap.get(field.name)
     )

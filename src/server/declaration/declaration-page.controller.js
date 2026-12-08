@@ -1,5 +1,7 @@
 import nunjucks from 'nunjucks'
+import Joi from 'joi'
 import { SummaryPageController } from '@defra/forms-engine-plugin/controllers/SummaryPageController.js'
+import { ComponentType } from '@defra/forms-model'
 import { formatSummaryNumberAnswers } from '~/src/server/common/controllers/summary-page.controller.js'
 import {
   getClaimConfirmationPath,
@@ -54,6 +56,12 @@ const answerTransformers = {
  */
 const BASE_DEFAULTS = {
   submitButtonText: 'Confirm and send'
+}
+
+const WOODLAND_HIDDEN_FIELDS = {
+  guidanceRead: 'true',
+  includedAllEligibleWoodland: 'true',
+  applicationConfirmation: 'true'
 }
 
 /**
@@ -120,6 +128,50 @@ export default class DeclarationPageController extends SummaryPageController {
     if (pageDef.section) {
       this.section = model.getSection(pageDef.section)
     }
+
+    const hiddenSchema = Object.fromEntries(
+      Object.entries(this.#getHiddenFields() ?? {}).map(([name, value]) => [name, Joi.valid(value).required()])
+    )
+
+    // The summary collection replaces the question collection, including its
+    // POST schema. Validate components without retaining transport fields.
+    this.collection.formSchema = this.collection.formSchema
+      .keys({ ...hiddenSchema, crumb: Joi.any().strip(), action: Joi.any().strip() })
+      .prefs({ stripUnknown: true })
+  }
+
+  getFormParams() {
+    // An engine action such as "send" skips component validation. A custom
+    // Declaration POST always validates before submitting to GAS.
+    return {}
+  }
+
+  /**
+   * @param {FormContextRequest | undefined} request
+   * @param {FormContext['state']} state
+   */
+  getFormDataFromState(request, state) {
+    const payload = super.getFormDataFromState(request, state)
+    if (request?.method === 'post') {
+      for (const { name, type } of this.collection.fields) {
+        if (type === ComponentType.DeclarationField) {
+          // Match the form's unchecked input instead of reusing a saved confirmation.
+          payload[name] = 'unchecked'
+        }
+      }
+    }
+    return payload
+  }
+
+  /**
+   * @param {Record<string, unknown> | undefined} [config]
+   * @returns {Record<string, string> | undefined}
+   */
+  #getHiddenFields(config = this.getPageConfig()) {
+    if (this.viewName === 'woodland-declaration-page.html') {
+      return WOODLAND_HIDDEN_FIELDS
+    }
+    return /** @type {DeclarationContent['hiddenFields']} */ (config?.hiddenFields)
   }
 
   /**
@@ -159,11 +211,9 @@ export default class DeclarationPageController extends SummaryPageController {
   buildDeclarationContent() {
     const config = this.getPageConfig()
 
-    if (!config) {
-      return { ...UNCONFIGURED_DEFAULTS }
-    }
-
-    return { ...BASE_DEFAULTS, ...config }
+    const defaults = config ? BASE_DEFAULTS : UNCONFIGURED_DEFAULTS
+    const hiddenFields = this.#getHiddenFields(config)
+    return { ...defaults, ...config, ...(hiddenFields && { hiddenFields }) }
   }
 
   /**
@@ -269,8 +319,7 @@ export default class DeclarationPageController extends SummaryPageController {
   buildApplicationData(request, context) {
     const { state, relevantState, referenceNumber, payload } = context
 
-    // Include form fields from declaration page and convert to booleans as appropriate
-    const { action, consentOptional, ...rest } = payload
+    const { crumb, action, consentOptional, ...fields } = payload
     /** @param {unknown} value */
     const toBoolean = (value) => {
       if (value === 'true') {
@@ -281,7 +330,12 @@ export default class DeclarationPageController extends SummaryPageController {
       }
       return value
     }
-    const declarationPayload = Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, toBoolean(value)]))
+    const declarationPayload = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, toBoolean(value)]))
+    for (const { name, type } of this.collection.fields) {
+      if (type === ComponentType.DeclarationField) {
+        declarationPayload[name] = state[name]
+      }
+    }
 
     const identifiers = this.buildIdentifiers(request, context)
 
@@ -505,6 +559,12 @@ export default class DeclarationPageController extends SummaryPageController {
 
       if (errors?.length) {
         return h.view(this.viewName, { ...this.getSummaryViewModel(request, context), errors })
+      }
+
+      const hiddenFields = this.#getHiddenFields()
+      if (hiddenFields && context.errors?.some(({ name }) => Object.hasOwn(hiddenFields, name))) {
+        // The posted hidden values no longer match this version of the declaration.
+        return this.proceed(request, h, this.path)
       }
 
       const cacheService = getFormsCacheService(request.server)

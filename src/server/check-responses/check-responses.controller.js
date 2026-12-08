@@ -381,10 +381,11 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
    * Builds the view model for the page
    * @param {FormContextRequest} request
    * @param {FormContext} context
+   * @param {FormContext['translator']} [translator]
    * @returns {SummaryViewModel} The view model
    */
-  getSummaryViewModel(request, context) {
-    const viewModel = super.getSummaryViewModel(request, context)
+  getSummaryViewModel(request, context, translator) {
+    const viewModel = super.getSummaryViewModel(request, context, translator)
 
     const { pageDef } = this
 
@@ -393,7 +394,7 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
 
     this.#excludeCheckDetailsEntries(viewModel)
     const excludedAnswerRows = this.#getExcludedAnswerRows(viewModel)
-    const repeatCards = buildRepeatAnswerCards(viewModel, context, this.getHref(this.path))
+    const repeatCards = buildRepeatAnswerCards(viewModel, context, this.getHref(this.path), translator)
     const state = /** @type {Record<string, any>} */ (/** @type {unknown} */ (context?.state ?? {}))
     const hasLandAndActionsSummary = this.#applyLandParcels(viewModel, state)
     this.#appendAdditionalSections(

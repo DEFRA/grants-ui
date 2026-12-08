@@ -1,6 +1,7 @@
 {% extends baseLayoutPath %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
 
 {% block content %}
   <div class="govuk-grid-row">
@@ -32,9 +33,12 @@
           {{ declaration | safe }}
         {% endif %}
 
-        <button data-prevent-double-click="true" class="govuk-button" data-module="govuk-button">
-          {{ "Accept and send" if declaration else "Send" }}
-        </button>
+        {{
+          govukButton({
+            text: "Accept and send" if declaration else "Send",
+            preventDoubleClick: true
+          })
+        }}
       </form>
     </div>
   </div>
