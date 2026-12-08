@@ -1,3 +1,5 @@
+import { statusCodes } from '../../common/constants/status-codes.js'
+
 /**
  * Generate error response for invalid form slug
  * @param {string} slug - Invalid slug
@@ -21,5 +23,5 @@ export async function generateFormNotFoundResponse(slug, h, options = {}) {
       hideAccountBar: true,
       hidePhaseBanner: true
     })
-    .code(404)
+    .code(statusCodes.notFound)
 }
