@@ -85,7 +85,7 @@
   {{ govukServiceNavigation({ serviceName: serviceName, serviceUrl: serviceUrl, navigation: navigation }) }}
 
   {% if not hidePhaseBanner %}
-    <div class="govuk-width-container">
+    <section class="govuk-width-container" aria-label="Service phase">
       {% if feedbackSurveyUrl %}
         {{
           govukPhaseBanner({
@@ -105,7 +105,7 @@
           })
         }}
       {% endif %}
-    </div>
+    </section>
   {% endif %}
 
   {% if not hideAccountBar %}

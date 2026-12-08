@@ -103,6 +103,17 @@ describe.each(['layouts/page.njk', 'layouts/dxt-form.njk'])('%s branding phases'
     )
   })
 
+  test('renders the Beta notice and account bar inside named landmarks', () => {
+    const $ = renderPage({
+      layout,
+      environmentBanner: buildEnvironmentBannerConfig('test'),
+      accountBar: { sbi: '800000602' }
+    })
+
+    expect($('section[aria-label="Service phase"] > .govuk-phase-banner')).toHaveLength(1)
+    expect($('section[aria-label="Your account"] > .defra-account-bar')).toHaveLength(1)
+  })
+
   describe('service navigation links', () => {
     test.each([undefined, false, 'true', true])('renders the applications link only when enabled (%j)', (enabled) => {
       const $ = renderPage({
