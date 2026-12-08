@@ -532,6 +532,18 @@ describe('auth router - /auth/sign-in-oidc', () => {
     }
   })
 
+  it('renders the 401 error page when the OIDC callback is not authenticated', async () => {
+    const server = await buildServer({ authenticated: false })
+    try {
+      const response = await server.inject({ url: '/auth/sign-in-oidc?state=xyz' })
+
+      expect(response.statusCode).toBe(401)
+      expect(response.payload).toContain('You are not able to complete this grant application')
+    } finally {
+      await server.stop()
+    }
+  })
+
   it('redirects to /home when no return URL was provided', async () => {
     const server = await buildServer({ credentials: bellCredentials() })
     try {
