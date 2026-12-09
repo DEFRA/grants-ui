@@ -89,6 +89,20 @@ const announce = (value) => {
   }
 }
 
+/** @param {Element} panel */
+function initialiseDetailRows(panel) {
+  if (panel.querySelector('[data-parcel-actions-row]')) {
+    return
+  }
+  const rows = document.getElementById('parcel-detail-rows')
+  const noActions = document.getElementById('parcel-no-actions')
+  if (rows instanceof window.HTMLTemplateElement && noActions instanceof window.HTMLTemplateElement) {
+    const detailRows = rows.content.querySelector('dl')?.children ?? []
+    panel.querySelector('dl')?.append(...Array.from(detailRows, (row) => row.cloneNode(true)))
+    panel.append(noActions.content.cloneNode(true))
+  }
+}
+
 /**
  * Update the selected parcel's information without moving keyboard focus.
  * @param {string} parcelId
@@ -100,6 +114,7 @@ function renderParcelListDetails(parcelId, notice, statusText = ERROR_MESSAGE) {
   if (!panel) {
     return
   }
+  initialiseDetailRows(panel)
   renderPanel(panel, notice, statusText)
   announce(
     notice ? [actionCountText(notice.actionCount), requirementsText(notice)].filter(Boolean).join(' ') : statusText

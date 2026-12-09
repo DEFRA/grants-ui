@@ -6,23 +6,25 @@
 
 {% block bodyStart %}
   {# Apply the layout before any visible content, independently of the deferred modules. #}
-  <script nonce="{{ cspNonce }}">
-    ;(function () {
-      var isMap = true
-      try {
-        isMap = window.localStorage.getItem('grants-ui-parcel-view') !== 'list'
-      } catch {
-        // Match the toggle's default when storage is unavailable.
-      }
-      document.body.classList.toggle('map-select-parcel--map', isMap)
-      window.addEventListener('load', function () {
-        // Keep the native list usable if the page modules failed to enhance it.
-        if (document.getElementById('parcel-view-toggle-container').hidden) {
-          document.body.classList.remove('map-select-parcel--map')
+  {% if not showParcelList %}
+    <script nonce="{{ cspNonce }}">
+      ;(function () {
+        var isMap = true
+        try {
+          isMap = window.localStorage.getItem('grants-ui-parcel-view') !== 'list'
+        } catch {
+          // Match the toggle's default when storage is unavailable.
         }
-      })
-    })()
-  </script>
+        document.body.classList.toggle('map-select-parcel--map', isMap)
+        window.addEventListener('load', function () {
+          // Keep the native list usable if the page modules failed to enhance it.
+          if (document.getElementById('parcel-view-toggle-container').hidden) {
+            document.body.classList.remove('map-select-parcel--map')
+          }
+        })
+      })()
+    </script>
+  {% endif %}
   {{ super() }}
 {% endblock %}
 
@@ -127,7 +129,7 @@
                   <tr class="govuk-table__row">
                     <th scope="row" class="govuk-table__header govuk-!-font-weight-regular">Available land parcels</th>
                     <td class="govuk-table__cell govuk-table__cell--numeric" id="parcel-map-total-count">
-                      {{ parcels.length }}
+                      {{ parcelRange.total if parcelRange else parcels.length }}
                     </td>
                   </tr>
                   <tr class="govuk-table__row">

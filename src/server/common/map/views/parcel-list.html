@@ -1,12 +1,59 @@
 {% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "govuk/components/pagination/macro.njk" import govukPagination %}
+
+{% macro parcelDetails(area, includeActions = true) %}
+  <dl class="govuk-summary-list govuk-!-font-size-16">
+    {% if area is defined %}
+      <div class="govuk-summary-list__row">
+        <dt class="govuk-summary-list__key">Total area</dt>
+        <dd class="govuk-summary-list__value">{{ area }}</dd>
+      </div>
+    {% endif %}
+    {% if includeActions %}
+      <div class="govuk-summary-list__row" data-parcel-actions-row hidden>
+        <dt class="govuk-summary-list__key">Available actions</dt>
+        <dd class="govuk-summary-list__value" data-parcel-action-count></dd>
+      </div>
+      <div class="govuk-summary-list__row" data-parcel-details-status hidden>
+        <dt class="govuk-summary-list__key">Available actions</dt>
+        <dd class="govuk-summary-list__value" data-parcel-details-status-text></dd>
+      </div>
+      <div class="govuk-summary-list__row" data-parcel-requirements-row hidden>
+        <dt class="govuk-summary-list__key">Requirements</dt>
+        <dd class="govuk-summary-list__value">
+          <p class="govuk-body govuk-!-font-size-16 govuk-!-margin-bottom-1" data-parcel-requirements-intro></p>
+          <ul
+            class="govuk-list govuk-list--bullet govuk-!-font-size-16 govuk-!-margin-bottom-0"
+            data-parcel-requirements-list
+          ></ul>
+        </dd>
+      </div>
+    {% endif %}
+  </dl>
+{% endmacro %}
+{% macro parcelNoActions() %}
+  <p class="govuk-inset-text govuk-!-font-size-16" data-parcel-no-actions hidden>
+    There are no actions available for this land parcel. Select another land parcel to continue.
+  </p>
+{% endmacro %}
 
 <fieldset
   class="govuk-fieldset parcel-list"
   id="land-parcels"
   tabindex="-1"
+  {% if showParcelList %}data-show-list{% endif %}
   aria-describedby="{{ ('parcel-selection-hint ' + (errorDescribedByIds | join(' '))) if errors and errors.length else 'parcel-selection-hint' }}"
 >
   <legend class="govuk-fieldset__legend govuk-visually-hidden">{{ pageTitle }}</legend>
+  {% if parcelRange.total %}
+    <p class="govuk-body" id="parcel-range" tabindex="-1">
+      Showing {{ parcelRange.first }} to {{ parcelRange.last }} of {{ parcelRange.total }} parcels
+    </p>
+  {% endif %}
+  {% if parcelPagination %}
+    <input type="hidden" name="parcelView" value="list" />
+    <p class="govuk-body" id="carried-parcel-summary" hidden>Selected on other pages: <span></span></p>
+  {% endif %}
   {% set controlClass = "govuk-checkboxes" if multiSelect else "govuk-radios" %}
   <div class="{{ controlClass }}">
     {% for parcel in parcels %}
@@ -41,36 +88,33 @@
         </div>
         {# JavaScript reveals details and associates them with the selected input. #}
         <div class="parcel-list-details" id="{{ inputId }}-details" data-parcel-details="{{ parcel.id }}" hidden>
-          <dl class="govuk-summary-list govuk-!-font-size-16">
-            <div class="govuk-summary-list__row">
-              <dt class="govuk-summary-list__key">Total area</dt>
-              <dd class="govuk-summary-list__value">{{ parcel.area }}</dd>
-            </div>
-            <div class="govuk-summary-list__row" data-parcel-actions-row hidden>
-              <dt class="govuk-summary-list__key">Available actions</dt>
-              <dd class="govuk-summary-list__value" data-parcel-action-count></dd>
-            </div>
-            <div class="govuk-summary-list__row" data-parcel-details-status hidden>
-              <dt class="govuk-summary-list__key">Available actions</dt>
-              <dd class="govuk-summary-list__value" data-parcel-details-status-text></dd>
-            </div>
-            <div class="govuk-summary-list__row" data-parcel-requirements-row hidden>
-              <dt class="govuk-summary-list__key">Requirements</dt>
-              <dd class="govuk-summary-list__value">
-                <p class="govuk-body govuk-!-font-size-16 govuk-!-margin-bottom-1" data-parcel-requirements-intro></p>
-                <ul
-                  class="govuk-list govuk-list--bullet govuk-!-font-size-16 govuk-!-margin-bottom-0"
-                  data-parcel-requirements-list
-                ></ul>
-              </dd>
-            </div>
-          </dl>
-          <p class="govuk-inset-text govuk-!-font-size-16" data-parcel-no-actions hidden>
-            There are no actions available for this land parcel. Select another land parcel to continue.
-          </p>
+          {{ parcelDetails(parcel.area, not parcelPagination) }}
+          {% if not parcelPagination %}{{ parcelNoActions() }}{% endif %}
         </div>
       </div>
     {% endfor %}
   </div>
+  {% if parcelPagination %}
+    <template id="parcel-detail-rows">{{ parcelDetails() }}</template>
+    <template id="parcel-no-actions">{{ parcelNoActions() }}</template>
+    <div id="parcel-pagination-links" data-page-size="{{ parcelPagination.pageSize }}" hidden>
+      {{
+        govukPagination({
+          landmarkLabel: "Land parcel pagination",
+          previous: { href: "?parcelPage=1" },
+          next: { href: "?parcelPage=1" },
+          items: [
+            { number: 1, href: "?parcelPage=1" },
+            { ellipsis: true },
+            { number: 2, href: "?parcelPage=2" },
+            { number: 3, href: "?parcelPage=3" },
+            { number: 4, href: "?parcelPage=4" },
+            { ellipsis: true },
+            { number: 5, href: "?parcelPage=5" }
+          ]
+        })
+      }}
+    </div>
+  {% endif %}
 </fieldset>
 <output class="govuk-visually-hidden" id="parcel-list-status"></output>
