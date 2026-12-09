@@ -96,6 +96,23 @@ function updatePageTitle(originalTitle, page, lastPage, isMap) {
   document.title = isMap ? originalTitle : listTitle
 }
 
+/** @param {number} page @param {boolean} isMap @param {boolean} wasMap */
+function updateViewUrl(page, isMap, wasMap) {
+  if (isMap === wasMap) {
+    return
+  }
+
+  const url = new URL(window.location.href)
+  if (isMap) {
+    url.searchParams.delete('parcelPage')
+  } else {
+    url.searchParams.set('parcelPage', String(page))
+  }
+  if (url.href !== window.location.href) {
+    window.history.replaceState(window.history.state, '', url)
+  }
+}
+
 /** @param {HTMLElement} list */
 function updateSelectionSummary(list) {
   const summary = document.getElementById('carried-parcel-summary')
@@ -178,6 +195,7 @@ export function initParcelListPagination(list, focusedInput) {
   return {
     updateSelection,
     setMap(/** @type {boolean} */ active) {
+      updateViewUrl(page, active, isMap)
       isMap = active
       updateTitle()
     }
