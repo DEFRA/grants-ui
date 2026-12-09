@@ -675,6 +675,18 @@ describe('parcel map and list views', () => {
     expect(details.querySelector('[data-parcel-actions-row]')).not.toBeNull()
   })
 
+  it('opens the page containing the preselected parcel when there is no explicit page number', () => {
+    setup({
+      showParcelList: true,
+      parcelRange: { first: 1, last: 2, total: 2 },
+      parcelPagination: { pageSize: 1 },
+      selectedParcelIds: [PARCEL_B]
+    })
+
+    expect(radio(PARCEL_B).closest('.parcel-list-item').hidden).toBe(false)
+    expect(submittedIds()).toEqual([PARCEL_B])
+  })
+
   it('keeps checkbox selections between pages, after history navigation and when switching views', () => {
     window.history.replaceState(null, '', '/?parcelPage=2')
     const page = setup({

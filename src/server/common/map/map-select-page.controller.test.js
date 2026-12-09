@@ -241,15 +241,27 @@ describe('MapSelectPageController', () => {
       )
     })
 
-    it('omits selectedParcelIds, so the view renders no pre-filled hidden inputs', async () => {
+    it('starts a fresh selection without preselecting the last parcel from state', async () => {
       const h = makeH()
 
-      await makeController().handleGet(makeRequest(), makeContext(), h)
+      await makeController().handleGet(makeRequest(), makeContext({ selectedParcelId: 'SD7148-9160' }), h)
 
       expect(h.view).toHaveBeenCalledWith(
         'map-select-parcel',
         expect.not.objectContaining({ selectedParcelIds: expect.anything() })
       )
+    })
+
+    it.each([
+      ['SD7148-9160', ['SD7148-9160']],
+      ['SD7148-9999', undefined]
+    ])('only preselects the requested parcel %s if it is available', async (parcelId, selectedParcelIds) => {
+      const h = makeH()
+      const request = { ...makeRequest(), query: { parcelId } }
+
+      await makeController().handleGet(request, makeContext(), h)
+
+      expect(h.view.mock.lastCall[1].selectedParcelIds).toEqual(selectedParcelIds)
     })
 
     it('passes the grant journey enabled actions to the map view', async () => {

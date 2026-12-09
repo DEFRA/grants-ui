@@ -98,7 +98,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @param {FormResponseToolkit} h
    */
   handleGet(request, context, h) {
-    return this.renderSelection(request, context, h)
+    return this.renderSelection(request, context, h, { requestedParcelId: request.query?.parcelId })
   }
 
   /**
@@ -142,12 +142,14 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @param {string} totalArea
    * @param {Record<string, unknown> & {errors: Array<Record<string, unknown>>}} extra
    */
-  buildParcelPage(request, context, parcels, totalArea, { errors, ...extra }) {
+  buildParcelPage(request, context, parcels, totalArea, { errors, requestedParcelId, ...extra }) {
     const total = parcels.length
     const paginated = total > this.parcelPageSize
     const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
+    const requestedParcel = parcels.find(({ id }) => id === requestedParcelId)
     return this.buildViewModel(request, context, {
       ...extra,
+      ...(requestedParcel && { selectedParcelIds: [requestedParcel.id] }),
       parcels,
       totalArea,
       parcelRange: { first: total ? 1 : 0, last: total, total },

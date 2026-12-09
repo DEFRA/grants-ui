@@ -15,9 +15,13 @@ function pageQuery(number) {
   return `?${query}`
 }
 
-/** @param {number} lastPage */
-function pageFromUrl(lastPage) {
-  const number = Number(new URLSearchParams(window.location.search).get('parcelPage'))
+/** @param {number} lastPage @param {number} defaultPage */
+function pageFromUrl(lastPage, defaultPage) {
+  const value = new URLSearchParams(window.location.search).get('parcelPage')
+  if (value === null) {
+    return defaultPage
+  }
+  const number = Number(value)
   return Number.isSafeInteger(number) && number >= 1 && number <= lastPage ? number : 1
 }
 
@@ -117,6 +121,8 @@ export function initParcelListPagination(list, focusedInput) {
   const form = list.closest('form')
   const pageSize = Number(pagination.dataset.pageSize)
   const lastPage = Math.ceil(rows.length / pageSize)
+  const selectedRow = list.querySelector('input[name="landParcels"]:checked')?.closest('.parcel-list-item')
+  const defaultPage = selectedRow ? Math.floor(rows.indexOf(selectedRow) / pageSize) + 1 : 1
   const originalTitle = document.title
   const renderControls = createPaginationControls(pagination)
   let page = 1
@@ -151,7 +157,7 @@ export function initParcelListPagination(list, focusedInput) {
     range.focus()
   })
   window.addEventListener('popstate', () => {
-    const destination = pageFromUrl(lastPage)
+    const destination = pageFromUrl(lastPage, defaultPage)
     if (destination !== page) {
       renderPage(destination)
       if (!isMap) {
@@ -161,8 +167,9 @@ export function initParcelListPagination(list, focusedInput) {
   })
 
   const focusedRow = focusedInput?.closest('.parcel-list-item')
-  const initialPage = focusedRow ? Math.floor(rows.indexOf(focusedRow) / pageSize) + 1 : pageFromUrl(lastPage)
-  if (initialPage !== pageFromUrl(lastPage)) {
+  const urlPage = pageFromUrl(lastPage, defaultPage)
+  const initialPage = focusedRow ? Math.floor(rows.indexOf(focusedRow) / pageSize) + 1 : urlPage
+  if (focusedRow && initialPage !== urlPage) {
     window.history.replaceState(null, '', pageQuery(initialPage))
   }
   renderPage(initialPage)
