@@ -74,7 +74,11 @@ export default class SelectActionsPageController extends SelectActionsBasePageCo
     quantityErrorsByCode ??= {}
     parcel ??= { sheetId: '', parcelId: '' }
     const fromConfirmLandAndActions = isFromConfirmLandAndActions(request)
-    const baseSelectLandParcelPath = this.getHref(this.getPreviousPagePath())
+    const previousPage = this.getHref(this.getPreviousPagePath())
+    const { selectedLandParcel } = this.resolveParcelContext(request)
+    const baseSelectLandParcelPath = selectedLandParcel
+      ? `${previousPage}?parcelId=${encodeURIComponent(selectedLandParcel)}`
+      : previousPage
     const selectLandParcelPath = fromConfirmLandAndActions
       ? withConfirmLandAndActionsOrigin(baseSelectLandParcelPath)
       : baseSelectLandParcelPath

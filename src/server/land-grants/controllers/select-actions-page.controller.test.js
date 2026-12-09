@@ -226,7 +226,9 @@ describe('SelectActionsPageController', () => {
       const [, viewModel] = mockH.view.mock.calls[0]
       expect(viewModel.cancelHref).toBe('/confirm-land-and-actions')
       expect(viewModel.hideParcelChange).toBe(false)
-      expect(viewModel.selectLandParcelPath).toBe('/select-land-parcel?origin=confirm-land-and-actions')
+      expect(viewModel.selectLandParcelPath).toBe(
+        '/select-land-parcel?parcelId=sheet1-parcel1&origin=confirm-land-and-actions'
+      )
     })
 
     test('should hide the parcel Change link when opened by Change or Add more actions on confirmation', async () => {
@@ -249,7 +251,7 @@ describe('SelectActionsPageController', () => {
       const [, viewModel] = mockH.view.mock.calls[0]
       expect(viewModel.cancelHref).toBeUndefined()
       expect(viewModel.hideParcelChange).toBe(false)
-      expect(viewModel.selectLandParcelPath).toBe('/select-land-parcel')
+      expect(viewModel.selectLandParcelPath).toBe('/select-land-parcel?parcelId=sheet1-parcel1')
     })
 
     test('should return an empty pageConsents array when no action requires SSSI consent or HEFER', async () => {
