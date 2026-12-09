@@ -2,12 +2,16 @@ import diagnosticsChannel from 'node:diagnostics_channel'
 import { getTraceId } from '@defra/hapi-tracing'
 import { config } from '~/src/config/config.js'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
+import { isCdpHttpsUrl } from '~/src/server/common/helpers/http/cdp-url.js'
 
 /**
  * The services that receive the tracing header, by name, with the config key
  * holding each one's endpoint: the internal (CDP) services plus Defra ID.
  * Other third-party services (Entra, OS, AWS) are deliberately absent: the
- * header is never sent to them. To trace a new internal service, add it here.
+ * header is never sent to them. Any https `*.cdp-int.defra.cloud` origin is
+ * traced as well, so a CDP service called without a config key here (such as
+ * a `cdpService` configured for an API invocation) needs no entry. To trace a
+ * new internal service reached through another URL, add it here.
  * @type {Readonly<Record<string, string>>}
  */
 export const TRACED_ENDPOINT_CONFIG_KEYS = Object.freeze({
@@ -55,11 +59,17 @@ const resolveTracedServices = () =>
   }))
 
 /**
+ * @param {string} origin
+ * @returns {boolean} Whether the origin is a configured traced service or a CDP-hosted service
+ */
+const isTracedOrigin = (origin) => settings.tracedOrigins.has(origin) || isCdpHttpsUrl(origin)
+
+/**
  * @param {string | null} origin
  * @returns {string | null} The trace id to send to this origin, if any
  */
 const traceIdFor = (origin) => {
-  if (!origin || !settings.header || !settings.tracedOrigins.has(origin)) {
+  if (!origin || !settings.header || !isTracedOrigin(origin)) {
     return null
   }
   return getTraceId() || null
@@ -108,7 +118,8 @@ export const onHttpClientRequestCreated = (message) => {
 
 /**
  * Forwards the tracing header (by default `x-cdp-request-id`) of the current
- * request on every outgoing HTTP call to a configured traced service, made
+ * request on every outgoing HTTP call to a configured traced service or a
+ * CDP-hosted (https `*.cdp-int.defra.cloud`) service, made
  * with fetch/undici or node:http. Calls outside a request carry no header.
  * Logs the resolved allowlist. Safe to call more than once: it subscribes only
  * once and refreshes settings.
