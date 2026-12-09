@@ -1,5 +1,8 @@
 import { formatParcelReference } from '~/src/shared/format-parcel.js'
 
+const PARCEL_PAGE_QUERY_PARAM = 'parcelPage'
+const PARCEL_ROW_SELECTOR = '.parcel-list-item'
+
 /** @param {number} current @param {number} last */
 function pageItems(current, last) {
   const pages = [...new Set([1, current - 1, current, current + 1, last])]
@@ -11,13 +14,13 @@ function pageItems(current, last) {
 /** @param {number} number */
 function pageQuery(number) {
   const query = new URLSearchParams(window.location.search)
-  query.set('parcelPage', String(number))
+  query.set(PARCEL_PAGE_QUERY_PARAM, String(number))
   return `?${query}`
 }
 
 /** @param {number} lastPage @param {number} defaultPage */
 function pageFromUrl(lastPage, defaultPage) {
-  const value = new URLSearchParams(window.location.search).get('parcelPage')
+  const value = new URLSearchParams(window.location.search).get(PARCEL_PAGE_QUERY_PARAM)
   if (value === null) {
     return defaultPage
   }
@@ -104,9 +107,9 @@ function updateViewUrl(page, isMap, wasMap) {
 
   const url = new URL(window.location.href)
   if (isMap) {
-    url.searchParams.delete('parcelPage')
+    url.searchParams.delete(PARCEL_PAGE_QUERY_PARAM)
   } else {
-    url.searchParams.set('parcelPage', String(page))
+    url.searchParams.set(PARCEL_PAGE_QUERY_PARAM, String(page))
   }
   if (url.href !== window.location.href) {
     window.history.replaceState(window.history.state, '', url)
@@ -118,7 +121,7 @@ function updateSelectionSummary(list) {
   const summary = document.getElementById('carried-parcel-summary')
   const text = summary?.querySelector('span')
   if (summary && text) {
-    const references = [...list.querySelectorAll('.parcel-list-item[hidden] input:checked')]
+    const references = [...list.querySelectorAll(`${PARCEL_ROW_SELECTOR}[hidden] input:checked`)]
       .map((input) => formatParcelReference(/** @type {HTMLInputElement} */ (input).value))
       .join(', ')
     summary.hidden = !references
@@ -134,11 +137,11 @@ export function initParcelListPagination(list, focusedInput) {
     return null
   }
 
-  const rows = [...list.querySelectorAll('.parcel-list-item')]
+  const rows = [...list.querySelectorAll(PARCEL_ROW_SELECTOR)]
   const form = list.closest('form')
   const pageSize = Number(pagination.dataset.pageSize)
   const lastPage = Math.ceil(rows.length / pageSize)
-  const selectedRow = list.querySelector('input[name="landParcels"]:checked')?.closest('.parcel-list-item')
+  const selectedRow = list.querySelector('input[name="landParcels"]:checked')?.closest(PARCEL_ROW_SELECTOR)
   const defaultPage = selectedRow ? Math.floor(rows.indexOf(selectedRow) / pageSize) + 1 : 1
   const originalTitle = document.title
   const renderControls = createPaginationControls(pagination)
@@ -166,7 +169,7 @@ export function initParcelListPagination(list, focusedInput) {
       return
     }
     event.preventDefault()
-    const destination = Number(new URL(anchor.href).searchParams.get('parcelPage'))
+    const destination = Number(new URL(anchor.href).searchParams.get(PARCEL_PAGE_QUERY_PARAM))
     if (destination !== page) {
       window.history.pushState(null, '', anchor.href)
       renderPage(destination)
@@ -183,7 +186,7 @@ export function initParcelListPagination(list, focusedInput) {
     }
   })
 
-  const focusedRow = focusedInput?.closest('.parcel-list-item')
+  const focusedRow = focusedInput?.closest(PARCEL_ROW_SELECTOR)
   const urlPage = pageFromUrl(lastPage, defaultPage)
   const initialPage = focusedRow ? Math.floor(rows.indexOf(focusedRow) / pageSize) + 1 : urlPage
   if (focusedRow && initialPage !== urlPage) {
