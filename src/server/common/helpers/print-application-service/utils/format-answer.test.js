@@ -13,7 +13,8 @@ describe('formatAnswer', () => {
     test.each([
       ['configured confirmation label', labelled, true, 'I understand there is no guarantee'],
       ['forms engine default label', unlabelled, true, 'I understand and agree'],
-      ['forms engine not provided text', labelled, false, 'Not provided']
+      ['forms engine not provided text', labelled, false, 'Not provided'],
+      ['not provided text for a string answer', labelled, 'true', 'Not provided']
     ])('should return the %s', (_case, component, value, expected) => {
       expect(formatAnswer(component, value)).toBe(expected)
     })

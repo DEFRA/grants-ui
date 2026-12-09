@@ -134,7 +134,7 @@ function formatGeospatial(_component, value) {
 
 /**
  * @param {Component} component
- * @param {boolean} value
+ * @param {unknown} value
  * @returns {string}
  */
 function formatDeclaration(component, value) {
