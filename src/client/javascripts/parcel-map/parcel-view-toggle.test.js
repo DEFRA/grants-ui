@@ -613,9 +613,14 @@ describe('parcel map and list views', () => {
     expect(document.title).toContain('(page 2 of 2)')
     expect(document.querySelector('#carried-parcel-summary').textContent).toContain('SO3757 3184')
 
+    const historyLength = window.history.length
     clickToggle()
     expect(document.title).not.toContain('(page 2 of 2)')
+    expect(window.location.search).toBe('?origin=confirm-land-and-actions')
     clickToggle()
+    expect(window.location.search).toBe('?origin=confirm-land-and-actions&parcelPage=2')
+    expect(window.history.length).toBe(historyLength)
+    expect(list().querySelector('#parcel-range').textContent).toBe('Showing 2 to 2 of 2 parcels')
     document.querySelector('.govuk-pagination__prev a').click()
     expect(radio(PARCEL_A).checked).toBe(true)
     expect(radio(PARCEL_A).closest('.parcel-list-item').hidden).toBe(false)
