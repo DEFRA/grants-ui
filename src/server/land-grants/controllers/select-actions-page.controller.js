@@ -82,8 +82,13 @@ export default class SelectActionsPageController extends SelectActionsBasePageCo
     const selectLandParcelPath = fromConfirmLandAndActions
       ? withConfirmLandAndActionsOrigin(baseSelectLandParcelPath)
       : baseSelectLandParcelPath
+    const viewModel = super.getViewModel(request, context)
+    const hideParcelChange = isChangingActionsFromConfirmLandAndActions(request)
+    const backLink = viewModel.backLink
     return {
-      ...super.getViewModel(request, context),
+      ...viewModel,
+      ...(!hideParcelChange &&
+        backLink?.href === previousPage && { backLink: { ...backLink, href: selectLandParcelPath } }),
       actionFieldName: this.actionFieldName,
       addedActions,
       actionItems: mapActionsToViewModel(actions, addedActions, quantityErrorsByCode, hasErrors),
@@ -91,7 +96,7 @@ export default class SelectActionsPageController extends SelectActionsBasePageCo
       pageConsents: getRequiredActionConsents(actions),
       selectLandParcelPath,
       cancelHref: fromConfirmLandAndActions ? this.getHref(CONFIRM_LAND_AND_ACTIONS_PATH) : undefined,
-      hideParcelChange: isChangingActionsFromConfirmLandAndActions(request),
+      hideParcelChange,
       parcelSummaryList: getParcelSummaryList(parcel.sheetId, parcel.parcelId, parcel.size)
     }
   }
