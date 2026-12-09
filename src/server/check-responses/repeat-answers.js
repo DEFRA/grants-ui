@@ -18,10 +18,9 @@ import { getNumberFieldInputs } from '../common/helpers/state/persist-formatting
 
 const NOT_PROVIDED = 'Not provided'
 
-function renderAnswerValue(field, itemState, translator) {
+function renderAnswerValue(field, itemState) {
   if (field instanceof CheckboxesField || field instanceof FileUploadField) {
-    const answer = getAnswerMarkdown(field, itemState, { format: 'summary' }, translator)
-    const html = markdown.parse(escapeText(answer), { async: false }).trim()
+    const html = markdown.parse(escapeText(getAnswerMarkdown(field, itemState)), { async: false }).trim()
     return html ? { html } : { text: NOT_PROVIDED }
   }
 
@@ -30,10 +29,10 @@ function renderAnswerValue(field, itemState, translator) {
   }
 
   if (field instanceof EastingNorthingField || field instanceof LatLongField) {
-    return renderMultilineAnswer(field.getDisplayStringFromState(itemState, translator))
+    return renderMultilineAnswer(field.getDisplayStringFromState(itemState))
   }
 
-  const text = field.getDisplayStringFromState(itemState, translator)
+  const text = field.getDisplayStringFromState(itemState)
   return field instanceof MultilineTextField ? renderMultilineAnswer(text) : { text: text || NOT_PROVIDED }
 }
 
@@ -71,7 +70,6 @@ export function buildRepeatAnswerCards(viewModel, context, returnUrl) {
         return
       }
 
-      const translator = context.translator ?? page.model.createTranslator()
       cardsByRow.set(
         row,
         list.map((itemState, index) => {
@@ -94,7 +92,7 @@ export function buildRepeatAnswerCards(viewModel, context, returnUrl) {
               }
             },
             rows: fields.map((field) => {
-              const answer = ItemField(page, itemState, field, { path: page.path }, translator)
+              const answer = ItemField(page, itemState, field, { path: page.path })
               const component = /** @type {{ type: string, options?: { format?: string } } | undefined} */ (
                 context.componentDefMap.get(field.name)
               )
@@ -105,9 +103,7 @@ export function buildRepeatAnswerCards(viewModel, context, returnUrl) {
                   : rawValue
               const formatted = formatNumberAnswer(component, displayValue)
               const value =
-                formatted === undefined
-                  ? renderAnswerValue(field, itemState, translator)
-                  : { text: formatted || NOT_PROVIDED }
+                formatted === undefined ? renderAnswerValue(field, itemState) : { text: formatted || NOT_PROVIDED }
               return {
                 key: { text: evaluateTemplate(answer.title, itemContext) },
                 value: { ...value, classes: 'app-prose-scope' }

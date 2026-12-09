@@ -1,4 +1,3 @@
-import { t } from '@defra/forms-engine-plugin/engine/i18n/index.js'
 import { formatNumberAnswer } from '~/src/server/common/helpers/number-formatter.js'
 import { compareParcelReferences } from '~/src/shared/format-parcel.js'
 import { COMPONENT_TYPES, MONTH_NAMES } from '~/src/server/common/helpers/print-application-service/constants.js'
@@ -134,15 +133,12 @@ function formatGeospatial(_component, value) {
 }
 
 /**
- * Reuses the forms engine's Check answers text: the confirmation label (or engine default) or 'Not provided'.
  * @param {Component} component
  * @param {boolean} value
  * @returns {string}
  */
 function formatDeclaration(component, value) {
-  return value === true
-    ? (component.options?.declarationConfirmationLabel ?? t('components.declarationField.defaultLabel', 'en-GB'))
-    : t('components.declarationField.notProvided', 'en-GB')
+  return value === true ? (component.options?.declarationConfirmationLabel ?? 'I understand and agree') : 'Not provided'
 }
 
 /**

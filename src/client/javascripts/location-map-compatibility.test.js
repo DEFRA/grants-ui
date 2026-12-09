@@ -3,7 +3,6 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import nunjucks from 'nunjucks'
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { t } from '@defra/forms-engine-plugin/engine/i18n/index.js'
 import { map } from '@defra/forms-engine-plugin/shared.js'
 import { processLocation } from './location-map.js'
 import { initialiseComponentMaps } from './component-maps.js'
@@ -30,7 +29,6 @@ const environment = nunjucks.configure(
   ],
   { autoescape: true }
 )
-environment.addGlobal('t', (key, options) => t(key, 'en-GB', options))
 const CONFIG = { apiPath: '/api', assetPath: '/public/assets' }
 const UK_VIEW = { center: [-2.421975, 53.825564], zoom: '6' }
 const POSTCODE_CENTER = [-0.1283539, 51.5039908]
