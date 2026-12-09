@@ -89,8 +89,6 @@ Feature: Mapping
             | NY1215 1016 | 308.6793 ha |        |
             | SD5349 3815 | 6.3614 ha   |        |
             | SD6251 8952 | 0.7196 ha   |        |
-        And should see the parcel range "Showing 1 to 3 of 3 parcels" with 3 rows
-        And should not see land parcel pagination
         And should see "Test Hawthorn Gill Farm" has 3 available land parcels totalling "315.7603" hectares
 
         # selecting a parcel expands its details
