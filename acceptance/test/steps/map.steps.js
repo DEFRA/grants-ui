@@ -128,14 +128,3 @@ Then(
     await expect(panel.locator('[data-parcel-requirements-list] li')).toHaveText(expectedItems)
   }
 )
-
-Then('(the user )should see the parcel range {string} with {int} rows', async function (range, count) {
-  const list = this.page.locator('#land-parcels')
-  await expect(list.getByText(range, { exact: true })).toBeVisible()
-  await expect(this.page.locator('.govuk-error-summary')).toHaveCount(0)
-  await expect(list.locator('.parcel-list-item')).toHaveCount(count)
-})
-
-Then('(the user )should not see land parcel pagination', async function () {
-  await expect(this.page.getByRole('navigation', { name: 'Land parcel pagination' })).toHaveCount(0)
-})
