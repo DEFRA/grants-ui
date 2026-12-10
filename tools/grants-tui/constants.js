@@ -18,13 +18,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 export const ROOT = resolve(__dirname, '..', '..')
 export const STATE_FILE = resolve(ROOT, '.grants-ui-cli-state.json')
 
-// The acceptance suite owns the Playwright install + chromium binary; the
-// `gt journey` CLI driver (acceptance/journey-cli.js) reuses them.
-export const ACCEPTANCE_DIR = resolve(ROOT, 'acceptance')
-export const JOURNEY_CLI_SCRIPT = resolve(ACCEPTANCE_DIR, 'journey-cli.js')
-// Journey definitions the runner steps through — one JSON per grant slug.
-export const JOURNEYS_DIR = resolve(ROOT, 'src/server/dev-tools/journey-runner/journeys')
-
 // Applier that (un)publishes the form-definition overrides against the running
 // backend Mongo. It discovers overrides both in the in-repo
 // `compose/config-broker/local-form-definitions` folder and in sibling
@@ -78,8 +71,7 @@ export const SONAR_EXIT = { OK: 0, GATE_FAILED: 1, ERROR: 2 }
 
 // Snyk `test` exit codes: 0 = no vulns, 1 = vulns found, 2 = error, 3 = unsupported.
 export const SNYK = {
-  logFile: resolve(os.tmpdir(), 'grants-tui-snyk.log'),
-  bin: resolve(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'snyk.cmd' : 'snyk')
+  logFile: resolve(os.tmpdir(), 'grants-tui-snyk.log')
 }
 export const SNYK_EXIT = { OK: 0, VULNS: 1, ERROR: 2 }
 

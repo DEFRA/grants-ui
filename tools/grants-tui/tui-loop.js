@@ -40,13 +40,13 @@ import {
   getRunningComposeFiles,
   getRunningAppBaseUrl,
   getRunningServices,
+  getUiBuildRoot,
   journeyBaseUrl
 } from './docker.js'
 import { getSelectedFormDefIds, listOverrideSources } from './form-defs.js'
 import { GAS_DIVIDER, gasStatusSegment, getGasStatus, setGasStatus } from './gas.js'
 import { gasStatusChoices, getGasGrant, listGasApplications, updateGasApplication } from './gas-state.js'
-import { journeySteps, listJourneys } from './journey.js'
-import { journeyCrnOptions, wontCompleteReason } from '../../src/server/dev-tools/journey-runner/journey-meta.js'
+import { journeySteps, listJourneys, loadJourneyMetadata } from './journey.js'
 import { emptyState, getTailscaleShareIds, loadState, saveState } from './cli-state.js'
 import { promptScale, promptText, promptTextWithOptions, radioMenu, setRuntimeStatusLine, toggleMenu } from './tui.js'
 import { tailscaleEnabled, tailscaleSharesStatusSegment, tailscaleStatusSegment } from './tailscale.js'
@@ -574,8 +574,11 @@ export async function handleRefreshExamplesCommand(dryRun) {
     : `${RED}✖${RESET_COLOR}  Example refresh failed — check output above`
 }
 
-/** @param {boolean} dryRun */
-export async function handleChecksCommand(dryRun) {
+/**
+ * @param {boolean} dryRun
+ * @param {string} [buildRoot]
+ */
+export async function handleChecksCommand(dryRun, buildRoot = ROOT) {
   const items = [
     { key: 'format', label: 'format', description: 'Format code and docs with Prettier (updates files)' },
     { key: 'lint', label: 'lint', description: 'Run JavaScript, SCSS and type checks' },
@@ -589,7 +592,7 @@ export async function handleChecksCommand(dryRun) {
     { key: 'snyk', label: 'snyk', description: 'Scan dependencies for vulnerabilities (same as CI)' },
     { key: 'check', label: 'pre-pr check', description: 'All tests, Snyk and a PR-scoped Sonar scan (CI gates)' }
   ]
-  return handleActionSubmenu(items, 'Checks', (selected) => runSelectedCheck(selected, dryRun))
+  return handleActionSubmenu(items, 'Checks', (selected) => runSelectedCheck(selected, dryRun, buildRoot))
 }
 
 /**
@@ -611,6 +614,7 @@ function tailscaleToolDescription(tailscaleContext) {
  */
 export async function handleToolsCommand(dryRun, tailscaleContext = {}) {
   const runningComposeFiles = getRunningComposeFiles()
+  const journeyRoot = runningComposeFiles && getUiBuildRoot({ runningOnly: true, fallback: null })
   const gasRunning =
     (runningComposeFiles?.some((file) => file.endsWith('compose.gas.yml')) ?? false) &&
     getRunningServices().includes('fg-gas-backend')
@@ -624,7 +628,7 @@ export async function handleToolsCommand(dryRun, tailscaleContext = {}) {
       key: 'journey',
       label: 'journey ⇢',
       description: 'Automatically fill a grant journey in the background or watch it in Chrome',
-      disabled: !runningComposeFiles
+      disabled: !journeyRoot
     },
     {
       key: 'gas:state',
@@ -662,7 +666,7 @@ export async function handleToolsCommand(dryRun, tailscaleContext = {}) {
     }
     if (selected === 'state') await inspectState(dryRun)
     if (selected === 'gas:state') return handleGasStateTool(dryRun)
-    if (selected === 'journey') return handleJourneyCommand(dryRun)
+    if (selected === 'journey' && journeyRoot) return handleJourneyCommand(dryRun, journeyRoot)
     if (Object.hasOwn(labels, selected)) {
       const previousRun = getLastRun()
       await runInteractiveAction(selected, [dryRun], labels[selected])
@@ -806,23 +810,24 @@ async function handleActionSubmenu(items, title, runSelected) {
   }
 }
 
-async function runSelectedCheck(selected, dryRun) {
+async function runSelectedCheck(selected, dryRun, buildRoot) {
+  const options = { root: buildRoot }
   const target = TEST_TARGETS.find((item) => `test:${item.key}` === selected)
   if (target) {
-    await runInteractiveAction('test', [target.key, dryRun], `Running ${target.key} tests`)
+    await runInteractiveAction('test', [target.key, dryRun], `Running ${target.key} tests`, options)
     return ''
   }
   if (selected === 'all-tests') {
-    await runInteractiveAction('all-tests', [dryRun], 'Running all tests')
+    await runInteractiveAction('all-tests', [dryRun], 'Running all tests', options)
     return ''
   }
   if (selected === 'lint' || selected === 'format') {
     const label = selected === 'format' ? 'Formatting code and docs' : 'Running lint checks'
-    await runInteractiveAction(selected, [dryRun], label)
+    await runInteractiveAction(selected, [dryRun], label, options)
     return ''
   }
   const handlers = { sonar: handleSonarCommand, snyk: handleSnykCommand, check: handleCheckCommand }
-  return handlers[selected] ? handlers[selected](dryRun) : ''
+  return handlers[selected] ? handlers[selected](dryRun, options) : ''
 }
 
 // ---------------------------------------------------------------------------
@@ -836,7 +841,8 @@ async function runSelectedCheck(selected, dryRun) {
 const CANCEL_HINT = '↑ ↓  navigate    enter → select    esc → cancel'
 
 /**
- * @typedef {{ chosen: string, crn: string | undefined, mode: string | undefined,
+ * @typedef {{ buildRoot: string, metadata: Awaited<ReturnType<typeof loadJourneyMetadata>>,
+ *   steps: ReturnType<typeof journeySteps>, chosen: string, crn: string | undefined, mode: string | undefined,
  *   clearChoice: string | undefined, commonLand: string | undefined, mockNoActions: boolean,
  *   mockWindowClosed: boolean, stop: string | undefined }} JourneyWizardCtx
  */
@@ -846,7 +852,7 @@ const CANCEL_HINT = '↑ ↓  navigate    enter → select    esc → cancel'
  * @param {string[]} journeys
  */
 async function journeyStepSelectJourney(ctx, journeys) {
-  // Select a journey. Annotate each with the CRN it needs (or a warning).
+  const { journeyCrnOptions, wontCompleteReason } = ctx.metadata
   const journeyItems = journeys.map((slug) => {
     const crns = journeyCrnOptions(slug)
     const description = wontCompleteReason(slug)
@@ -858,6 +864,7 @@ async function journeyStepSelectJourney(ctx, journeys) {
   // esc on the first prompt → back to Tools (no message, unlike step 4's decline)
   if (picked === '__quit__') return { type: 'cancel', message: null }
   ctx.chosen = picked
+  ctx.steps = journeySteps(ctx.buildRoot, picked)
   return { type: 'next' }
 }
 
@@ -866,7 +873,7 @@ async function journeyStepCrn(ctx) {
   // Pick the CRN to sign in as. Journeys with more than one known-good CRN
   // prompt; a single option is used automatically (methane has none — the
   // won't-complete acknowledgement below covers it).
-  const crnOptions = journeyCrnOptions(ctx.chosen)
+  const crnOptions = ctx.metadata.journeyCrnOptions(ctx.chosen)
   if (crnOptions.length <= 1) {
     ctx.crn = crnOptions[0]?.crn
     return { type: 'skip' }
@@ -920,7 +927,7 @@ async function journeyStepClear(ctx) {
 async function journeyStepAck(ctx) {
   // For journeys known not to complete (e.g. farm-payments), make the user
   // acknowledge why before running — a selectable confirm, not just a keypress.
-  const wontComplete = wontCompleteReason(ctx.chosen)
+  const wontComplete = ctx.metadata.wontCompleteReason(ctx.chosen)
   if (!wontComplete) return { type: 'skip' }
   const ackItems = [
     { key: 'cancel', label: 'Cancel', description: 'Back to the menu' },
@@ -941,7 +948,7 @@ async function journeyStepCommonLand(ctx) {
   // - so a run can walk the "yes" branch (guidance page + confirmation
   // section) without editing the journey definition file. Only offered for
   // journeys that actually have such a step.
-  if (!journeySteps(ctx.chosen).some((s) => s.overrideKey === 'commonLand')) {
+  if (!ctx.steps.some((s) => s.overrideKey === 'commonLand')) {
     ctx.commonLand = undefined
     return { type: 'skip' }
   }
@@ -977,7 +984,7 @@ async function journeyStepCommonLand(ctx) {
  * @param {JourneyWizardCtx} ctx
  */
 async function journeyStepStop(ctx) {
-  const hasMapStep = journeySteps(ctx.chosen).some((s) => s.type === 'mapParcel')
+  const hasMapStep = ctx.steps.some((s) => s.type === 'mapParcel')
   const stopItems = [
     { key: '__end__', label: 'Run to the end', description: 'Complete the whole journey, unmocked' },
     {
@@ -994,7 +1001,7 @@ async function journeyStepStop(ctx) {
           }
         ]
       : []),
-    ...journeySteps(ctx.chosen).map((s, i) => ({
+    ...ctx.steps.map((s, i) => ({
       key: String(i + 1),
       label: `${i + 1}. ${s.slug}`,
       description: s.name === s.slug ? '' : s.name
@@ -1025,11 +1032,15 @@ const JOURNEY_WIZARD_STEPS = [
  * apply is skipped in whichever direction we're travelling, so back-navigation
  * always lands on the previous *visible* prompt.
  * @param {string[]} journeys
+ * @param {string} buildRoot
  * @returns {Promise<{ cancelled: true, statusLine: string } | { cancelled: false, ctx: JourneyWizardCtx }>}
  */
-async function runJourneyWizard(journeys) {
+async function runJourneyWizard(journeys, buildRoot) {
   /** @type {JourneyWizardCtx} */
   const ctx = {
+    buildRoot,
+    metadata: await loadJourneyMetadata(buildRoot),
+    steps: [],
     chosen: '',
     crn: undefined,
     mode: undefined,
@@ -1067,14 +1078,17 @@ async function runJourneyWizard(journeys) {
   return { cancelled: false, ctx }
 }
 
-/** @param {boolean} dryRun */
-async function handleJourneyCommand(dryRun) {
-  const journeys = listJourneys()
+/**
+ * @param {boolean} dryRun
+ * @param {string} buildRoot
+ */
+async function handleJourneyCommand(dryRun, buildRoot) {
+  const journeys = listJourneys(buildRoot)
   if (!journeys.length) {
     return `${DIM}No journey definitions found${RESET_COLOR}`
   }
 
-  const wizardResult = await runJourneyWizard(journeys)
+  const wizardResult = await runJourneyWizard(journeys, buildRoot)
   if (wizardResult.cancelled) return wizardResult.statusLine
   const { ctx } = wizardResult
 
@@ -1083,6 +1097,7 @@ async function handleJourneyCommand(dryRun) {
     [
       ctx.chosen,
       {
+        buildRoot,
         crn: ctx.crn,
         stop: ctx.stop,
         commonLand: ctx.commonLand,
@@ -1105,9 +1120,8 @@ async function handleJourneyCommand(dryRun) {
     : `${RED}✖${RESET_COLOR}  Journey '${ctx.chosen}' did not complete (exit ${code}) — check output above`
 }
 
-/** @param {boolean} dryRun */
-async function handleSonarCommand(dryRun) {
-  const code = await runInteractiveAction('sonar', [{ dryRun }], 'Running Sonar scan')
+async function handleSonarCommand(dryRun, options) {
+  const code = await runInteractiveAction('sonar', [{ dryRun }], 'Running Sonar scan', options)
 
   const sonarLink = `${DIM}results: ${SONAR.hostUrl}${RESET_COLOR}`
   if (dryRun) return `${DIM}Sonar dry-run complete${RESET_COLOR}`
@@ -1116,18 +1130,16 @@ async function handleSonarCommand(dryRun) {
   return `${RED}✖${RESET_COLOR}  Sonar run error — output: ${SONAR.logFile}`
 }
 
-/** @param {boolean} dryRun */
-async function handleCheckCommand(dryRun) {
-  const code = await runInteractiveAction('check', [dryRun], 'Running pre-pr checks')
+async function handleCheckCommand(dryRun, options) {
+  const code = await runInteractiveAction('check', [dryRun], 'Running pre-pr checks', options)
   if (dryRun) return `${DIM}pre-pr check dry-run complete${RESET_COLOR}`
   return code === 0
     ? `${PURPLE}✔  pre-pr check passed${RESET_COLOR} — ${DIM}${CHECK.logFile}${RESET_COLOR}`
     : `${RED}✖  pre-pr check failed${RESET_COLOR} — summary: ${CHECK.logFile}`
 }
 
-/** @param {boolean} dryRun */
-async function handleSnykCommand(dryRun) {
-  const code = await runInteractiveAction('snyk', [dryRun], 'Running Snyk scan')
+async function handleSnykCommand(dryRun, options) {
+  const code = await runInteractiveAction('snyk', [dryRun], 'Running Snyk scan', options)
 
   if (dryRun) return `${DIM}Snyk dry-run complete${RESET_COLOR}`
   if (code === SNYK_EXIT.OK) return `${PURPLE}✔  Snyk: no vulnerabilities found${RESET_COLOR}`
@@ -1377,7 +1389,7 @@ const COMMAND_HANDLERS = {
   local: (ctx) => handleLocalCommand(ctx.dryRun, ctx.savedState, ctx.containersRunning, ctx.buildRoot),
   'refresh-overrides': (ctx) => handleRefreshOverridesCommand(ctx.dryRun, ctx.buildRoot),
   'refresh-examples': (ctx) => handleRefreshExamplesCommand(ctx.dryRun),
-  checks: (ctx) => handleChecksCommand(ctx.dryRun),
+  checks: (ctx) => handleChecksCommand(ctx.dryRun, ctx.buildRoot),
   tools: (ctx) => handleToolsCommand(ctx.dryRun, ctx),
   down: (ctx) => handleDockerLifecycleCommand('down', ctx.dryRun),
   debug: (ctx) => handleDockerLifecycleCommand('debug', ctx.dryRun),

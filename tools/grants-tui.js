@@ -76,7 +76,7 @@ import {
 } from './grants-tui/constants.js'
 import { validateArgs } from './grants-tui/cli-args.js'
 import { cmdCheck, cmdDebug, cmdDown, cmdReset, cmdRestart, cmdSnyk, cmdUp } from './grants-tui/commands.js'
-import { getRunningServices, journeyBaseUrl } from './grants-tui/docker.js'
+import { getRunningServices, getUiBuildRoot, journeyBaseUrl } from './grants-tui/docker.js'
 import { printHelp } from './grants-tui/help.js'
 import { cmdJourney } from './grants-tui/journey.js'
 import { cmdSonar } from './grants-tui/sonar.js'
@@ -119,8 +119,8 @@ async function main() {
   const command = argv.find((arg) => !arg.startsWith('-')) ?? ''
   const buildRoot = launchWorktree()
 
-  // Source checks run with the checkout's own scripts and configuration.
-  if (buildRoot !== ROOT && ['test', 'sonar', 'snyk', 'check'].includes(command)) {
+  // Sonar and pre-PR checks keep the shared Sonar credentials in this checkout.
+  if (buildRoot !== ROOT && ['test', 'snyk'].includes(command)) {
     await import(pathToFileURL(resolve(buildRoot, 'tools/grants-tui.js')).href)
     return
   }
@@ -128,7 +128,7 @@ async function main() {
   sweepOldLogs()
 
   if (argv.includes('--help') || argv.includes('-h')) {
-    printHelp()
+    printHelp(getUiBuildRoot({ runningOnly: true, fallback: buildRoot }))
     process.exit(0)
   }
 
@@ -251,6 +251,7 @@ async function main() {
     releaseStdin()
     const code = await cmdSonar({
       dryRun,
+      buildRoot,
       down: argv.includes('--down'),
       skipTests: argv.includes('--skip-tests'),
       changed: argv.includes('--changed')
@@ -263,7 +264,7 @@ async function main() {
   }
   if (argv.includes('check')) {
     releaseStdin()
-    process.exit(await cmdCheck(dryRun))
+    process.exit(await cmdCheck(dryRun, buildRoot))
   }
   if (argv.includes('state')) {
     releaseStdin()
@@ -295,6 +296,7 @@ async function main() {
     // 3000. An explicit --base-url always wins.
     const baseUrl = valueOf('--base-url') ?? journeyBaseUrl()
     const opts = {
+      buildRoot: getUiBuildRoot({ runningOnly: true, fallback: buildRoot }),
       crn: valueOf('--crn'),
       stop: valueOf('--stop'),
       parcel: valueOf('--parcel'),
@@ -306,7 +308,7 @@ async function main() {
       clear: argv.includes('--clear'),
       skipInstall: argv.includes('--skip-install')
     }
-    process.exit(cmdJourney(slug, opts, dryRun))
+    process.exit(await cmdJourney(slug, opts, dryRun))
   }
   if (argv.includes('up')) {
     const flaggedAddons = ADDONS.filter((a) => argv.includes(`--${a.key}`)).map((a) => a.key)

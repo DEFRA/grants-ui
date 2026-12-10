@@ -25,6 +25,8 @@ Run `npm link` in the checkout that owns your local stack. From any directory in
 
 To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. If the broker is using another checkout, `gt` recreates it alongside the UI and publishes the new worktree’s examples. `gt refresh-examples` uses the running broker’s worktree regardless of your current directory. In the TUI, choose **worktree**, then **up** or **restart → grants-ui**. The picker applies for that TUI session.
 
+**Checks** (including **format**) use the selected worktree immediately; restarting the UI is not necessary. **Journey** uses the worktree behind the running UI for its journey list, sign-in options, steps and Playwright driver. To run a journey added in another worktree, restart `grants-ui` from that worktree first.
+
 If an older version started a separate Compose project in a worktree, bring that project down from its original checkout before the first shared `gt up`. Both projects use the same host ports.
 
 ### Interactive mode

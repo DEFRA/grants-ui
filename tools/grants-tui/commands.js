@@ -122,13 +122,15 @@ function snykLoggedIn() {
  * required. Streams output and tees it to a log so the interactive menu's
  * screen-clear on return doesn't lose it.
  * @param {boolean} [dryRun]
+ * @param {string} [buildRoot]
  * @returns {number} 0 = clean, 1 = vulnerabilities found, 2 = error
  */
-export function cmdSnyk(dryRun = false) {
+export function cmdSnyk(dryRun = false, buildRoot = ROOT) {
   console.log(`\n  ${DIM}▶${RESET_COLOR}  snyk test  ${DIM}(dependency vulnerability scan)${RESET_COLOR}\n`)
   if (dryRun) return 0
 
-  if (!fs.existsSync(SNYK.bin)) {
+  const bin = resolve(buildRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'snyk.cmd' : 'snyk')
+  if (!fs.existsSync(bin)) {
     console.error(`\n  ${RED}✖${RESET_COLOR}  snyk not installed — run 'npm ci' first.\n`)
     return SNYK_EXIT.ERROR
   }
@@ -142,12 +144,12 @@ export function cmdSnyk(dryRun = false) {
 
   let status
   if (process.platform === 'win32') {
-    const r = spawnSync(SNYK.bin, ['test'], { cwd: ROOT, stdio: 'inherit', encoding: 'utf8' })
+    const r = spawnSync(bin, ['test'], { cwd: buildRoot, stdio: 'inherit', encoding: 'utf8' })
     status = r.status ?? SNYK_EXIT.ERROR
   } else {
     // pipefail keeps snyk's exit code (1 = vulns, 2 = error) rather than tee's 0.
-    const r = spawnSync('bash', ['-c', `set -o pipefail; "${SNYK.bin}" test 2>&1 | tee "${SNYK.logFile}"`], {
-      cwd: ROOT,
+    const r = spawnSync('bash', ['-c', 'set -o pipefail; "$1" test 2>&1 | tee "$2"', 'snyk', bin, SNYK.logFile], {
+      cwd: buildRoot,
       stdio: 'inherit',
       encoding: 'utf8'
     })
@@ -173,17 +175,18 @@ export function cmdSnyk(dryRun = false) {
  * scan — the same gates CI enforces. Runs every step even when an earlier one
  * fails, so a single pass surfaces all problems, then prints a summary.
  * @param {boolean} [dryRun]
+ * @param {string} [buildRoot]
  * @returns {Promise<number>} 0 only when every step passes
  */
-export async function cmdCheck(dryRun = false) {
+export async function cmdCheck(dryRun = false, buildRoot = ROOT) {
   /** @type {{name: string, ok: boolean, log: string}[]} */
   const results = []
   for (const t of TEST_TARGETS) {
-    results.push({ name: `test:${t.key}`, ok: cmdTest(t.key, dryRun) === 0, log: testLogPath(t.key) })
+    results.push({ name: `test:${t.key}`, ok: cmdTest(t.key, dryRun, buildRoot) === 0, log: testLogPath(t.key) })
   }
   results.push(
-    { name: 'snyk', ok: cmdSnyk(dryRun) === SNYK_EXIT.OK, log: SNYK.logFile },
-    { name: 'sonar', ok: (await cmdSonar({ dryRun, changed: true })) === SONAR_EXIT.OK, log: SONAR.logFile }
+    { name: 'snyk', ok: cmdSnyk(dryRun, buildRoot) === SNYK_EXIT.OK, log: SNYK.logFile },
+    { name: 'sonar', ok: (await cmdSonar({ dryRun, buildRoot, changed: true })) === SONAR_EXIT.OK, log: SONAR.logFile }
   )
 
   const failed = results.filter((r) => !r.ok)

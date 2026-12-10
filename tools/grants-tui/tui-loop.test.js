@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import {
   buildMainMenuItems,
@@ -13,11 +16,10 @@ import {
   refreshRuntimeStatus
 } from './tui-loop.js'
 import { getGasGrant, listGasApplications, updateGasApplication } from './gas-state.js'
-import { journeySteps } from './journey.js'
-import { journeyCrnOptions, wontCompleteReason } from '../../src/server/dev-tools/journey-runner/journey-meta.js'
+import { journeySteps, listJourneys, loadJourneyMetadata } from './journey.js'
 import { YELLOW } from './constants.js'
 import { promptText, radioMenu, setRuntimeStatusLine, toggleMenu } from './tui.js'
-import { getRunningComposeFiles, getRunningAppBaseUrl, getRunningServices } from './docker.js'
+import { getRunningComposeFiles, getRunningAppBaseUrl, getRunningServices, getUiBuildRoot } from './docker.js'
 import { getGasStatus } from './gas.js'
 import { getLastRun, runInteractiveAction, setActionMenu } from './actions.js'
 import { viewOutput } from './output.js'
@@ -42,6 +44,7 @@ vi.mock('./docker.js', async (importOriginal) => ({
   getRunningComposeFiles: vi.fn(),
   getRunningServices: vi.fn(),
   getRunningAppBaseUrl: vi.fn(() => 'https://test.example.ts.net'),
+  getUiBuildRoot: vi.fn(),
   journeyBaseUrl: vi.fn(() => 'http://localhost:3000')
 }))
 vi.mock('./gas.js', async (importOriginal) => ({ ...(await importOriginal()), getGasStatus: vi.fn() }))
@@ -55,13 +58,13 @@ vi.mock('./output.js', () => ({ viewOutput: vi.fn() }))
 vi.mock('./state-inspector.js', () => ({ inspectState: vi.fn() }))
 vi.mock('./tailscale-policy.js', () => ({ getTailscaleSharingPolicyStatus: vi.fn() }))
 vi.mock('./journey.js', () => ({
-  listJourneys: () => ['test-grant'],
-  journeySteps: vi.fn(() => [])
+  listJourneys: vi.fn(),
+  journeySteps: vi.fn(),
+  loadJourneyMetadata: vi.fn()
 }))
-vi.mock('../../src/server/dev-tools/journey-runner/journey-meta.js', () => ({
-  journeyCrnOptions: vi.fn(() => [{ crn: 'test-crn', note: 'Test user' }]),
-  wontCompleteReason: vi.fn(() => null)
-}))
+
+const journeyCrnOptions = vi.fn()
+const wontCompleteReason = vi.fn()
 vi.mock('./gas-state.js', async (importOriginal) => ({
   ...(await importOriginal()),
   getGasGrant: vi.fn(),
@@ -207,6 +210,13 @@ beforeEach(() => {
   vi.mocked(radioMenu).mockResolvedValue('__quit__')
   vi.mocked(getRunningComposeFiles).mockReturnValue(null)
   vi.mocked(getRunningServices).mockReturnValue([])
+  vi.mocked(getUiBuildRoot).mockReturnValue(null)
+  vi.mocked(listJourneys).mockReturnValue(['test-grant'])
+  vi.mocked(loadJourneyMetadata).mockResolvedValue({
+    defaultCrn: () => 'test-crn',
+    journeyCrnOptions,
+    wontCompleteReason
+  })
   vi.mocked(getGasStatus).mockResolvedValue('RECEIVED')
   vi.mocked(journeyCrnOptions).mockReturnValue([{ crn: 'test-crn', note: 'Test user' }])
   vi.mocked(wontCompleteReason).mockReturnValue(null)
@@ -506,6 +516,7 @@ test('application state opens the inspector and returns to Tools without startin
 
 test.each(['headless', 'headed'])('journey runs from Tools with arrows only for further prompts (%s)', async (mode) => {
   vi.mocked(getRunningComposeFiles).mockReturnValue(['compose.infra.yml', 'compose.grants-ui.yml'])
+  vi.mocked(getUiBuildRoot).mockReturnValue('/running')
   vi.mocked(journeySteps).mockReturnValue([])
   for (const choice of ['journey', 'test-grant', mode, 'keep', '__end__']) {
     vi.mocked(radioMenu).mockResolvedValueOnce(choice)
@@ -529,6 +540,7 @@ test.each(['headless', 'headed'])('journey runs from Tools with arrows only for 
 
 test.each(['headless', 'headed'])('journey can stop at a selected page in %s mode', async (mode) => {
   vi.mocked(getRunningComposeFiles).mockReturnValue(['compose.infra.yml', 'compose.grants-ui.yml'])
+  vi.mocked(getUiBuildRoot).mockReturnValue('/running')
   vi.mocked(journeySteps).mockReturnValue([
     { slug: 'start', name: 'Start' },
     { slug: 'check-answers', name: 'Check answers' }
@@ -555,6 +567,7 @@ test.each(['headless', 'headed'])('journey can stop at a selected page in %s mod
 
 test('journey with more than one known-good CRN prompts for a choice, and the pick reaches the run', async () => {
   vi.mocked(getRunningComposeFiles).mockReturnValue(['compose.infra.yml', 'compose.grants-ui.yml'])
+  vi.mocked(getUiBuildRoot).mockReturnValue('/running')
   vi.mocked(journeySteps).mockReturnValue([])
   vi.mocked(journeyCrnOptions).mockReturnValue([
     { crn: '9000000608', note: 'happy path' },
@@ -586,6 +599,7 @@ test.each([
   "won't-complete journey shows an acknowledgement prompt, and choosing '%s' %s the run",
   async (choice, shouldRun) => {
     vi.mocked(getRunningComposeFiles).mockReturnValue(['compose.infra.yml', 'compose.grants-ui.yml'])
+    vi.mocked(getUiBuildRoot).mockReturnValue('/running')
     vi.mocked(journeySteps).mockReturnValue([])
     vi.mocked(wontCompleteReason).mockReturnValue(['It stops halfway through.'])
     for (const menuChoice of ['journey', 'test-grant', 'headless', 'keep', choice, ...(shouldRun ? ['__end__'] : [])]) {
@@ -604,6 +618,56 @@ test.each([
     }
   }
 )
+
+test('the journey wizard uses definitions and metadata from the running UI, not the selected worktree', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'gt journey-'))
+  const running = join(directory, 'running UI')
+  const selected = join(directory, 'selected')
+  /** @type {typeof import('./journey.js')} */
+  const journey = await vi.importActual('./journey.js')
+
+  try {
+    for (const [root, slug, step, crn, warning] of [
+      [running, 'worktree-grant', 'worktree-start', '9000000608', 'The running journey stops after sign-in.'],
+      [selected, 'selected-grant', 'selected-start', '9000000609', 'Do not show the selected journey warning.']
+    ]) {
+      const runner = join(root, 'src/server/dev-tools/journey-runner')
+      mkdirSync(join(runner, 'journeys'), { recursive: true })
+      writeFileSync(join(root, 'package.json'), '{"type":"module"}')
+      writeFileSync(join(runner, 'journeys', `${slug}.json`), JSON.stringify([{ slug: step }]))
+      writeFileSync(
+        join(runner, 'journey-meta.js'),
+        `export const journeyCrnOptions = () => [{ crn: '${crn}' }]\n` +
+          `export const wontCompleteReason = () => ['${warning}']\n`
+      )
+    }
+
+    vi.mocked(getRunningComposeFiles).mockReturnValue(['compose.grants-ui.yml'])
+    vi.mocked(getUiBuildRoot).mockReturnValue(running)
+    vi.mocked(listJourneys).mockImplementationOnce(journey.listJourneys)
+    vi.mocked(journeySteps).mockImplementationOnce(journey.journeySteps)
+    vi.mocked(loadJourneyMetadata).mockImplementationOnce(journey.loadJourneyMetadata)
+    for (const choice of ['journey', 'worktree-grant', 'headless', 'keep', 'run', '1']) {
+      vi.mocked(radioMenu).mockResolvedValueOnce(choice)
+    }
+
+    await handleToolsCommand(true, { buildRoot: selected })
+
+    const calls = vi.mocked(radioMenu).mock.calls
+    expect(calls[1][0]).toEqual([expect.objectContaining({ key: 'worktree-grant' })])
+    expect(calls[4][0]).toContainEqual(
+      expect.objectContaining({ key: 'run', description: 'The running journey stops after sign-in.' })
+    )
+    expect(calls[5][0]).toContainEqual(expect.objectContaining({ key: '1', label: '1. worktree-start' }))
+    expect(runInteractiveAction).toHaveBeenCalledWith(
+      'journey',
+      ['worktree-grant', expect.objectContaining({ buildRoot: running, crn: '9000000608', stop: '1' }), true],
+      expect.any(String)
+    )
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
 
 test('GAS state is enabled only while the GAS compose service is running', async () => {
   vi.mocked(getRunningComposeFiles).mockReturnValue(['compose.infra.yml', 'compose.grants-ui.yml', 'compose.gas.yml'])
@@ -672,10 +736,12 @@ test.each([
   ['sonar', 'sonar', [{ dryRun: true }]],
   ['snyk', 'snyk', [true]],
   ['check', 'check', [true]]
-])('%s starts its action without a nested menu', async (selection, action, args) => {
+])('%s starts its action in the selected worktree without a nested menu', async (selection, action, args) => {
   vi.mocked(radioMenu).mockResolvedValueOnce(String(selection))
-  await handleChecksCommand(true)
-  expect(runInteractiveAction).toHaveBeenCalledExactlyOnceWith(action, args, expect.any(String))
+  await handleChecksCommand(true, '/selected worktree')
+  expect(runInteractiveAction).toHaveBeenCalledExactlyOnceWith(action, args, expect.any(String), {
+    root: '/selected worktree'
+  })
   expect(radioMenu).toHaveBeenCalledTimes(2)
   expect(vi.mocked(radioMenu).mock.calls.every((call) => call[1] === 'Checks')).toBe(true)
   expect(setActionMenu).toHaveBeenCalledWith(expect.any(Array), 'Checks')

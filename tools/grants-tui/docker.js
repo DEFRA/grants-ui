@@ -216,18 +216,23 @@ function inspectService(service, format, statusArgs) {
   return result.status === 0 ? result.stdout.trim() : null
 }
 
-function serviceBuildRoot(service) {
-  const root = inspectService(service, '{{ index .Config.Labels "uk.gov.defra.grants-ui.build-root" }}', ['--all'])
-  return resolve(ROOT, root || '.')
+function serviceBuildRoot(service, statusArgs = ['--all']) {
+  const root = inspectService(service, '{{ index .Config.Labels "uk.gov.defra.grants-ui.build-root" }}', statusArgs)
+  return root === null ? null : resolve(ROOT, root || '.')
 }
 
 export function getBrokerBuildRoot() {
-  return serviceBuildRoot('grants-config-broker')
+  return serviceBuildRoot('grants-config-broker') ?? ROOT
 }
 
-/** Debug and Tailscale recreate the UI while keeping its current image and source together. */
-export function getUiBuildRoot() {
-  return serviceBuildRoot('grants-ui')
+/**
+ * @template {string | null} [Fallback=string]
+ * @param {{ runningOnly?: boolean, fallback?: Fallback }} [options]
+ * @returns {string | Fallback}
+ */
+export function getUiBuildRoot({ runningOnly = false, fallback } = {}) {
+  const root = serviceBuildRoot('grants-ui', runningOnly ? ['--status', 'running'] : undefined)
+  return root ?? (fallback === undefined ? ROOT : fallback)
 }
 
 /** Read only the public URL from the running UI, without exposing other environment values. */
