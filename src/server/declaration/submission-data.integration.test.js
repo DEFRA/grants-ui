@@ -40,7 +40,7 @@ function createJourney({ pages = [], woodland = false, previousAnswers = {} } = 
       startPage: pages[0]?.path ?? '/declaration',
       metadata: {
         version: '1.0.0',
-        pageConfig: woodland ? {} : { '/declaration': { hiddenFields, showOptionalConsent: true } }
+        pageConfig: { '/declaration': { hiddenFields, showOptionalConsent: true } }
       },
       pages: [
         ...pages,
@@ -184,19 +184,17 @@ it.each([
   expect(submitGrantApplication).not.toHaveBeenCalled()
 })
 
-it('validates the legacy Woodland hidden inputs', async () => {
+it('renders and validates the configured fields even with the Woodland view override', async () => {
   const post = createJourney({ woodland: true })
   const render = createPageRenderer(import.meta.url, woodlandView, {}, ['src/server/woodland/views'])
-  const $ = render({ page: { def: { metadata: {} } } })
+  const $ = render({ page: { def: { metadata: {} } }, declarationContent: { hiddenFields } })
   const fields = postedHiddenFields($)
-  const invalid = await post('/declaration', { ...fields, applicationConfirmation: 'false' })
+  const invalid = await post('/declaration', { ...fields, isRenewal: 'true' })
   expect(invalid.location).toBe('/woodland/declaration')
   expect(submitGrantApplication).not.toHaveBeenCalled()
 
-  await post('/declaration', fields)
-  expect(submitGrantApplication.mock.calls[0][1].answers).toMatchObject({
-    guidanceRead: true,
-    includedAllEligibleWoodland: true,
-    applicationConfirmation: true
-  })
+  await post('/declaration', { ...fields, applicationConfirmation: 'true' })
+  const { answers } = submitGrantApplication.mock.calls[0][1]
+  expect(answers).toMatchObject(hiddenFields)
+  expect(answers).not.toHaveProperty('applicationConfirmation')
 })

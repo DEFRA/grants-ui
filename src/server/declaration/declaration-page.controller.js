@@ -58,12 +58,6 @@ const BASE_DEFAULTS = {
   submitButtonText: 'Confirm and send'
 }
 
-const WOODLAND_HIDDEN_FIELDS = {
-  guidanceRead: 'true',
-  includedAllEligibleWoodland: 'true',
-  applicationConfirmation: 'true'
-}
-
 /**
  * Applied only when a page declares no `config:` block, so a declaration page
  * without configured copy renders the default copy and consent options.
@@ -130,7 +124,7 @@ export default class DeclarationPageController extends SummaryPageController {
     }
 
     const hiddenSchema = Object.fromEntries(
-      Object.entries(this.#getHiddenFields() ?? {}).map(([name, value]) => [name, Joi.valid(String(value)).required()])
+      Object.entries(this.#hiddenFields ?? {}).map(([name, value]) => [name, Joi.valid(String(value)).required()])
     )
 
     // The summary collection replaces the question collection, including its
@@ -163,13 +157,7 @@ export default class DeclarationPageController extends SummaryPageController {
     return payload
   }
 
-  /**
-   * @returns {DeclarationContent['hiddenFields']}
-   */
-  #getHiddenFields() {
-    if (this.viewName === 'woodland-declaration-page.html') {
-      return WOODLAND_HIDDEN_FIELDS
-    }
+  get #hiddenFields() {
     return /** @type {DeclarationContent['hiddenFields']} */ (this.getPageConfig()?.hiddenFields)
   }
 
@@ -563,7 +551,7 @@ export default class DeclarationPageController extends SummaryPageController {
         return h.view(this.viewName, { ...this.getSummaryViewModel(request, context), errors })
       }
 
-      const hiddenFields = this.#getHiddenFields()
+      const hiddenFields = this.#hiddenFields
       if (hiddenFields && context.errors?.some(({ name }) => Object.hasOwn(hiddenFields, name))) {
         return this.proceed(request, h, this.path)
       }

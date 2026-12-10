@@ -205,7 +205,7 @@ describe('declaration-page.html view', () => {
     }
 
     it('should reproduce the woodland declaration page from configuration alone', () => {
-      const bespoke = renderWoodland(viewModel)
+      const bespoke = renderWoodland({ ...viewModel, declarationContent: woodlandConfig })
       const unified = renderPage({
         ...viewModel,
         components: woodlandComponents,
