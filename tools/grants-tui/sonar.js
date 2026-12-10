@@ -196,9 +196,10 @@ export async function disableForcedAuth(token) {
  * `.scannerwork/report-task.txt`, but that doesn't reliably surface on the bind
  * mount, so we primarily scrape the id from the tee'd scanner output (which
  * always logs `…/api/ce/task?id=<id>`), falling back to the file when present.
+ * @param {string} [buildRoot]
  * @returns {string | null}  the compute-engine task id, or null if not found
  */
-export function readCeTaskId() {
+export function readCeTaskId(buildRoot = ROOT) {
   try {
     const m = fs.readFileSync(SONAR.logFile, 'utf8').match(/\/api\/ce\/task\?id=([0-9a-f-]+)/)
     if (m) return m[1]
@@ -206,7 +207,7 @@ export function readCeTaskId() {
     /* no tee log (e.g. win32) — try the report file */
   }
   try {
-    const m = fs.readFileSync(resolve(ROOT, '.scannerwork', 'report-task.txt'), 'utf8').match(/ceTaskId=(.+)/)
+    const m = fs.readFileSync(resolve(buildRoot, '.scannerwork', 'report-task.txt'), 'utf8').match(/ceTaskId=(.+)/)
     if (m) return m[1].trim()
   } catch {
     /* nothing to parse */
@@ -264,11 +265,12 @@ export async function fetchQualityGate(analysisId, token) {
  * Used by `gt sonar --changed` to approximate CI's PR-scoped analysis, since the
  * local Community Edition server has no branch/PR analysis. Returns null when git
  * is unavailable or this isn't a repo (caller falls back to a full scan).
+ * @param {string} [buildRoot]
  * @returns {string[] | null}
  */
-export function changedSrcFiles() {
+export function changedSrcFiles(buildRoot = ROOT) {
   const run = (/** @type {string[]} */ args) => {
-    const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' })
+    const r = spawnSync('git', args, { cwd: buildRoot, encoding: 'utf8' })
     return r.status === 0
       ? r.stdout
           .split('\n')
@@ -280,7 +282,7 @@ export function changedSrcFiles() {
   const working = run(['diff', '--name-only', 'HEAD']) // staged + unstaged WIP
   if (committed === null || working === null) return null
   const set = new Set([...committed, ...working])
-  return [...set].filter((f) => f.startsWith('src/') && fs.existsSync(resolve(ROOT, f)))
+  return [...set].filter((f) => f.startsWith('src/') && fs.existsSync(resolve(buildRoot, f)))
 }
 
 /**
@@ -306,16 +308,22 @@ export function printQualityGate(qg) {
  * Run a SonarQube analysis against the local server. Boots the container,
  * bootstraps a token, ensures coverage exists, then runs the scanner with -D
  * flags that retarget the CI `sonar-project.properties` at the local instance.
- * @param {{dryRun?:boolean, down?:boolean, skipTests?:boolean, changed?:boolean}} [opts]
+ * @param {{dryRun?:boolean, down?:boolean, skipTests?:boolean, changed?:boolean, buildRoot?:string}} [opts]
  * @returns {Promise<number>} child exit code (0 = pass)
  */
-export async function cmdSonar({ dryRun = false, down = false, skipTests = false, changed = false } = {}) {
+export async function cmdSonar({
+  dryRun = false,
+  down = false,
+  skipTests = false,
+  changed = false,
+  buildRoot = ROOT
+} = {}) {
   const composeArgs = ['compose', '-f', SONAR.composeFile]
 
   if (down) {
     console.log(`\n  ${DIM}▶${RESET_COLOR}  docker ${composeArgs.join(' ')} down\n`)
     if (dryRun) return 0
-    const r = spawnSync('docker', [...composeArgs, 'down'], { cwd: ROOT, stdio: 'inherit', encoding: 'utf8' })
+    const r = spawnSync('docker', [...composeArgs, 'down'], { cwd: buildRoot, stdio: 'inherit', encoding: 'utf8' })
     return r.status ?? 1
   }
 
@@ -324,7 +332,7 @@ export async function cmdSonar({ dryRun = false, down = false, skipTests = false
   // server rather than full-scanning, which would re-flag untested code already on main.
   let inclusions = null
   if (changed) {
-    const files = changedSrcFiles()
+    const files = changedSrcFiles(buildRoot)
     if (files === null) {
       console.log(
         `\n  ${YELLOW}⚠${RESET_COLOR}  --changed: couldn't diff vs main (git error or no local 'main' ref) —` +
@@ -347,7 +355,7 @@ export async function cmdSonar({ dryRun = false, down = false, skipTests = false
   console.log(`\n  ${DIM}▶${RESET_COLOR}  docker ${composeArgs.join(' ')} up -d ${SONAR.serverService}\n`)
   if (!dryRun) {
     const up = spawnSync('docker', [...composeArgs, 'up', '-d', SONAR.serverService], {
-      cwd: ROOT,
+      cwd: buildRoot,
       stdio: 'inherit',
       encoding: 'utf8'
     })
@@ -373,10 +381,10 @@ export async function cmdSonar({ dryRun = false, down = false, skipTests = false
   }
 
   // 3. Ensure coverage/lcov.info exists (the scanner reads it for coverage).
-  const haveCoverage = fs.existsSync(resolve(ROOT, 'coverage', 'lcov.info'))
+  const haveCoverage = fs.existsSync(resolve(buildRoot, 'coverage', 'lcov.info'))
   if (!haveCoverage && !skipTests) {
     console.log(`\n  ${DIM}coverage/lcov.info not found — running unit tests first${RESET_COLOR}`)
-    const code = cmdTest('unit', dryRun)
+    const code = cmdTest('unit', dryRun, buildRoot)
     if (code !== 0) return SONAR_EXIT.ERROR
   } else if (!haveCoverage) {
     console.log(
@@ -392,24 +400,24 @@ export async function cmdSonar({ dryRun = false, down = false, skipTests = false
     `-Dsonar.projectKey=${SONAR.projectKey}`
   ]
   if (inclusions) flags.push(`-Dsonar.inclusions=${inclusions.join(',')}`)
-  const runCmd = `docker ${composeArgs.join(' ')} run --rm ${SONAR.scannerService} ${flags.join(' ')}`
-  console.log(`\n  ${DIM}▶${RESET_COLOR}  ${runCmd.replace(token, '***')}\n`)
+  const scannerArgs = [...composeArgs, 'run', '--rm', SONAR.scannerService, ...flags]
+  console.log(`\n  ${DIM}▶${RESET_COLOR}  docker ${scannerArgs.join(' ').replace(token, '***')}\n`)
   if (dryRun) return 0
 
   let status
   if (process.platform === 'win32') {
-    const r = spawnSync('docker', [...composeArgs, 'run', '--rm', SONAR.scannerService, ...flags], {
-      cwd: ROOT,
+    const r = spawnSync('docker', scannerArgs, {
+      cwd: buildRoot,
       stdio: 'inherit',
       encoding: 'utf8'
     })
     status = r.status ?? 1
   } else {
-    const r = spawnSync('bash', ['-c', `set -o pipefail; ${runCmd} 2>&1 | tee "${SONAR.logFile}"`], {
-      cwd: ROOT,
-      stdio: 'inherit',
-      encoding: 'utf8'
-    })
+    const r = spawnSync(
+      'bash',
+      ['-c', 'set -o pipefail; log=$1; shift; docker "$@" 2>&1 | tee "$log"', 'sonar', SONAR.logFile, ...scannerArgs],
+      { cwd: buildRoot, stdio: 'inherit', encoding: 'utf8' }
+    )
     status = r.status ?? 1
     console.log(`\n  ${DIM}output: ${SONAR.logFile}${RESET_COLOR}`)
   }
@@ -420,7 +428,7 @@ export async function cmdSonar({ dryRun = false, down = false, skipTests = false
 
   // The scanner exits 0 once the report is uploaded; the server then processes
   // it asynchronously. Poll that task, then report the actual quality gate.
-  const ceTaskId = readCeTaskId()
+  const ceTaskId = readCeTaskId(buildRoot)
   /** @type {boolean | null} */
   let gatePassed = null
   if (ceTaskId) {
