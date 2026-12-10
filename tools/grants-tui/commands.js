@@ -33,9 +33,9 @@ import {
   getUiBuildRoot,
   runCompose
 } from './docker.js'
-import { hasLocalFormDefs, getSelectedFormDefIds, runApplyFormDefs, runRefreshExamples } from './form-defs.js'
+import { getSelectedFormDefIds, publishWorktreeGrants, runApplyFormDefs } from './form-defs.js'
 import { cmdSonar } from './sonar.js'
-import { getTailscaleShareIds, loadState, saveState, clearState } from './cli-state.js'
+import { getTailscaleShareIds, loadState, saveState, savePublishedBrokerRoot, clearState } from './cli-state.js'
 import { cmdTest, testLogPath } from './tests.js'
 import { registerTempFile } from './temp-files.js'
 import { disableTailscaleServe, enableTailscaleServe, getTailscaleHostname } from './tailscale-serve.js'
@@ -222,14 +222,11 @@ export async function cmdCheck(dryRun = false, buildRoot = ROOT) {
 }
 
 function publishBrokerConfig(buildRoot, selectedFormDefIds) {
-  const status = runRefreshExamples(false, false, false, buildRoot)
+  const status = publishWorktreeGrants(buildRoot)
   if (status !== 0) return status
-  // Clear overrides left on the shared volume before applying the saved selection.
-  if (selectedFormDefIds.length || hasLocalFormDefs(buildRoot)) {
-    const disableStatus = runApplyFormDefs('disable', false, null, buildRoot)
-    if (disableStatus !== 0) return disableStatus
-  }
-  return selectedFormDefIds.length ? runApplyFormDefs('enable', false, selectedFormDefIds, buildRoot) : 0
+  const reconcileStatus = runApplyFormDefs('reconcile', false, selectedFormDefIds, buildRoot)
+  if (reconcileStatus === 0) savePublishedBrokerRoot(buildRoot)
+  return reconcileStatus
 }
 
 /**
@@ -278,6 +275,7 @@ export function cmdUp(selectedAddons, scale, dryRun, localServices = [], buildRo
   }
   const startTime = Date.now()
   let elapsedSeconds = null
+  if (!dryRun) savePublishedBrokerRoot(null)
   const status = runCompose([...fileArgs, 'up', ...extraArgs], dryRun, buildRoot)
   // Keep Serve available after a partial Docker startup so retrying up can
   // recover; removing it could strand an already-recreated UI at its new URL.
@@ -538,13 +536,16 @@ export function cmdRestart(services, dryRun, buildRoot = ROOT) {
 
   const buildUi = services.includes('grants-ui')
   const broker = 'grants-config-broker'
-  const restartBroker = services.includes(broker) || (buildUi && buildRoot !== getBrokerBuildRoot())
+  const restartBroker =
+    services.includes(broker) ||
+    (buildUi && (buildRoot !== getBrokerBuildRoot() || savedState?.publishedBrokerRoot !== buildRoot))
   const targets = restartBroker && !services.includes(broker) ? [...services, broker] : services
   console.log(`\n  ${DIM}Restarting ${targets.length} container(s): ${targets.join(', ')}…${RESET_COLOR}\n`)
 
   if (restartBroker) {
     const status = runPreUpScript(dryRun, buildRoot)
     if (status !== 0) return status
+    if (!dryRun) savePublishedBrokerRoot(null)
   }
   if (buildUi) console.log(`  Building grants-ui from ${buildRoot}\n`)
   const status = runCompose(

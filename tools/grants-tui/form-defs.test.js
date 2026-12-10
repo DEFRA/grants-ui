@@ -2,7 +2,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { loadState } from './cli-state.js'
-import { runApplyFormDefs, runRefreshExamples } from './form-defs.js'
+import { publishWorktreeGrants, runApplyFormDefs, runRefreshExamples } from './form-defs.js'
 import { ROOT } from './constants.js'
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn() }))
@@ -27,8 +27,9 @@ test('manual refresh reapplies selected example overrides but leaves real grant 
   expect(vi.mocked(spawnSync).mock.calls[1][2]?.env?.GRANTS_UI_FORMDEF_SELECTION).toBe('example-grant-with-auth::local')
 })
 
-test('startup refresh lets the caller reconcile overrides afterwards', () => {
-  expect(runRefreshExamples(false, false, false)).toBe(0)
+test('startup publishes real grants as well as examples and leaves override reconciliation to its caller', () => {
+  expect(publishWorktreeGrants(ROOT)).toBe(0)
+  expect(vi.mocked(spawnSync).mock.calls[0][1]).toContain('--include-real-grants')
   expect(loadState).not.toHaveBeenCalled()
   expect(spawnSync).toHaveBeenCalledOnce()
 })
@@ -64,5 +65,14 @@ test('applies worktree overrides with the linked checkout as the command directo
         GRANTS_UI_FORMDEF_SELECTION: 'woodland::local'
       })
     })
+  )
+})
+
+test('reconciliation forwards an empty selection to retire overrides with no remaining source files', () => {
+  expect(runApplyFormDefs('reconcile', false, [], ROOT)).toBe(0)
+  expect(spawnSync).toHaveBeenCalledExactlyOnceWith(
+    process.execPath,
+    expect.arrayContaining(['reconcile']),
+    expect.objectContaining({ env: expect.objectContaining({ GRANTS_UI_FORMDEF_SELECTION: '' }) })
   )
 })

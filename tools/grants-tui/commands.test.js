@@ -2,8 +2,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { cmdDebug, cmdDown, cmdReset, cmdRestart, cmdUp } from './commands.js'
-import { getSelectedFormDefIds, runApplyFormDefs, runRefreshExamples } from './form-defs.js'
-import { clearState, getTailscaleShareIds, loadState } from './cli-state.js'
+import { getSelectedFormDefIds, publishWorktreeGrants, runApplyFormDefs } from './form-defs.js'
+import { clearState, getTailscaleShareIds, loadState, savePublishedBrokerRoot } from './cli-state.js'
 import { enableTailscaleServe, disableTailscaleServe, getTailscaleHostname } from './tailscale-serve.js'
 import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
 import { composeFileArgs, getBrokerBuildRoot, getRunningComposeFiles, runCompose } from './docker.js'
@@ -19,14 +19,14 @@ vi.mock('./docker.js', () => ({
   runCompose: vi.fn(() => 0)
 }))
 vi.mock('./form-defs.js', () => ({
-  hasLocalFormDefs: vi.fn(() => false),
   getSelectedFormDefIds: vi.fn(() => []),
   runApplyFormDefs: vi.fn(() => 0),
-  runRefreshExamples: vi.fn(() => 0)
+  publishWorktreeGrants: vi.fn(() => 0)
 }))
 vi.mock('./cli-state.js', () => ({
   loadState: vi.fn(() => null),
   saveState: vi.fn(),
+  savePublishedBrokerRoot: vi.fn(),
   clearState: vi.fn(),
   getTailscaleShareIds: vi.fn(() => []),
   saveTailscaleShareIds: vi.fn()
@@ -63,8 +63,8 @@ test('up reports a failed override apply instead of success after Docker started
   expect(runApplyFormDefs).toHaveBeenCalledTimes(1)
 })
 
-test('up republishes checked-in examples before reconciling overrides and returns refresh failures', () => {
-  vi.mocked(runRefreshExamples).mockReturnValueOnce(6)
+test('up publishes the worktree grants before reconciling overrides and returns publication failures', () => {
+  vi.mocked(publishWorktreeGrants).mockReturnValueOnce(6)
   const root = '/checkouts/my feature'
   expect(cmdUp([], null, false, [], root).status).toBe(6)
   expect(spawnSync).toHaveBeenCalledWith(
@@ -72,7 +72,7 @@ test('up republishes checked-in examples before reconciling overrides and return
     [],
     expect.objectContaining({ cwd: root })
   )
-  expect(runRefreshExamples).toHaveBeenCalledWith(false, false, false, root)
+  expect(publishWorktreeGrants).toHaveBeenCalledWith(root)
   expect(runApplyFormDefs).not.toHaveBeenCalled()
 })
 
@@ -94,18 +94,34 @@ test('switching the UI worktree also prepares, remounts and publishes the broker
     false,
     root
   )
-  expect(runRefreshExamples).toHaveBeenCalledWith(false, false, false, root)
+  expect(publishWorktreeGrants).toHaveBeenCalledWith(root)
+  expect(runApplyFormDefs).toHaveBeenCalledWith('reconcile', false, [], root)
 })
 
 test('rebuilding the UI from the mounted broker worktree leaves the broker running', () => {
   const root = '/checkouts/running-broker'
+  vi.mocked(loadState).mockReturnValueOnce(savedState({ publishedBrokerRoot: root }))
   expect(cmdRestart(['grants-ui'], false, root)).toBe(0)
   expect(runCompose).toHaveBeenCalledWith(
     ['up', '-d', '--no-deps', '--force-recreate', '--build', 'grants-ui'],
     false,
     root
   )
-  expect(runRefreshExamples).not.toHaveBeenCalled()
+  expect(publishWorktreeGrants).not.toHaveBeenCalled()
+})
+
+test('retrying a switch publishes even after Compose already mounted the target worktree', () => {
+  const root = '/checkouts/target'
+  vi.mocked(loadState).mockReturnValueOnce(savedState({ publishedBrokerRoot: '/checkouts/previous' }))
+  vi.mocked(publishWorktreeGrants).mockReturnValueOnce(6)
+  expect(cmdRestart(['grants-ui'], false, root)).toBe(6)
+  expect(savePublishedBrokerRoot).toHaveBeenCalledExactlyOnceWith(null)
+
+  vi.mocked(getBrokerBuildRoot).mockReturnValueOnce(root)
+  vi.mocked(loadState).mockReturnValueOnce(savedState({ publishedBrokerRoot: null }))
+  expect(cmdRestart(['grants-ui'], false, root)).toBe(0)
+  expect(publishWorktreeGrants).toHaveBeenCalledTimes(2)
+  expect(savePublishedBrokerRoot).toHaveBeenLastCalledWith(root)
 })
 
 test('a failed broker setup leaves the current stack untouched', () => {
@@ -113,7 +129,7 @@ test('a failed broker setup leaves the current stack untouched', () => {
   vi.mocked(spawnSync).mockReturnValueOnce({ status: 7, stdout: '', stderr: '', pid: 1, output: [], signal: null })
   expect(cmdRestart(['grants-ui'], false, '/next')).toBe(7)
   expect(runCompose).not.toHaveBeenCalled()
-  expect(runRefreshExamples).not.toHaveBeenCalled()
+  expect(publishWorktreeGrants).not.toHaveBeenCalled()
 })
 
 test('restarting another service skips the UI build', () => {

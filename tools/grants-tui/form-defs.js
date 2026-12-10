@@ -11,25 +11,28 @@ import { loadState } from './cli-state.js'
 import { getBrokerBuildRoot } from './docker.js'
 import { EXAMPLES_DIRECTORY } from '../prepare-example-grants.js'
 
-export function runRefreshExamples(dryRun = false, resetApplications = false, reapplyOverrides = true, buildRoot) {
-  if (dryRun) {
-    console.log('Would refresh checked-in example grants')
-    return 0
-  }
-  const root = buildRoot ?? getBrokerBuildRoot()
-  const args = [fileURLToPath(new URL('../refresh-example-grants.js', import.meta.url))]
-  if (resetApplications) {
-    args.push('--reset-applications')
-  }
-  const result = spawnSync(process.execPath, args, {
+function publishConfig(root, ...flags) {
+  const script = fileURLToPath(new URL('../refresh-example-grants.js', import.meta.url))
+  const result = spawnSync(process.execPath, [script, ...flags], {
     cwd: ROOT,
     stdio: 'inherit',
     env: { ...process.env, GRANTS_UI_BUILD_ROOT: root }
   })
-  if (result.status !== 0) {
-    return result.status ?? 1
+  return result.status ?? 1
+}
+
+export function publishWorktreeGrants(buildRoot) {
+  return publishConfig(buildRoot, '--include-real-grants')
+}
+
+export function runRefreshExamples(dryRun = false, resetApplications = false) {
+  if (dryRun) {
+    console.log('Would refresh checked-in example grants')
+    return 0
   }
-  if (!reapplyOverrides) return 0
+  const root = getBrokerBuildRoot()
+  const status = resetApplications ? publishConfig(root, '--reset-applications') : publishConfig(root)
+  if (status !== 0) return status
   const exampleGrants = new Set(
     readdirSync(join(root, EXAMPLES_DIRECTORY), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
@@ -62,14 +65,6 @@ export function listOverrideSources(buildRoot = ROOT) {
 }
 
 /**
- * True when at least one form-definition override (folder or sibling repo) is available.
- * @param {string} [buildRoot]
- */
-export function hasLocalFormDefs(buildRoot = getBrokerBuildRoot()) {
-  return listOverrideSources(buildRoot).length > 0
-}
-
-/**
  * Resolve the persisted set of selected override ids, migrating the legacy
  * boolean `localFormDefs` flag (all folder overrides on/off) to the per-grant
  * `localFormDefSelections` array on first read.
@@ -94,28 +89,24 @@ export function getSelectedFormDefIds(state, buildRoot = ROOT) {
 }
 
 /**
- * Run the local form-definition override applier (`enable`/`disable`) against the
- * running stack. Returns the child process exit code (0 = success).
- *
- * When `selection` is an array, only those override ids are acted on (passed to
- * the applier via `GRANTS_UI_FORMDEF_SELECTION`) — this is how the per-grant
- * menu enables/removes just the overrides that changed. When `selection` is null
- * the applier acts on every discovered override: for `disable` that also runs the
- * marker sweep, purging any leftover/orphaned override from a persisted volume.
- * @param {'enable'|'disable'} mode
+ * Run the local form-definition override applier against the running stack.
+ * Reconcile treats the selection as the full desired set, including an empty
+ * set. Enable and disable are targeted when a selection is given.
+ * @param {'enable'|'disable'|'reconcile'} mode
  * @param {boolean} [dryRun]
  * @param {string[] | null} [selection]
  * @param {string} [buildRoot]
  * @returns {number}
  */
 export function runApplyFormDefs(mode, dryRun = false, selection = null, buildRoot) {
-  console.log(
-    `\n  ${DIM}▶${RESET_COLOR}  ${mode === 'enable' ? 'Applying' : 'Removing'} local form-definition overrides…\n`
-  )
+  const action = { enable: 'Applying', disable: 'Removing', reconcile: 'Reconciling' }[mode]
+  console.log(`\n  ${DIM}▶${RESET_COLOR}  ${action} local form-definition overrides…\n`)
   if (dryRun) return 0
   /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, GRANTS_UI_BUILD_ROOT: buildRoot ?? getBrokerBuildRoot() }
-  if (selection) {
+  if (selection === null) {
+    delete env.GRANTS_UI_FORMDEF_SELECTION
+  } else {
     env.GRANTS_UI_FORMDEF_SELECTION = selection.join(',')
   }
   const result = spawnSync(process.execPath, [APPLY_FORM_DEFS_SCRIPT, mode], {
