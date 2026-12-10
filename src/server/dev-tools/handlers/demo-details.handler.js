@@ -40,7 +40,7 @@ function buildBaseViewModel({ sections, form, slug }) {
     formTitle: form?.title,
     formSlug: slug,
     // Add dev mode user details for account bar (auth strategy is disabled for dev routes)
-    auth: {
+    accountBar: {
       name: 'Dev Mode User',
       organisationName: 'Dev Mode Organisation',
       sbi: '999999999'

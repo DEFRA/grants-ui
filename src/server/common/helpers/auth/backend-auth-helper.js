@@ -1,5 +1,4 @@
 import { config } from '~/src/config/config.js'
-import { withTraceId } from '@defra/hapi-tracing'
 import { encryptToken } from './encrypt-token.js'
 import { getBackendServiceToken } from './backend-service-token.js'
 
@@ -77,10 +76,7 @@ async function createWebIdentityHeaders() {
  * @returns {Record<string, string>} Headers with Content-Type and authentication
  */
 export function createApiHeadersForLandGrantsBackend() {
-  return withTraceId(
-    config.get('tracing.header'),
-    createAuthenticatedHeaders(LAND_GRANTS_AUTH_TOKEN, LAND_GRANTS_ENCRYPTION_KEY, {
-      'Content-Type': CONTENT_TYPE_JSON
-    })
-  )
+  return createAuthenticatedHeaders(LAND_GRANTS_AUTH_TOKEN, LAND_GRANTS_ENCRYPTION_KEY, {
+    'Content-Type': CONTENT_TYPE_JSON
+  })
 }

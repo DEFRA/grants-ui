@@ -1,8 +1,4 @@
-import { escapeHtml } from '@hapi/hoek'
-
-const HTTP_STATUS = {
-  NOT_FOUND: 404
-}
+import { statusCodes } from '../../common/constants/status-codes.js'
 
 /**
  * Generate error response for invalid form slug
@@ -18,20 +14,14 @@ export async function generateFormNotFoundResponse(slug, h, options = {}) {
   const { backLink = '/dev', title = 'Invalid Form Slug', errorMessage = 'Local Mode Error' } = options
 
   return h
-    .response(
-      `
-    <html>
-      <head><title>${escapeHtml(title)}</title></head>
-      <body style="font-family: system-ui, sans-serif; margin: 40px;">
-        <div style="background: #ffe6cc; padding: 15px; border-left: 4px solid #f47738; margin-bottom: 30px;">
-          <strong>⚠️ ${escapeHtml(errorMessage)}</strong><br>
-          Form slug "${escapeHtml(slug)}" not found in grants-ui-backend.
-        </div>
-        <p><a href="${escapeHtml(backLink)}">← Back to Dev Tools</a></p>
-      </body>
-    </html>
-  `
-    )
-    .type('text/html')
-    .code(HTTP_STATUS.NOT_FOUND)
+    .view('dev-tools/error', {
+      pageTitle: title,
+      errorHeading: `⚠️ ${errorMessage}`,
+      errorDetail: `Form slug "${slug}" not found in grants-ui-backend.`,
+      backLink,
+      backLinkText: '← Back to Dev Tools',
+      hideAccountBar: true,
+      hidePhaseBanner: true
+    })
+    .code(statusCodes.notFound)
 }

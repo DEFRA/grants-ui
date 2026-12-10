@@ -14,6 +14,7 @@
 {% from "account-bar/macro.njk" import defraAccountBar %}
 {% from "brand-bar/macro.njk" import defraBrandBar %}
 {% from "cookie-banner/macro.njk" import defraCookieBanner %}
+{% from "environment-banner/macro.njk" import appEnvironmentBanner %}
 
 {% set mainClasses = "" %}
 
@@ -28,10 +29,16 @@
 {% block head %}
   <link href="{{ getAssetPath('stylesheets/application.scss') }}" rel="stylesheet" />
 
-  {# Google Analytics: loaded server-side below (bodyStart) for returning users who accepted, or client-side (cookie-consent.js) immediately on first accept #}
+  {# Google Analytics is loaded below for returning users who accepted, or by cookie-consent.js on first accept. #}
 {% endblock %}
 
-{% block bodyStart %}
+{% block skipLink %}
+  {{ super() }}
+  {{ appEnvironmentBanner(environmentBanner) }}
+
+  {% block beforeCookieConsent %}
+  {% endblock %}
+
   {# Show banner only if user hasn't made a choice yet — matches reference implementation #}
   {% if not cookiesPolicy.confirmed %}
     {{
@@ -78,7 +85,7 @@
   {{ govukServiceNavigation({ serviceName: serviceName, serviceUrl: serviceUrl, navigation: navigation }) }}
 
   {% if not hidePhaseBanner %}
-    <div class="govuk-width-container">
+    <section class="govuk-width-container" aria-label="Service phase">
       {% if feedbackSurveyUrl %}
         {{
           govukPhaseBanner({
@@ -98,17 +105,11 @@
           })
         }}
       {% endif %}
-    </div>
+    </section>
   {% endif %}
 
   {% if not hideAccountBar %}
-    {{
-      defraAccountBar({
-        organisationName: auth.organisationName,
-        sbi: auth.sbi | default(""),
-        name: auth.name
-      })
-    }}
+    {{ defraAccountBar(accountBar) }}
   {% endif %}
 {% endblock %}
 

@@ -103,7 +103,7 @@ describe('demo-details.handler', () => {
         isDevelopmentMode: true,
         formTitle: 'Test Form',
         formSlug: 'test-form',
-        auth: {
+        accountBar: {
           name: 'Dev Mode User',
           organisationName: 'Dev Mode Organisation',
           sbi: '999999999'

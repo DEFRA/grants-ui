@@ -26,6 +26,7 @@ import { setupProxy } from '~/src/server/common/helpers/proxy/setup-proxy.js'
 import { pulse } from '~/src/server/common/helpers/pulse.js'
 import { updateVisitedSections } from '~/src/server/common/helpers/visited-sections-guard.js'
 import { requestTracing } from '~/src/server/common/helpers/request-tracing.js'
+import { setupOutboundRequestTracing } from '~/src/server/common/helpers/tracing/outbound-request-tracing.js'
 import { secureContext } from '~/src/server/common/helpers/secure-context/index.js'
 import { getCacheEngine } from '~/src/server/common/helpers/session-cache/cache-engine.js'
 import { sessionCache } from '~/src/server/common/helpers/session-cache/session-cache.js'
@@ -76,6 +77,8 @@ import ScoreResultsController from '~/src/server/non-land-grants/water-managemen
 import ScoreResultsTaskPageController from '~/src/server/non-land-grants/water-management/controllers/score-results-task-page.controller.js'
 import TotalEstimatedCostController from '~/src/server/non-land-grants/water-management/controllers/total-estimated-cost.controller.js'
 import TotalEstimatedCostTaskPageController from '~/src/server/non-land-grants/water-management/controllers/total-estimated-cost-task-page.controller.js'
+import ApiInvocationController from '~/src/server/common/controllers/api-invocation/api-invocation.controller.js'
+import ApiInvocationTaskPageController from '~/src/server/common/controllers/api-invocation/api-invocation-task-page.controller.js'
 import permissions from '../plugins/permissions.js'
 import { formsRequestPipeline } from './common/request-pipeline/forms-request-pipeline.js'
 import { serviceRootRedirect } from './common/request-pipeline/redirects/service-root-redirect.js'
@@ -195,7 +198,9 @@ const registerFormsPlugin = async (server, prefix = '') => {
         ScoreResultsController,
         ScoreResultsTaskPageController,
         TotalEstimatedCostController,
-        TotalEstimatedCostTaskPageController
+        TotalEstimatedCostTaskPageController,
+        ApiInvocationController,
+        ApiInvocationTaskPageController
       }
     }
   })
@@ -255,6 +260,12 @@ export async function createServer() {
   setupProxy()
   log(LogCodes.SYSTEM.STARTUP_PHASE, {
     phase: 'proxy_setup',
+    status: 'complete'
+  })
+
+  setupOutboundRequestTracing()
+  log(LogCodes.SYSTEM.STARTUP_PHASE, {
+    phase: 'outbound_request_tracing',
     status: 'complete'
   })
 

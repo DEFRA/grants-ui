@@ -67,6 +67,7 @@ const getExpectedContext = () => ({
   serviceName: 'Farm and Land Service',
   serviceUrl: '/',
   cdpEnvironment: undefined,
+  environmentBanner: null,
   componentMapsEnabled: false,
   gaTrackingId: undefined,
   cookiePolicyUrl: expect.any(String),
@@ -113,7 +114,7 @@ const createAuthRequest = (credentials, cacheValue = null) => ({
   server: {
     app: {
       cache: {
-        get: vi.fn().mockReturnValue(cacheValue)
+        get: vi.fn(() => (cacheValue ? { names: cacheValue } : null))
       }
     }
   }
@@ -129,6 +130,31 @@ describe('context', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  describe('environment banner', () => {
+    test.each(['dev', 'test', 'perf-test', 'ext-test', 'prod'])(
+      'uses the CDP environment in %s even when NODE_ENV is production',
+      async (cdpEnvironment) => {
+        setupManifestSuccess()
+        const contextImport = await importContext()
+        const { config } = await import('~/src/config/config.js')
+        const get = vi.mocked(config.get).getMockImplementation()
+
+        await vi.mocked(config.get).withImplementation(
+          (key) => (key === 'cdpEnvironment' ? cdpEnvironment : get(key)),
+          async () => {
+            const result = await contextImport.context(mockRequest)
+
+            if (cdpEnvironment === 'prod') {
+              expect(result.environmentBanner).toBeNull()
+            } else {
+              expect(result.environmentBanner).toMatchObject({ label: cdpEnvironment.toUpperCase() })
+            }
+          }
+        )
+      }
+    )
   })
 
   describe('Webpack manifest file handling', () => {
@@ -295,7 +321,9 @@ describe('context', () => {
         relationshipId: 'rel456',
         sessionId: 'valid-session-id'
       }
-      const request = createAuthRequest(credentials)
+      const names = { name: 'Jane Test', organisationName: 'Test Farm' }
+      const request = createAuthRequest(credentials, names)
+      request.path = '/home'
 
       const contextImport = await importContext()
       const contextResult = await contextImport.context(request)
@@ -307,6 +335,11 @@ describe('context', () => {
         name: 'John Doe',
         organisationName: 'Farm 1',
         relationshipId: 'rel456'
+      })
+      expect(contextResult.accountBar).toEqual({
+        sbi: credentials.sbi,
+        name: 'Jane Test',
+        organisationName: 'Test Farm'
       })
     })
 
@@ -750,6 +783,7 @@ describe('context', () => {
         }
       })
       expect(contextResult.cookieBannerConfig).toBeDefined()
+      expect(contextResult.environmentBanner).toEqual(getExpectedContext().environmentBanner)
       expect(contextResult.cookieBannerNoscriptConfig).toBeUndefined()
       expect(typeof contextResult.getAssetPath).toBe('function')
     })

@@ -4,6 +4,7 @@ import { JSDOM } from 'jsdom'
 import { compileAsync, NodePackageImporter } from 'sass-embedded'
 import { PARCEL_VIEW_STORAGE_KEY } from '~/src/client/javascripts/parcel-map/parcel-view-toggle.js'
 import { MAP_DEFAULT_HEIGHT } from '~/src/client/javascripts/parcel-map/config.js'
+import { buildEnvironmentBannerConfig } from '~/src/config/nunjucks/context/build-environment-banner-config.js'
 import { createPageRenderer } from '~/src/server/common/test-helpers/component-helpers.js'
 
 const renderPage = createPageRenderer(import.meta.url, 'map-select-parcel.html', {
@@ -90,6 +91,26 @@ describe('parcel view before the page modules load', () => {
 })
 
 describe('map-select-parcel.html', () => {
+  it('renders the banner once between the skip link and the map bootstrap', () => {
+    const $ = renderPage({ environmentBanner: buildEnvironmentBannerConfig('local') })
+    const $banner = $('[data-testid="environment-banner"]')
+
+    expect($banner).toHaveLength(1)
+    expect($banner.prev().is('.govuk-skip-link')).toBe(true)
+    expect($banner.next('script').text()).toContain('grants-ui-parcel-view')
+  })
+
+  it('uses the DAL business name in both the account bar and parcel sidebar', () => {
+    const $ = renderPage({
+      accountBar: { organisationName: 'DAL Farm', name: 'Jane Test', sbi: '800000001' },
+      auth: { organisationName: 'Defra ID Farm', name: 'Defra ID User' }
+    })
+
+    expect($('#parcel-map-totals caption').text().trim()).toBe('DAL Farm')
+    expect($('.defra-account-bar').text()).toContain('DAL Farm')
+    expect($.root().text()).not.toContain('Defra ID Farm')
+  })
+
   it('shows a list-only hint without JavaScript, with map wording hidden until enhancement', () => {
     const $ = renderPage()
     const hint = $('#parcel-selection-hint').clone()

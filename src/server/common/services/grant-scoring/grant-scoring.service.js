@@ -1,7 +1,7 @@
 import { config } from '~/src/config/config.js'
 import { retry } from '~/src/server/common/helpers/retry.js'
+import { buildRequestUrl } from '~/src/server/common/helpers/http/build-request-url.js'
 import { getScoringServiceToken } from '~/src/server/common/helpers/auth/scoring-service-token.js'
-import { withTraceId } from '@defra/hapi-tracing'
 import { GrantScoringServiceError } from '~/src/server/common/utils/errors/GrantScoringServiceError.js'
 
 /**
@@ -38,36 +38,11 @@ async function buildRequestOptions(method) {
   /** @type {RequestInit} */
   return {
     method,
-    headers: withTraceId(config.get('tracing.header'), {
+    headers: {
       Authorization: `Bearer ${authToken}`,
       'Content-Type': 'application/json'
-    })
-  }
-}
-
-/**
- * Builds a full request URL including query parameters (if provided).
- *
- * @param {string} url - Base API URL
- * @param {QueryParams} [queryParams] - Optional query parameters
- * @returns {string} Fully constructed URL
- * @private
- */
-function buildRequestUrl(url, queryParams) {
-  if (!queryParams) {
-    return url
-  }
-
-  const searchParams = new URLSearchParams()
-
-  Object.entries(queryParams).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) {
-      searchParams.append(key, value.toString())
     }
-  })
-
-  const query = searchParams.toString()
-  return query ? `${url}?${query}` : url
+  }
 }
 
 /**

@@ -17,6 +17,7 @@
   - [Integration Points](#integration-points)
   - [Testing](#testing)
   - [Monitoring and Observability](#monitoring-and-observability)
+  - [Request Tracing](#request-tracing)
   - [Standard Logging Approach](#standard-logging-approach)
   - [Adding New Log Codes](#adding-new-log-codes)
   - [Development Workflow](#development-workflow)
@@ -388,6 +389,16 @@ The structured logging system supports:
 - **Distributed Tracing**: Request correlation across service boundaries
 - **Log Aggregation**: Searchable logs with consistent structure
 - **Alerting**: Structured data enables automated alerting on specific events
+
+### Request Tracing
+
+CDP adds an `x-cdp-request-id` header (configurable through `TRACING_HEADER`) to every incoming request. It is the correlation ID used to follow a request across services in OpenSearch (`trace.id`). See the tracing guide in the CDP Portal documentation.
+
+- **Forwarding**: `src/server/common/helpers/tracing/outbound-request-tracing.js` adds the header automatically to every outgoing call made during a request, through `fetch`/undici or `node:http` (Wreck, h2o2). It does this only for the services in `TRACED_ENDPOINT_CONFIG_KEYS`, a map of service name to the config key holding its endpoint (Grants UI Backend, GAS, DAL / Consolidated View, Land Grants API, Grant Scoring API, Agreements UI and Defra ID), and for any CDP-hosted service, an https `*.cdp-int.defra.cloud` origin, such as an API invocation's `cdpService`. It is never sent to other third parties (Entra, OS, AWS).
+- **Allowlist at startup**: `setupOutboundRequestTracing()` logs the resolved allowlist once, with `LogCodes.SYSTEM.OUTBOUND_TRACING_ALLOWLIST`: each traced service by name, and the named services that have no URL configured (and so receive no header).
+- **New internal service**: a service called on its `*.cdp-int.defra.cloud` URL is traced already. Otherwise add its name and endpoint config key to `TRACED_ENDPOINT_CONFIG_KEYS`. Do not add the header by hand or call `withTraceId`.
+- **Log fields**: logs written during a request carry the ID in `trace.id` (logger mixin) and in `req.headers.x-cdp-request-id` (request logger, including the `[response]` completion log).
+- **Outside a request**: logs and calls made at startup or by background jobs have no request ID.
 
 ### Standard Logging Approach
 

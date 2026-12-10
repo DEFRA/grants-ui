@@ -318,20 +318,23 @@ Each `fields` entry has a `type` and a `fieldName`. The `type` is `text` (fills 
 
 ### Existing journeys
 
-| File                                | Grant                     | Completes on a standard local stack? |
-| ----------------------------------- | ------------------------- | ------------------------------------ |
-| `example-grant-with-auth.json`      | Example grant (with auth) | Yes                                  |
-| `example-grant-with-map.json`       | Example grant (with map)  | Yes                                  |
-| `example-grant-with-task-list.json` | Example grant (task list) | Yes                                  |
-| `farm-payments.json`                | Farm payments             | No — see note                        |
-| `grasslands.json`                   | Grasslands agreement      | Yes                                  |
-| `pigs-might-fly.json`               | Flying pigs               | Yes                                  |
-| `methane.json`                      | Methane                   | No — see note                        |
-| `woodland.json`                     | Woodland Management Plan  | Yes                                  |
+| File                                     | Grant                          | Completes on a standard local stack? |
+| ---------------------------------------- | ------------------------------ | ------------------------------------ |
+| `example-grant-with-auth.json`           | Example grant (with auth)      | Yes                                  |
+| `example-grant-with-map.json`            | Example grant (with map)       | Yes                                  |
+| `example-grant-with-api-invocation.json` | Example grant (API invocation) | Yes                                  |
+| `example-grant-with-task-list.json`      | Example grant (task list)      | Yes                                  |
+| `farm-payments.json`                     | Farm payments                  | No — see note                        |
+| `grasslands.json`                        | Grasslands agreement           | Yes                                  |
+| `pigs-might-fly.json`                    | Flying pigs                    | Yes                                  |
+| `methane.json`                           | Methane                        | No — see note                        |
+| `woodland.json`                          | Woodland Management Plan       | Yes                                  |
 
 Grants without a journey definition: `example-grant-with-task-list-hide-questions` and `example-whitelist`, both covered by the acceptance suite instead (`task-list-hide-questions.feature`, `allowlist.feature`).
 
 > **example-grant-with-map note:** the shortest end-to-end exercise of `MapSelectPageController` → `SelectActionsPageController` → `ConfirmLandAndActionsPageController`. Like grasslands it takes the first of the grant's enabled actions (`CLIG3`, `SCR2`, `CSAM3`), so it needs mockserver in front of the land-grants API. It has no `/declaration` — submitting `/summary` (`MapSubmissionPageController`) goes straight to `/confirmation`.
+
+> **example-grant-with-api-invocation note:** exercises `ApiInvocationController` configured from the form definition. Its score results page calls `/example-grant-with-api-invocation/score` on mockserver, which answers with a score of 20, 50 or 80 depending on the answer. It always uses mockserver, even with the scoring addon (`gt up --scoring`). If the score page shows the service error page, check the `ExternalApiError` in the grants-ui logs: a refused connection means grants-ui cannot reach mockserver (outside Docker, set `LOCAL_CDP_SERVICE_URL=http://localhost:1080`), and a 404 means mockserver has not loaded the expectations yet. Mockserver reads `mockserver/expectations.json` only at start-up, so run `docker compose restart mockserver` after pulling changes to it.
 
 > **methane note:** this journey cannot complete locally. methane is a frontend-code-only grant with no config-broker entry, so the backend allowlist turns every CRN away at `/auth/journey-unauthorised`. Onboarding methane to the config broker (or teaching the allowlist to skip code-only grants) would fix it; seeding `config__allowlist_entries` will not. `gt journey methane` makes you acknowledge this before running.
 

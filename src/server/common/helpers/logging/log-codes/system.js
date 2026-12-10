@@ -47,6 +47,11 @@ export const SYSTEM = {
     level: 'info',
     messageFunc: (messageOptions) => `Startup phase: ${messageOptions.phase} - ${messageOptions.status}`
   },
+  OUTBOUND_TRACING_ALLOWLIST: {
+    level: 'info',
+    messageFunc: (messageOptions) =>
+      `Outbound request tracing: traced=${messageOptions.traced?.join(', ') || 'none'} | notConfigured=${messageOptions.notConfigured?.join(', ') || 'none'}`
+  },
   PLUGIN_REGISTRATION: {
     level: 'debug',
     messageFunc: (messageOptions) => `Plugin registration: ${messageOptions.pluginName} - ${messageOptions.status}`
@@ -150,6 +155,10 @@ export const SYSTEM = {
     level: 'error',
     messageFunc: (messageOptions) =>
       `Failed to clear application state for slug=${messageOptions.slug}, sessionKey=${messageOptions.sessionKey}, error=${messageOptions.errorMessage}`
+  },
+  ACCOUNT_BAR_CACHE_ERROR: {
+    level: 'error',
+    messageFunc: (messageOptions) => `Unable to access the account bar session cache: ${messageOptions.errorMessage}`
   },
   SESSION_STATE_KEY_PARSE_FAILED: {
     level: 'error',

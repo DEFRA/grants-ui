@@ -354,6 +354,10 @@ Then('(the user )should see full GOV.UK branding as a public beta service', asyn
   await expect(this.page.locator('html')).toHaveClass(/govuk-template--rebranded/)
 })
 
+Then('(the user )should see the non-production environment banner', async function () {
+  await expect(this.page.getByTestId('environment-banner')).toBeVisible()
+})
+
 Then('(the user )should not see a notification banner', async function () {
   await expect(this.page.locator('div.govuk-notification-banner')).not.toBeVisible()
 })
@@ -377,9 +381,24 @@ Then('(the user )should see a confirmation page feedback link with journey {stri
 })
 
 Then('(the user )should see SBI {string} as the logged in organisation', async function (expectedSbi) {
+  await expect(new DefraAccountBar(this.page).sbi).toHaveText(`Single business identifier (SBI): ${expectedSbi}`)
+})
+
+Then('(the user )should see the following account bar details', async function (dataTable) {
   const accountBar = new DefraAccountBar(this.page)
-  const actualSbi = await accountBar.sbi()
-  expect(actualSbi).toEqual(expectedSbi)
+  const { ORGANISATION: organisation, SBI: sbi, NAME: name } = dataTable.rowsHash()
+  await expect(accountBar.organisation).toContainText(organisation)
+  await expect(accountBar.sbi).toHaveText(`Single business identifier (SBI): ${sbi}`)
+  await expect(accountBar.user).toContainText(name)
+  await expect(accountBar.signOutLink).toBeVisible()
+})
+
+Then('(the user )should not see organisation {string} in the account bar', async function (organisation) {
+  await expect(new DefraAccountBar(this.page).organisation).not.toContainText(organisation)
+})
+
+Then('(the user )should not see user {string} in the account bar', async function (name) {
+  await expect(new DefraAccountBar(this.page).user).not.toContainText(name)
 })
 
 Then('(the user )should see a total claim amount of {string}', async function (amount) {

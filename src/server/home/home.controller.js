@@ -25,12 +25,11 @@ export const homeController = {
       log(LogCodes.SYSTEM.SFD_HOME_URL_MISSING_ON_REDIRECT, { homeUrl }, request)
     }
 
-    const { crn, sbi, organisationName } = /** @type {LandingPageCredentials} */ (request.auth.credentials)
+    const { crn, sbi } = /** @type {LandingPageCredentials} */ (request.auth.credentials)
     const grants = await fetchAllowedGrantDetails(crn, sbi)
 
     return h.view('home', {
       pageTitle: 'Grants available to you',
-      organisationName,
       grants: grants.map(toLandingPageGrant).sort((left, right) => left.title.localeCompare(right.title))
     })
   }
@@ -49,6 +48,6 @@ export const indexController = {
 }
 
 /**
- * @typedef {{ crn: string, sbi: string, organisationName?: string, currentRelationshipId?: string }} LandingPageCredentials
+ * @typedef {{ crn: string, sbi: string }} LandingPageCredentials
  * @import { ServerRoute } from '@hapi/hapi'
  */

@@ -24,7 +24,7 @@ describe('run', () => {
   let eventDirectory
 
   beforeEach(async () => {
-    eventDirectory = await mkdtemp(join(tmpdir(), 'grants-ui-project-review-'))
+    eventDirectory = await mkdtemp(join(tmpdir(), 'example-repo-project-review-'))
     await writeFile(join(eventDirectory, 'event.json'), JSON.stringify({ pull_request: { number: 42 } }))
     vi.stubEnv('GRANTS_PROJECTS_TOKEN', 'test-token')
     vi.stubEnv('GRANTS_ENABLEMENT_PROJECT_NUMBER', '7')

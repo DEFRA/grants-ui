@@ -22,7 +22,7 @@
 
   {{ govukServiceNavigation({ serviceName: name | default(serviceName), serviceUrl: serviceUrl, navigation: navigation }) }}
 
-  <div class="govuk-width-container">
+  <section class="govuk-width-container" aria-label="Service phase">
     {% if feedbackSurveyUrl %}
       {{
         govukPhaseBanner({
@@ -42,15 +42,9 @@
         })
       }}
     {% endif %}
-  </div>
+  </section>
 
-  {{
-    defraAccountBar({
-      organisationName: auth.organisationName,
-      sbi: auth.sbi | default(""),
-      name: auth.name
-    })
-  }}
+  {{ defraAccountBar(accountBar) }}
 
   <input type="hidden" id="csrf-token" value="{{ crumb }}" />
 {% endblock %}

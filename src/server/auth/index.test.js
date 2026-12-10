@@ -410,12 +410,13 @@ describe('auth router - GRANT_APPLICATION_CONTEXT clearing', () => {
       expect(context).toBeNull()
     })
 
-    it('drops the server-side session cache for an authenticated sign-out', async () => {
+    it('drops the auth and account bar session caches for an authenticated sign-out', async () => {
       const server = await buildServer({ authenticated: true })
 
       await contextAfter(server, '/auth/sign-out-oidc?state=xyz')
 
       expect(server.app.cache.drop).toHaveBeenCalledWith('session-abc')
+      expect(server.app.cache.drop).toHaveBeenCalledWith('account-bar:session-abc:sbi-1:crn-1')
     })
   })
 
@@ -526,6 +527,18 @@ describe('auth router - /auth/sign-in-oidc', () => {
       const response = await server.inject({ url: '/auth/sign-in-oidc?state=xyz', headers: { cookie } })
 
       expect(response.headers.location).toBe('/legacy-return-path')
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('renders the 401 error page when the OIDC callback is not authenticated', async () => {
+    const server = await buildServer({ authenticated: false })
+    try {
+      const response = await server.inject({ url: '/auth/sign-in-oidc?state=xyz' })
+
+      expect(response.statusCode).toBe(401)
+      expect(response.payload).toContain('You are not able to complete this grant application')
     } finally {
       await server.stop()
     }

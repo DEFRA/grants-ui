@@ -1,0 +1,133 @@
+engine: V2
+name: Example grant with API invocation
+metadata:
+  id: 5e1b7c3a-9d24-4f8e-a6b0-2c7d9e4f1a52
+  surveyLabel: Example grant with API invocation
+  enabledInProd: false
+  referenceNumberPrefix: EGAI
+  grantRedirectRules:
+    excludedPaths: ['print-submitted-application']
+  permissions:
+    enforce: false
+pages:
+  - title: Apply for Example Grant with API Invocation
+    path: /start
+    controller: StartPageController
+    id: 6f2d9a41-8c3e-4b7a-a5d1-0e9b2c4f7a11
+    components:
+      - name: startInfo
+        id: 1c7e5b92-3d4f-4a6e-8b0c-9f2a1d3e5b12
+        type: Html
+        content: |
+          <p class="govuk-body">This example grant calls a scoring API from a page configured in its form definition, with no grant-specific controller.</p>
+          <p class="govuk-body">The <code>/score-results</code> page uses <code>ApiInvocationController</code>. Its <code>config.apiInvocation</code> block says which API to call, which answer to send and which response field to save. If that answer changes, Check your answers sends you back to the score results page, which calls the API again.</p>
+
+  - title: How many businesses will use the water?
+    path: /businesses-using-water
+    id: 7c0e3b58-9d2a-4f1c-b4e6-5a8d2f9c0b18
+    components:
+      - name: businessesUsingWater
+        id: 0f9d2c47-6a3b-4e8f-9d1c-2b7a5e4f8c19
+        title: How many businesses will use the water?
+        type: RadiosField
+        list: e2a8c4f6-1b9d-4d3e-a7c5-8f0b6d2e9a20
+        options:
+          required: true
+        shortDescription: Businesses using the water
+
+  # Calls the configured API when its input has changed, saves the mapped
+  # response field as a derived answer and shows it. With
+  # requiresAcknowledgement, Check answers sends the user back here after the
+  # input changes; it never calls the API itself.
+  - title: Score results
+    path: /score-results
+    controller: ApiInvocationController
+    id: 4f8a2d70-5c1e-4b3f-9a6d-8e2c0f7b5a27
+    config:
+      derivedState:
+        stateKeys: [totalScore]
+        requiresAcknowledgement: true
+      apiInvocation:
+        method: GET
+        # No baseUrlEnv: locally cdpService resolves to mockserver, whose
+        # /example-grant-with-api-invocation/score expectations return a
+        # different score for each answer.
+        service:
+          cdpService: grants-scoring-api
+        path: /example-grant-with-api-invocation/score
+        auth:
+          strategy: aws-sts
+          audience: grants-scoring-api
+        query:
+          businessesUsingWater: businessesUsingWater
+        response:
+          totalScore: totalScore
+    components:
+      - name: scoreResults
+        id: 9b3d7f41-2e8c-4a5d-b1f6-0c9e4a7d2b28
+        type: Html
+        content: |
+          <p class="govuk-body">Your project has scored:</p>
+          <div class="govuk-inset-text">
+            <p class="govuk-body govuk-!-font-size-24 govuk-!-font-weight-bold">{{ context.state.additionalAnswers.totalScore }} out of 100</p>
+          </div>
+          <p class="govuk-body">Based on your answers, you are eligible to apply for this grant and we will consider your application carefully.</p>
+
+  - title: Check your answers
+    path: /summary
+    controller: CheckResponsesPageController
+    id: 0c6e1a94-7b3f-4d2e-8a5c-9f4b2d8e6c29
+    config:
+      derivedStatePages:
+        - /score-results
+      additionalSections:
+        - title: Score results
+          page: /score-results
+          items:
+            - title: Total score
+              stateValue: additionalAnswers.totalScore
+
+  - title: Confirm and send
+    path: /declaration
+    controller: DeclarationPageController
+    id: 8e2a5c17-4d9b-4f6e-a3c0-1b7d5f9a2e30
+
+  - title: Confirmation
+    path: /confirmation
+    controller: ConfirmationPageController
+    id: 2f7c9e45-1a6d-4b8f-9c2e-5d0a3b8f7c31
+    config:
+      panelTitle: 'Application submitted'
+      panelText: 'Your reference number'
+    components:
+      - name: confirmationContent
+        id: 5d9b3f68-8e2a-4c7d-b4f1-6a0c9e5b3d32
+        type: Html
+        content: |
+          <p class="govuk-body">This is an example grant with no real next steps.</p>
+
+          <p class="govuk-body"><a class="govuk-link" href="/{{SLUG}}/print-submitted-application" target="_blank">View / Print submitted application (opens in new tab)</a></p>
+
+  - title: PrintSubmittedApplication
+    path: /print-submitted-application
+    controller: PrintSubmittedApplicationController
+    id: 7a1e4c83-3f9d-4b2a-8e6c-0d5b9f2a4e33
+
+lists:
+  - title: Businesses using the water
+    name: businessesUsingWaterList
+    type: string
+    id: e2a8c4f6-1b9d-4d3e-a7c5-8f0b6d2e9a20
+    items:
+      - text: Only my business
+        value: ONE
+        id: 6c2e8a49-9f3d-4b1c-a5e7-0d4b8f2c6a37
+      - text: 2 to 4 businesses
+        value: TWO_TO_FOUR
+        id: 4d8a1c75-2b6f-4e9d-8c3a-7f0e5b1d9c38
+      - text: 5 or more businesses
+        value: FIVE_OR_MORE
+        id: 9f1b6e23-5d8c-4a2f-b7e0-3c9a6d4f1b39
+sections: []
+conditions: []
+schema: 2
