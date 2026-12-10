@@ -1,0 +1,13 @@
+[
+  { "slug": "start", "name": "Start", "type": "submitOnly" },
+  {
+    "slug": "businesses-using-water",
+    "name": "Businesses using the water — five or more",
+    "type": "radios",
+    "fieldName": "businessesUsingWater",
+    "value": "FIVE_OR_MORE"
+  },
+  { "slug": "score-results", "name": "Score results", "type": "submitOnly" },
+  { "slug": "summary", "name": "Check your answers", "type": "submitOnly" },
+  { "slug": "declaration", "name": "Confirm and send", "type": "submitOnly" }
+]
