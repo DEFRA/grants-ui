@@ -428,7 +428,7 @@ export async function handleLocalCommand(dryRun, savedState, containersRunning, 
   const formDefItems = overrideSources.map((o) => ({
     key: `${FORMDEF_KEY_PREFIX}${o.id}`,
     label: `form-def: ${o.grant}`,
-    description: `${o.source} → ${o.bumpedVersion}`,
+    description: `${o.source} (base ${o.repoVersion})`,
     disabled: false,
     selected: previousFormDefIdSet.has(o.id)
   }))

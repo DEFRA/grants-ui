@@ -121,8 +121,7 @@ test.each([false, true])('uses the broker checkout to discover and apply overrid
       grant: 'woodland',
       file: `${brokerRoot}/compose/config-broker/local-form-definitions/woodland/grants-ui/woodland.yaml`,
       source: 'local-form-definitions',
-      repoVersion: '1.2.3',
-      bumpedVersion: '1.2.4'
+      repoVersion: '1.2.3'
     }
   ])
   vi.mocked(toggleMenu).mockImplementationOnce(async (items) =>

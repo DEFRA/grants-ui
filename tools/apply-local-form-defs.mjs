@@ -6,16 +6,12 @@
  * grants-ui-backend Mongo database.
  *
  * Usage:
- *   node tools/apply-local-form-defs.mjs <enable|disable>
+ *   node tools/apply-local-form-defs.mjs <enable|disable|reconcile>
  *
- * enable  - for each override under compose/config-broker/local-form-definitions,
- *           clone the current active `config__form_definitions` document for the
- *           grant, overlay the parsed override FormDefinition, bump the version by
- *           one patch above the repo version (e.g. 1.2.3 -> 1.2.4) and upsert it so
- *           it becomes the highest-semver (active) version the frontend serves.
- * disable - delete the bumped-version document and purge the dependent
- *           state/locks/submissions for that grant version, so the frontend
- *           cleanly reverts to the repo version with no orphaned drafts.
+ * enable    - publish the selected overrides as active patch versions.
+ * disable   - remove overrides and purge dependent applications, locks and submissions.
+ * reconcile - publish the selected overrides and retire stale ones without deleting
+ *             or changing applications, locks or submissions.
  *
  * Mongo is reached through the already-running `mongodb` compose service via a
  * SINGLE `docker compose exec -T mongodb mongosh` invocation (mongosh ships in
@@ -31,6 +27,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import semver from 'semver'
 import { parse as parseYaml } from 'yaml'
+import { REAL_STATE_FILE } from './prepare-example-grants.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
@@ -50,8 +47,7 @@ const LOCAL_SOURCE = 'local-form-definitions'
 // `dev/test/perf-test/ext-test/prod` keys then fail form-definition schema
 // validation in grants-ui.
 const NON_FORM_DEF_YAML = new Set(['allowlist.yaml', 'allowlist.yml'])
-// Env var (comma-separated override ids) restricting which overrides enable/disable
-// act on. Unset = act on every discovered override (legacy behaviour).
+// Comma-separated override ids. Unset selects all discovered overrides.
 const SELECTION_ENV = 'GRANTS_UI_FORMDEF_SELECTION'
 
 // Compose service that runs Mongo, and the physical database the backend uses.
@@ -83,19 +79,6 @@ const ENABLE_POLL_MS = Number(process.env.GRANTS_UI_FORMDEF_POLL_MS || 500)
 // ---------------------------------------------------------------------------
 // Pure helpers (exported for unit testing)
 // ---------------------------------------------------------------------------
-
-/**
- * Bump a semver string by a single patch (1.2.3 -> 1.2.4).
- * @param {string} version
- * @returns {string}
- */
-export function bumpPatch(version) {
-  const bumped = semver.inc(version, 'patch')
-  if (!bumped) {
-    throw new Error(`Invalid semver version: ${version}`)
-  }
-  return bumped
-}
 
 /**
  * Resolve the highest repo version pulled for a grant from the
@@ -206,15 +189,12 @@ function findOverrideFile(grantDir, grant) {
  * @property {string} grant - Grant code / folder name
  * @property {string} source - Human-readable source (folder name or sibling repo dir name)
  * @property {string} file - Absolute path to the override YAML file
- * @property {string} repoVersion - Repo version pulled into config-broker-local
- * @property {string} bumpedVersion - repoVersion + 1 patch
+ * @property {string} repoVersion - Published base version for the pulled repository definition
  */
 
 /**
  * Build an override entry for a grant, resolving its pulled repo version.
- * Returns null (and pushes a warning) when the grant was never pulled into
- * config-broker-local, since without the repo version we cannot compute the
- * bumped version to publish.
+ * Returns null when no repository definition has been pulled for the grant.
  * @param {string} grant
  * @param {string} file
  * @param {string} source
@@ -229,7 +209,7 @@ function makeOverrideEntry(grant, file, source, sourceKey, configBrokerLocalDir,
     warnings.push(`Grant "${grant}" (${source}) has an override but was not pulled into config-broker-local — skipping`)
     return null
   }
-  return { id: `${grant}::${sourceKey}`, grant, source, file, repoVersion, bumpedVersion: bumpPatch(repoVersion) }
+  return { id: `${grant}::${sourceKey}`, grant, source, file, repoVersion }
 }
 
 /**
@@ -336,6 +316,16 @@ function discoverSiblingOverrides(siblingReposDir, configBrokerLocalDir, warning
   return overrides
 }
 
+function readRealGrantPublications(configBrokerLocalDir) {
+  try {
+    return JSON.parse(fs.readFileSync(join(configBrokerLocalDir, REAL_STATE_FILE), 'utf8'))
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      throw err
+    }
+  }
+}
+
 /**
  * Discover all available overrides, pairing each with its repo version. Overrides
  * come from two sources: the in-repo `local-form-definitions` folder and any
@@ -355,6 +345,13 @@ export function discoverOverrides({
     ...discoverFolderOverrides(formDefsDir, configBrokerLocalDir, warnings),
     ...discoverSiblingOverrides(siblingReposDir, configBrokerLocalDir, warnings)
   ]
+  const publications = overrides.length ? readRealGrantPublications(configBrokerLocalDir) : undefined
+  for (const override of overrides) {
+    const publication = publications?.[override.grant]
+    if (publication?.baseVersion === override.repoVersion && semver.valid(publication.version)) {
+      override.repoVersion = publication.version
+    }
+  }
   return { overrides, warnings }
 }
 
@@ -418,24 +415,15 @@ export function dedupeByGrant(overrides) {
 }
 
 /**
- * Split a semver string into { version, major, minor, patch }.
- * @param {string} version
- * @returns {{ version: string, major: number, minor: number, patch: number }}
- */
-function versionParts(version) {
-  const [major, minor, patch] = version.split('.').map(Number)
-  return { version, major, minor, patch }
-}
-
-/**
- * Marker appended to a form definition's `name` while a local override is
- * active. Besides making an overridden definition obviously distinguishable in
- * the UI, it doubles as a file-independent, queryable record of which
- * definition documents were written by `enable`, so `disable` can purge them
- * even after the source override files have been deleted or moved.
+ * Identifies locally published versions independently of their source files,
+ * which may be absent when another worktree is selected.
  * @type {string}
  */
 export const LOCAL_OVERRIDE_NAME_SUFFIX = ' (local override active)'
+
+const LOCAL_OVERRIDE_FILTER = {
+  'definition.name': { $regex: `${LOCAL_OVERRIDE_NAME_SUFFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$` }
+}
 
 /**
  * Append the ` (local override active)` suffix to the form definition's
@@ -457,117 +445,72 @@ export function applyLocalOverrideNameSuffix(definition) {
 
 // ---------------------------------------------------------------------------
 // mongosh script builders (exported for unit testing)
-//
-// Both builders emit ONE script covering every override, printing a single
-// `RESULT:<grant>:<OK|SKIP|ERR>[:detail]` line per grant that the Node side
-// parses. Doing all grants (and, for enable, all polling) in one process is the
-// core performance/reliability fix.
 // ---------------------------------------------------------------------------
 
 /**
- * @typedef {object} EnablePayload
- * @property {string} grant
- * @property {{ major: number, minor: number, patch: number }} repo - repo version identity
- * @property {{ version: string, major: number, minor: number, patch: number }} bumped - override version identity
- * @property {object} definition - parsed FormDefinition to overlay
- */
-
-/**
- * Build the mongosh script that, for every override, clones the active repo
- * definition doc, overlays the override and upserts it at the bumped version.
- *
- * Reliability rules baked into the script:
- *  - the base is selected by the *repo* version first (deterministic), falling
- *    back to the highest non-bumped version doc for the grant;
- *  - an already-present bumped doc counts as a valid template, so a previously
- *    written override is re-applied (idempotent) and reported OK rather than
- *    failing with "no base definition document" even though the doc exists;
- *  - it polls server-side (single connection) until every grant resolves or the
- *    deadline passes, so a just-started backend that is still ingesting is
- *    tolerated without re-spawning docker.
- *
- * @param {Array<Pick<OverrideEntry, 'grant' | 'repoVersion' | 'bumpedVersion'>>} overrides
- * @param {{ definitionsByGrant: Record<string, object>, waitMs?: number, pollMs?: number }} opts
+ * Apply overrides after the backend has ingested the repository definitions.
+ * Reconciliation also retires stale overrides once every selection is applied.
+ * @param {Array<Pick<OverrideEntry, 'grant' | 'repoVersion'>>} overrides
+ * @param {{ definitionsByGrant: Record<string, object>, waitMs?: number, pollMs?: number, reconcile?: boolean }} opts
  * @returns {string}
  */
-export function buildEnableScript(overrides, { definitionsByGrant, waitMs = ENABLE_WAIT_MS, pollMs = ENABLE_POLL_MS }) {
-  /** @type {EnablePayload[]} */
-  const entries = overrides.map((o) => {
-    const bumped = versionParts(o.bumpedVersion)
-    const repo = versionParts(o.repoVersion)
-    return {
-      grant: o.grant,
-      repo: { major: repo.major, minor: repo.minor, patch: repo.patch },
-      bumped,
-      definition: definitionsByGrant[o.grant]
-    }
+export function buildEnableScript(
+  overrides,
+  { definitionsByGrant, waitMs = ENABLE_WAIT_MS, pollMs = ENABLE_POLL_MS, reconcile = false }
+) {
+  const entries = overrides.map(({ grant, repoVersion }) => {
+    const { major, minor, patch } = new semver.SemVer(repoVersion)
+    return { grant, repoVersion: `${major}.${minor}.${patch}`, repoMajor: major, definition: definitionsByGrant[grant] }
   })
 
   const config = {
     collection: FORM_DEFS_COLLECTION,
     waitMs,
     pollMs,
-    entries
+    entries,
+    marker: LOCAL_OVERRIDE_NAME_SUFFIX,
+    localOverrides: LOCAL_OVERRIDE_FILTER,
+    state: STATE_COLLECTION,
+    dependents: [STATE_COLLECTION, LOCKS_COLLECTION, ...SUBMISSION_COLLECTIONS]
   }
 
   return `
 const CONFIG = ${JSON.stringify(config)};
 const coll = db.getCollection(CONFIG.collection);
-const grantMatch = (g) => ([
-  { grantCode: g }, { grant: g }, { code: g }, { slug: g }, { name: g },
-  { 'definition.submission.grantCode': g }, { 'definition.metadata.slug': g }
-]);
-const sameVersion = (doc, v) =>
-  Number(doc.major) === v.major && Number(doc.minor) === v.minor && Number(doc.patch) === v.patch;
-
-function findBase(e) {
-  const or = grantMatch(e.grant);
-  // Prefer the exact repo-version document — deterministic and never the override itself.
-  const repoDoc = coll.findOne({ major: e.repo.major, minor: e.repo.minor, patch: e.repo.patch, $or: or });
-  if (repoDoc) { return repoDoc; }
-  // Fall back to the highest version doc for the grant that is NOT the bumped override.
-  const cands = coll.find({ $or: or }).toArray().filter((d) => !sameVersion(d, e.bumped));
-  if (!cands.length) { return null; }
-  cands.sort((a, b) =>
-    (Number(a.major) - Number(b.major)) ||
-    (Number(a.minor) - Number(b.minor)) ||
-    (Number(a.patch) - Number(b.patch)));
-  return cands[cands.length - 1];
-}
+const version = (doc) => [doc.major, doc.minor, doc.patch].join('.');
+const compareVersions = (a, b) => a.major - b.major || a.minor - b.minor || a.patch - b.patch;
+const isOverride = (doc) =>
+  typeof doc.definition?.name === 'string' && doc.definition.name.endsWith(CONFIG.marker);
 
 function apply(e) {
-  const existingBumped = coll.findOne({ major: e.bumped.major, minor: e.bumped.minor, patch: e.bumped.patch, $or: grantMatch(e.grant) });
-  const base = findBase(e);
-  // Ready when we have a repo/base doc to clone, OR the bumped doc already exists
-  // (idempotent re-apply). Not ready yet -> return null so the caller keeps polling.
-  const template = base || existingBumped;
-  if (!template) { return null; }
-  const doc = Object.assign({}, template);
-  delete doc._id;
-  doc.major = e.bumped.major;
-  doc.minor = e.bumped.minor;
-  doc.patch = e.bumped.patch;
-  if ('version' in doc) { doc.version = e.bumped.version; }
-  doc.definition = e.definition;
-  // Match backend ingestion: state saves read the top-level flag, not the
-  // nested definition metadata. Recompute it instead of inheriting the template.
-  doc.allowMultipleApplications = e.definition?.metadata?.allowMultipleApplications === true;
-  // Stamp a fresh updatedAt so grants-ui's forms-engine model cache (keyed and
-  // invalidated only when the definition doc's updatedAt changes) rebuilds the
-  // compiled model with the override content. Without this the bumped doc
-  // inherits the base doc's updatedAt, the cache key is unchanged, and the
-  // stale (repo-version) model keeps being served even though the backend now
-  // returns the override version.
-  doc.updatedAt = new Date();
-  const filter = { major: e.bumped.major, minor: e.bumped.minor, patch: e.bumped.patch };
-  for (const f of ['grantCode', 'grant', 'code', 'slug', 'name']) {
-    if (f in template) { filter[f] = template[f]; break; }
+  const versions = coll.find({ grantCode: e.grant, major: e.repoMajor }).toArray();
+  const base = versions.find((d) => d.status === 'active' && version(d) === e.repoVersion && !isOverride(d));
+  if (!base) { return null; }
+
+  const newest = versions.reduce((latest, candidate) => compareVersions(candidate, latest) > 0 ? candidate : latest, base);
+  const allowMultipleApplications = e.definition?.metadata?.allowMultipleApplications === true;
+  if (isOverride(newest) && newest.allowMultipleApplications === allowMultipleApplications &&
+      JSON.stringify(newest.definition) === JSON.stringify(e.definition)) {
+    if (newest.status !== 'active') {
+      coll.updateOne({ _id: newest._id }, { $set: { status: 'active', updatedAt: new Date() } });
+    }
+    return version(newest);
   }
-  coll.replaceOne(filter, doc, { upsert: true });
-  return e.bumped.version;
+
+  // A changed override must not reuse a version already referenced by an application.
+  const doc = { ...base };
+  delete doc._id;
+  doc.minor = newest.minor;
+  doc.patch = newest.patch + 1;
+  if ('version' in doc) { doc.version = version(doc); }
+  doc.definition = e.definition;
+  doc.allowMultipleApplications = allowMultipleApplications;
+  doc.updatedAt = new Date();
+  coll.insertOne(doc);
+  return version(doc);
 }
 
-const results = {};
+const results = Object.create(null);
 let pending = CONFIG.entries.slice();
 const deadline = Date.now() + CONFIG.waitMs;
 while (pending.length) {
@@ -586,118 +529,88 @@ while (pending.length) {
   sleep(CONFIG.pollMs);
 }
 for (const e of pending) {
-  results[e.grant] = 'SKIP:no base definition document found — grant not ingested by the backend yet';
+  results[e.grant] = 'SKIP:repository definition ' + e.repoVersion + ' is not active in the backend';
 }
 for (const e of CONFIG.entries) { print('RESULT:' + e.grant + ':' + results[e.grant]); }
+${reconcile ? reconcileOverridesScript : ''}
 `
 }
 
+const reconcileOverridesScript = `
+function retireStaleOverrides() {
+  const state = db.getCollection(CONFIG.state);
+  const dependents = CONFIG.dependents.map((name) => db.getCollection(name));
+  let retired = 0;
+  let keptActive = 0;
+  // Retire lower patches first so a pinned major keeps its latest active fallback.
+  for (const doc of coll.find(CONFIG.localOverrides).toArray().sort(compareVersions)) {
+    const { _id, grantCode, major, status } = doc;
+    const grantVersion = version(doc);
+    if (results[grantCode] === 'OK:' + grantVersion) { continue; }
+
+    const hasVersionReferences = dependents.some((collection) => collection.findOne({ grantCode, grantVersion }));
+    // Resuming an application needs an active definition in its pinned major.
+    if (status === 'active' &&
+        !coll.findOne({ grantCode, major, status: 'active', _id: { $ne: _id } }) &&
+        (hasVersionReferences || state.findOne({ grantCode, $or: [{ pinnedMajor: major }, { pinnedMajor: null, major }] }))) {
+      keptActive++;
+    } else if (hasVersionReferences) {
+      if (status === 'active') {
+        coll.updateOne({ _id }, { $set: { status: 'draft' } });
+        retired++;
+      }
+    } else {
+      coll.deleteOne({ _id });
+      retired++;
+    }
+  }
+  print('RESULT:*:OK:retired ' + retired + ' stale override(s); kept ' + keptActive + ' active for saved applications');
+}
+
+if (CONFIG.entries.every(({ grant }) => results[grant].startsWith('OK:'))) {
+  retireStaleOverrides();
+}
+`
+
 /**
- * Build the mongosh script that removes local overrides in two passes:
- *  1. for every override discovered from the file system, delete the
- *     bumped-version definition and purge dependent state/locks/submissions;
- *  2. sweep any remaining definition documents still stamped with the
- *     `LOCAL_OVERRIDE_NAME_SUFFIX` marker and purge them the same way.
- *
- * The second pass is the file-independent safety net: if the source override
- * YAML (or its `config-broker-local` folder) was deleted or moved before
- * disable ran, that override can no longer be discovered from the file system,
- * so pass 1 would leave the bumped document behind as the highest active
- * version. The name-suffix marker written by `enable` is a queryable record of
- * exactly which documents were applied, so disable can always find and purge
- * them — even when zero override files remain.
- *
- * The orphan sweep is skipped for a *targeted* disable (`sweepOrphans: false`),
- * e.g. when the TUI removes only the overrides a developer just deselected: the
- * marker is shared by every applied override, so an unconditional sweep would
- * also purge the overrides the developer chose to keep. A full disable (no
- * selection) keeps the sweep so leftover/orphaned overrides are always cleaned.
- * @param {Array<Pick<OverrideEntry, 'grant' | 'bumpedVersion'>>} overrides
+ * Explicit disable purges saved data for the removed override versions.
+ * Targeted disable only removes overrides of the selected grants.
+ * @param {Array<Pick<OverrideEntry, 'grant'>>} overrides
  * @param {{ sweepOrphans?: boolean }} [opts]
  * @returns {string}
  */
 export function buildDisableScript(overrides, { sweepOrphans = true } = {}) {
-  const entries = overrides.map((o) => {
-    const v = versionParts(o.bumpedVersion)
-    return { grant: o.grant, version: v.version, major: v.major, minor: v.minor, patch: v.patch }
-  })
-
   const config = {
-    entries,
+    filter: {
+      ...LOCAL_OVERRIDE_FILTER,
+      ...(sweepOrphans ? {} : { grantCode: { $in: overrides.map(({ grant }) => grant) } })
+    },
     defs: FORM_DEFS_COLLECTION,
     state: STATE_COLLECTION,
     locks: LOCKS_COLLECTION,
-    submissions: SUBMISSION_COLLECTIONS,
-    marker: LOCAL_OVERRIDE_NAME_SUFFIX
+    submissions: SUBMISSION_COLLECTIONS
   }
-
-  const orphanSweep = `
-// Pass 2: sweep any documents still stamped as a local override. These are
-// orphans whose source files were deleted or moved before disable ran, so they
-// can no longer be discovered from the file system — the name-suffix marker is
-// the file-independent record used to purge them.
-let orphans = [];
-try {
-  orphans = defs
-    .find({ 'definition.name': { $exists: true } })
-    .toArray()
-    .filter((d) => typeof d.definition.name === 'string' && d.definition.name.endsWith(CONFIG.marker));
-} catch (e) {
-  orphans = [];
-}
-for (const doc of orphans) {
-  const g = grantOf(doc);
-  try {
-    const version = [doc.major, doc.minor, doc.patch].join('.');
-    const defsRemoved = defs.deleteOne({ _id: doc._id }).deletedCount;
-    const dependents = purgeDependents(g, version);
-    print('RESULT:' + g + ':OK:swept orphaned override ' + version + ' defs=' + defsRemoved + ' ' + dependents);
-  } catch (err) {
-    print('RESULT:' + g + ':ERR:' + (err && err.message ? err.message : err));
-  }
-}
-`
 
   return `
 const CONFIG = ${JSON.stringify(config)};
 const defs = db.getCollection(CONFIG.defs);
-const grantMatch = (g) => ([
-  { grantCode: g }, { grant: g }, { code: g }, { slug: g }, { name: g },
-  { 'definition.submission.grantCode': g }, { 'definition.metadata.slug': g }
-]);
-const purge = (name, g, version) => {
-  try {
-    return db.getCollection(name).deleteMany({ grantCode: g, grantVersion: version }).deletedCount;
-  } catch (e) {
-    return 0;
+const results = new Map();
+for (const { _id, grantCode, major, minor, patch } of defs.find(CONFIG.filter)) {
+  const filter = { grantCode, grantVersion: [major, minor, patch].join('.') };
+  const counts = results.get(grantCode) ?? { defs: 0, state: 0, locks: 0, submissions: 0 };
+  counts.defs += defs.deleteOne({ _id }).deletedCount;
+  counts.state += db.getCollection(CONFIG.state).deleteMany(filter).deletedCount;
+  counts.locks += db.getCollection(CONFIG.locks).deleteMany(filter).deletedCount;
+  for (const name of CONFIG.submissions) {
+    counts.submissions += db.getCollection(name).deleteMany(filter).deletedCount;
   }
-};
-const purgeDependents = (g, version) => {
-  const stateRemoved = purge(CONFIG.state, g, version);
-  const locksRemoved = purge(CONFIG.locks, g, version);
-  let submissionsRemoved = 0;
-  for (const c of CONFIG.submissions) { submissionsRemoved += purge(c, g, version); }
-  return 'state=' + stateRemoved + ' locks=' + locksRemoved + ' submissions=' + submissionsRemoved;
-};
-const grantOf = (doc) =>
-  doc.grantCode || doc.grant || doc.code || doc.slug ||
-  (doc.definition && doc.definition.submission && doc.definition.submission.grantCode) ||
-  (doc.definition && doc.definition.metadata && doc.definition.metadata.slug) ||
-  doc.name || 'unknown';
-
-// Pass 1: remove overrides discovered from the file system (grant + bumped version).
-for (const e of CONFIG.entries) {
-  try {
-    const defsRemoved = defs.deleteMany({
-      major: e.major, minor: e.minor, patch: e.patch, $or: grantMatch(e.grant)
-    }).deletedCount;
-    const dependents = purgeDependents(e.grant, e.version);
-    print('RESULT:' + e.grant + ':OK:defs=' + defsRemoved + ' ' + dependents);
-  } catch (err) {
-    print('RESULT:' + e.grant + ':ERR:' + (err && err.message ? err.message : err));
-  }
+  results.set(grantCode, counts);
 }
-${sweepOrphans ? orphanSweep : ''}`
+for (const [grant, counts] of results) {
+  const detail = Object.entries(counts).map(([name, count]) => name + '=' + count).join(' ');
+  print('RESULT:' + grant + ':OK:' + detail);
+}
+`
 }
 
 // ---------------------------------------------------------------------------
@@ -788,9 +701,10 @@ function parseResults(stdout) {
 
 /**
  * @param {OverrideEntry[]} overrides
+ * @param {{ reconcile: boolean }} options
  * @returns {{ ok: boolean, messages: { ok: boolean, message: string }[] }}
  */
-function enableAll(overrides) {
+function enableAll(overrides, { reconcile }) {
   /** @type {Record<string, object>} */
   const definitionsByGrant = {}
   /** @type {{ ok: boolean, message: string }[]} */
@@ -809,16 +723,20 @@ function enableAll(overrides) {
       })
       continue
     }
-    if (!definition || typeof definition !== 'object') {
-      messages.push({ ok: false, message: `${entry.grant}: override YAML did not parse to an object` })
+    if (typeof definition?.name !== 'string' || !definition.name.trim()) {
+      messages.push({ ok: false, message: `${entry.grant}: override YAML is missing a form name` })
       continue
     }
     definitionsByGrant[entry.grant] = applyLocalOverrideNameSuffix(definition)
     runnable.push(entry)
   }
 
-  if (runnable.length) {
-    const script = buildEnableScript(runnable, { definitionsByGrant })
+  if (reconcile && messages.length) {
+    return { ok: false, messages }
+  }
+
+  if (runnable.length || reconcile) {
+    const script = buildEnableScript(runnable, { definitionsByGrant, reconcile })
     const result = runMongo(script)
     const parsed = parseResults(result.stdout)
     for (const entry of runnable) {
@@ -826,16 +744,26 @@ function enableAll(overrides) {
       if (r && r.status === 'OK') {
         messages.push({
           ok: true,
-          message: `${entry.grant} (${entry.source}): applied override`
+          message: `${entry.grant} (${entry.source}): applied override ${r.detail}`
         })
       } else if (r && r.status === 'SKIP') {
-        messages.push({ ok: false, message: `${entry.grant}: ${r.detail || 'grant not ingested by the backend yet'}` })
+        messages.push({ ok: false, message: `${entry.grant}: ${r.detail}` })
       } else if (r && r.status === 'ERR') {
         messages.push({ ok: false, message: `${entry.grant}: mongosh error — ${r.detail}` })
       } else {
         const reason = result.error?.message || result.stderr.trim() || 'no result returned by mongosh'
         messages.push({ ok: false, message: `${entry.grant}: ${reason}` })
       }
+    }
+    if (result.status !== 0) {
+      messages.push({ ok: false, message: result.error?.message || result.stderr.trim() || 'mongosh failed' })
+    } else if (reconcile && messages.every((m) => m.ok)) {
+      const summary = parsed['*']
+      messages.push(
+        summary?.status === 'OK'
+          ? { ok: true, message: summary.detail }
+          : { ok: false, message: 'No reconciliation result returned by mongosh' }
+      )
     }
   }
 
@@ -851,58 +779,30 @@ function disableAll(overrides, { sweepOrphans = true } = {}) {
   const script = buildDisableScript(overrides, { sweepOrphans })
   const result = runMongo(script)
   const parsed = parseResults(result.stdout)
-  /** @type {{ ok: boolean, message: string }[]} */
-  const messages = []
-  /** @type {Set<string>} */
-  const reported = new Set()
-
-  for (const entry of overrides) {
-    reported.add(entry.grant)
-    const r = parsed[entry.grant]
-    if (r && r.status === 'OK') {
-      messages.push({ ok: true, message: `${entry.grant}: removed override ${entry.bumpedVersion} (${r.detail})` })
-    } else if (r && r.status === 'ERR') {
-      messages.push({ ok: false, message: `${entry.grant}: mongosh error — ${r.detail}` })
-    } else {
-      const reason = result.error?.message || result.stderr.trim() || 'no result returned by mongosh'
-      messages.push({ ok: false, message: `${entry.grant}: ${reason}` })
+  if (result.status !== 0) {
+    return {
+      ok: false,
+      messages: [{ ok: false, message: result.error?.message || result.stderr.trim() || 'mongosh failed' }]
     }
   }
-
-  // Report orphaned overrides swept from Mongo whose source files were deleted
-  // or moved before disable ran, so they are absent from `overrides`.
-  for (const [grant, r] of Object.entries(parsed)) {
-    if (reported.has(grant)) {
-      continue
-    }
-    if (r.status === 'OK') {
-      messages.push({ ok: true, message: `${grant}: ${r.detail}` })
-    } else {
-      messages.push({ ok: false, message: `${grant}: mongosh error — ${r.detail}` })
-    }
-  }
-
+  const messages = Object.entries(parsed).map(([grant, { detail }]) => ({
+    ok: true,
+    message: `${grant}: removed overrides (${detail})`
+  }))
   if (!messages.length) {
-    // No files discovered and nothing left in Mongo — a clean no-op.
-    if (result.error || result.stderr.trim()) {
-      const reason = result.error?.message || result.stderr.trim()
-      messages.push({ ok: false, message: `disable failed — ${reason}` })
-    } else {
-      messages.push({ ok: true, message: 'No local form-definition overrides found in Mongo — nothing to do.' })
-    }
+    messages.push({ ok: true, message: 'No matching local form-definition overrides found in Mongo.' })
   }
-
-  return { ok: messages.every((m) => m.ok), messages }
+  return { ok: true, messages }
 }
 
 /**
- * @param {string} mode - 'enable' | 'disable'
+ * @param {string} mode - 'enable' | 'disable' | 'reconcile'
  * @param {string} [buildRoot]
  * @returns {number} process exit code
  */
 export function run(mode, buildRoot = process.env.GRANTS_UI_BUILD_ROOT || ROOT) {
-  if (mode !== 'enable' && mode !== 'disable') {
-    console.error('Usage: apply-local-form-defs.mjs <enable|disable>')
+  if (mode !== 'enable' && mode !== 'disable' && mode !== 'reconcile') {
+    console.error('Usage: apply-local-form-defs.mjs <enable|disable|reconcile>')
     return 2
   }
 
@@ -923,13 +823,8 @@ export function run(mode, buildRoot = process.env.GRANTS_UI_BUILD_ROOT || ROOT) 
     console.warn(`  ⚠  ${warning}`)
   }
 
-  // For enable, no selected overrides means there is nothing to apply. For a
-  // *full* disable (no selection) we must NOT exit early: previously-applied
-  // overrides whose source files were deleted or moved still live in Mongo as
-  // the highest active version, and only the marker-based sweep in disableAll
-  // can purge them. A *targeted* disable (selection given) with nothing selected
-  // is a genuine no-op.
-  if ((mode === 'enable' || selection) && !selected.length) {
+  // Reconciliation and full disable must also find overrides with no remaining source files.
+  if (!selected.length && (mode === 'enable' || (mode === 'disable' && selection))) {
     console.log('  No local form-definition overrides selected — nothing to do.')
     return 0
   }
@@ -939,10 +834,10 @@ export function run(mode, buildRoot = process.env.GRANTS_UI_BUILD_ROOT || ROOT) 
     return 1
   }
 
-  // Only a full disable (no selection) sweeps every marker-stamped override; a
-  // targeted disable must leave the overrides the developer kept selected alone.
-  const sweepOrphans = selection == null
-  const { ok, messages } = mode === 'enable' ? enableAll(selected) : disableAll(selected, { sweepOrphans })
+  const { ok, messages } =
+    mode === 'disable'
+      ? disableAll(selected, { sweepOrphans: selection == null })
+      : enableAll(selected, { reconcile: mode === 'reconcile' })
   for (const m of messages) {
     if (m.ok) {
       console.log(`  ✔  ${m.message}`)

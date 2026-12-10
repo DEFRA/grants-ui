@@ -2,12 +2,12 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { REAL_STATE_FILE } from './prepare-example-grants.js'
 import {
   applyLocalOverrideNameSuffix,
   buildDisableScript,
   buildEnableScript,
-  bumpPatch,
   dedupeByGrant,
   discoverOverrides,
   filterOverridesBySelection,
@@ -65,17 +65,6 @@ function writeRepoVersion(grant, version) {
   fs.mkdirSync(join(configBrokerLocalDir, `${grant}@${version}`, 'grants-ui'), { recursive: true })
 }
 
-describe('bumpPatch', () => {
-  it('bumps the patch component by one', () => {
-    expect(bumpPatch('1.2.3')).toBe('1.2.4')
-    expect(bumpPatch('0.0.9')).toBe('0.0.10')
-  })
-
-  it('throws for an invalid version', () => {
-    expect(() => bumpPatch('not-a-version')).toThrow(/Invalid semver/)
-  })
-})
-
 describe('findRepoVersion', () => {
   it('returns the highest semver version folder for the grant', () => {
     writeRepoVersion('woodland', '1.2.3')
@@ -104,7 +93,7 @@ describe('discoverOverrides', () => {
     expect(warnings).toEqual([])
     expect(overrides.map(({ grant }) => grant)).toEqual(['woodland'])
   })
-  it('pairs each override with its bumped repo version', () => {
+  it('pairs each override with its pulled repo version', () => {
     writeOverride('woodland')
     writeRepoVersion('woodland', '1.2.3')
 
@@ -116,8 +105,7 @@ describe('discoverOverrides', () => {
       id: 'woodland::local',
       grant: 'woodland',
       source: 'local-form-definitions',
-      repoVersion: '1.2.3',
-      bumpedVersion: '1.2.4'
+      repoVersion: '1.2.3'
     })
     expect(overrides[0].file).toMatch(/woodland[/\\]grants-ui[/\\]woodland\.yaml$/)
   })
@@ -131,14 +119,30 @@ describe('discoverOverrides', () => {
     for (const directory of ['woodland@2.3.4', 'grasslands@3.4.5']) {
       fs.mkdirSync(join(buildRoot, 'compose/config-broker-local', directory, 'grants-ui'), { recursive: true })
     }
+    fs.writeFileSync(
+      join(buildRoot, 'compose/config-broker-local', REAL_STATE_FILE),
+      JSON.stringify({ woodland: { baseVersion: '2.3.4', version: '2.3.6' } })
+    )
 
     const { overrides, warnings } = discoverOverrides({ buildRoot, siblingReposDir })
 
     expect(warnings).toEqual([])
     expect(overrides).toMatchObject([
-      { id: 'woodland::local', file: join(localDir, 'woodland.yaml'), bumpedVersion: '2.3.5' },
-      { id: 'grasslands::grants-config-grasslands', bumpedVersion: '3.4.6' }
+      { id: 'woodland::local', file: join(localDir, 'woodland.yaml'), repoVersion: '2.3.6' },
+      { id: 'grasslands::grants-config-grasslands', repoVersion: '3.4.5' }
     ])
+  })
+
+  it('ignores the published local version when it came from an older upstream release', () => {
+    writeOverride('woodland')
+    writeRepoVersion('woodland', '1.2.3')
+    writeRepoVersion('woodland', '1.2.4')
+    fs.writeFileSync(
+      join(configBrokerLocalDir, REAL_STATE_FILE),
+      JSON.stringify({ woodland: { baseVersion: '1.2.3', version: '1.2.6' } })
+    )
+
+    expect(discover().overrides).toMatchObject([{ grant: 'woodland', repoVersion: '1.2.4' }])
   })
 
   it('warns and skips a grant present in overrides but not pulled', () => {
@@ -190,8 +194,7 @@ describe('discoverOverrides', () => {
       id: 'grasslands::grants-config-grasslands',
       grant: 'grasslands',
       source: 'grants-config-grasslands',
-      repoVersion: '0.4.0',
-      bumpedVersion: '0.4.1'
+      repoVersion: '0.4.0'
     })
     expect(overrides[0].file).toMatch(
       /grants-config-grasslands[/\\]configurations[/\\]grasslands[/\\]grants-ui[/\\]grasslands\.yaml$/
@@ -355,129 +358,239 @@ describe('applyLocalOverrideNameSuffix', () => {
   })
 })
 
-describe('buildEnableScript', () => {
-  const overrides = [{ grant: 'woodland', file: '/x.yaml', repoVersion: '1.2.3', bumpedVersion: '1.2.4' }]
-  const definitionsByGrant = { woodland: { engine: 'V2', name: 'Woodland' } }
+const definitions = 'config__form_definitions'
+const applications = 'state__grant_application_state'
+const locks = 'state__grant_application_locks'
+const submissions = 'state__grant_application_submissions'
 
-  it.each([true, false, undefined])('synchronises the persistence flag with override metadata (%s)', (enabled) => {
-    /** @type {{ allowMultipleApplications?: boolean, patch?: number }} */
-    let saved = {}
-    const base = { grantCode: 'woodland', major: 1, minor: 2, patch: 3, allowMultipleApplications: enabled !== true }
-    const script = buildEnableScript(overrides, {
-      definitionsByGrant: { woodland: { engine: 'V2', metadata: { allowMultipleApplications: enabled } } }
-    })
-    runInNewContext(script, {
-      db: {
-        getCollection: () => ({
-          findOne: () => base,
-          replaceOne: (_filter, document) => {
-            saved = document
+function matches(doc, query) {
+  return Object.entries(query).every(([field, expected]) => {
+    if (field === '$or') {
+      return expected.some((clause) => matches(doc, clause))
+    }
+    const actual = field.split('.').reduce((value, key) => value?.[key], doc)
+    if (expected && typeof expected === 'object') {
+      if ('$in' in expected) {
+        return expected.$in.includes(actual)
+      }
+      if ('$ne' in expected) {
+        return actual !== expected.$ne
+      }
+      if ('$regex' in expected) {
+        return typeof actual === 'string' && new RegExp(expected.$regex).test(actual)
+      }
+      throw new Error(`Unsupported query for ${field}`)
+    }
+    return expected === null ? (actual ?? null) === null : actual === expected
+  })
+}
+
+function memoryMongo(seed) {
+  const collections = structuredClone(seed)
+  let nextId = 0
+  return {
+    rows: (name) => collections[name] ?? [],
+    run(script, sleep = () => {}) {
+      const output = []
+      runInNewContext(script, {
+        db: {
+          getCollection(name) {
+            const rows = (collections[name] ??= [])
+            return {
+              find(query) {
+                const found = rows.filter((row) => matches(row, query))
+                return Object.assign(found, { toArray: () => found })
+              },
+              findOne: (query) => rows.find((row) => matches(row, query)),
+              insertOne: (doc) => rows.push({ _id: `new-${++nextId}`, ...structuredClone(doc) }),
+              updateOne(query, { $set }) {
+                Object.assign(
+                  rows.find((row) => matches(row, query)),
+                  structuredClone($set)
+                )
+              },
+              deleteOne(query) {
+                const index = rows.findIndex((row) => matches(row, query))
+                return { deletedCount: index < 0 ? 0 : rows.splice(index, 1).length }
+              },
+              deleteMany(query) {
+                const kept = rows.filter((row) => !matches(row, query))
+                const deletedCount = rows.length - kept.length
+                rows.splice(0, rows.length, ...kept)
+                return { deletedCount }
+              }
+            }
           }
-        })
-      },
-      print: () => {}
-    })
-    expect(saved.allowMultipleApplications).toBe(enabled === true)
-    expect(saved.patch).toBe(4)
-  })
-
-  it('embeds the definition and upserts the bumped version', () => {
-    const script = buildEnableScript(overrides, { definitionsByGrant })
-
-    expect(script).toContain('config__form_definitions')
-    expect(script).toContain('replaceOne')
-    // bumped version identity
-    expect(script).toContain('"version":"1.2.4"')
-    expect(script).toContain('"major":1')
-    expect(script).toContain('"minor":2')
-    expect(script).toContain('"patch":4')
-    // repo version identity is embedded so the base can be selected deterministically
-    expect(script).toContain('"patch":3')
-    expect(script).toContain(JSON.stringify(definitionsByGrant.woodland))
-    expect(script).toContain('RESULT:')
-  })
-
-  it('stamps a fresh updatedAt so the forms-engine model cache is invalidated', () => {
-    const script = buildEnableScript(overrides, { definitionsByGrant })
-    expect(script).toContain('doc.updatedAt = new Date()')
-  })
-
-  it.each([
-    {
-      label: 'enables multiple applications',
-      metadata: { allowMultipleApplications: true },
-      baseFlag: false,
-      expected: true
-    },
-    {
-      label: 'disables multiple applications',
-      metadata: { allowMultipleApplications: false },
-      baseFlag: true,
-      expected: false
-    },
-    { label: 'defaults omitted metadata to false', metadata: undefined, baseFlag: true, expected: false },
-    { label: 'defaults an omitted flag to false', metadata: {}, baseFlag: true, expected: false },
-    { label: 'rejects a string flag', metadata: { allowMultipleApplications: 'true' }, baseFlag: true, expected: false }
-  ])('$label using the override rather than the base document', ({ metadata, baseFlag, expected }) => {
-    const definition = { engine: 'V2', name: 'Woodland', metadata }
-    const base = { grantCode: 'woodland', major: 1, minor: 2, patch: 3, allowMultipleApplications: baseFlag }
-    const coll = {
-      findOne: vi.fn().mockReturnValueOnce(null).mockReturnValueOnce(base),
-      replaceOne: vi.fn()
+        },
+        print: (line) => output.push(line),
+        sleep
+      })
+      return output
     }
+  }
+}
+
+function formDoc(grantCode, version, definition = { name: grantCode }) {
+  const [major, minor, patch] = version.split('.').map(Number)
+  return {
+    _id: `${grantCode}@${version}`,
+    grantCode,
+    version,
+    major,
+    minor,
+    patch,
+    status: 'active',
+    definition,
+    allowMultipleApplications: false,
+    updatedAt: new Date(0)
+  }
+}
+
+const localDefinition = (name) => applyLocalOverrideNameSuffix({ name, engine: 'V2' })
+
+describe('buildEnableScript', () => {
+  const overrides = [{ grant: 'woodland', repoVersion: '1.2.3' }]
+
+  it.each([true, false, undefined, 'true'])('saves the persistence flag from metadata (%s)', (enabled) => {
+    const base = { ...formDoc('woodland', '1.2.3'), allowMultipleApplications: enabled !== true }
+    const metadata = enabled === undefined ? {} : { allowMultipleApplications: enabled }
+    const definition = { ...localDefinition('Woodland'), metadata }
+    const mongo = memoryMongo({ [definitions]: [base] })
+
+    mongo.run(buildEnableScript(overrides, { definitionsByGrant: { woodland: definition } }))
+
+    const [repo, override] = mongo.rows(definitions)
+    expect(repo).toEqual(base)
+    expect(override).toMatchObject({
+      grantCode: 'woodland',
+      version: '1.2.4',
+      major: 1,
+      minor: 2,
+      patch: 4,
+      definition,
+      allowMultipleApplications: enabled === true
+    })
+    expect(override.updatedAt.getTime()).toBeGreaterThan(base.updatedAt.getTime())
+  })
+
+  it('publishes above an already occupied patch without overwriting its broker definition', () => {
+    const base = formDoc('woodland', '1.2.3')
+    const broker = formDoc('woodland', '1.2.4')
+    const definition = localDefinition('Local Woodland')
+    const mongo = memoryMongo({ [definitions]: [base, broker] })
+
+    mongo.run(buildEnableScript(overrides, { definitionsByGrant: { woodland: definition } }))
+
+    expect(mongo.rows(definitions)).toEqual([base, broker, expect.objectContaining({ version: '1.2.5', definition })])
+  })
+
+  it.each(['1.2.2', '2.0.0'])('waits for the selected repo version instead of using %s', (previousVersion) => {
+    const previous = formDoc('woodland', previousVersion)
+    const base = formDoc('woodland', '1.2.3')
+    const mongo = memoryMongo({ [definitions]: [previous] })
+    const definition = localDefinition('Woodland')
+    const output = mongo.run(
+      buildEnableScript(overrides, { definitionsByGrant: { woodland: definition }, waitMs: 5000, reconcile: true }),
+      () => mongo.rows(definitions).push(base)
+    )
+
+    expect(output).toContain('RESULT:woodland:OK:1.2.4')
+    expect(mongo.rows(definitions)).toEqual([previous, base, expect.objectContaining({ version: '1.2.4', definition })])
+  })
+
+  it('reapplies an unchanged override without changing its version or timestamp', () => {
+    const definition = localDefinition('Woodland')
+    const base = formDoc('woodland', '1.2.3')
+    const existing = formDoc('woodland', '1.2.4', definition)
+    const mongo = memoryMongo({ [definitions]: [base, existing] })
     const script = buildEnableScript(overrides, { definitionsByGrant: { woodland: definition } })
 
-    runInNewContext(script, { db: { getCollection: () => coll }, print: vi.fn() })
-
-    expect(coll.replaceOne).toHaveBeenCalledExactlyOnceWith(
-      { grantCode: 'woodland', major: 1, minor: 2, patch: 4 },
-      expect.objectContaining({ definition, allowMultipleApplications: expected }),
-      { upsert: true }
-    )
+    expect(mongo.run(script)).toContain('RESULT:woodland:OK:1.2.4')
+    expect(mongo.rows(definitions)).toEqual([base, existing])
   })
+})
 
-  it('refreshes the flag when only the previously published override exists', () => {
-    const existing = { grantCode: 'woodland', major: 1, minor: 2, patch: 4, allowMultipleApplications: false }
-    const definition = { engine: 'V2', name: 'Woodland', metadata: { allowMultipleApplications: true } }
-    const coll = {
-      findOne: vi.fn().mockReturnValueOnce(existing).mockReturnValueOnce(null),
-      find: () => ({ toArray: () => [] }),
-      replaceOne: vi.fn()
+describe('reconciling a worktree selection', () => {
+  function reconcile(mongo, definitionsByGrant = {}) {
+    const overrides = Object.keys(definitionsByGrant).map((grant) => ({ grant, repoVersion: '1.2.3' }))
+    return mongo.run(buildEnableScript(overrides, { definitionsByGrant, reconcile: true, waitMs: 0 }))
+  }
+
+  it('keeps saved data and exact definitions while switching overrides and cleaning up orphans', () => {
+    const repo = formDoc('woodland', '1.2.3')
+    const previousWoodland = formDoc('woodland', '1.2.4', localDefinition('Woodland on old worktree'))
+    const meadowRepo = formDoc('meadow', '1.2.3')
+    const unchanged = formDoc('meadow', '1.2.4', localDefinition('Meadow'))
+    const orphan = formDoc('grassland', '1.2.4', localDefinition('Removed grassland override'))
+    const grasslandRepo = formDoc('grassland', '1.2.3')
+    const unreferenced = formDoc('empty', '1.2.4', localDefinition('Removed unused override'))
+    const pending = formDoc('marsh', '1.2.4', localDefinition('Pending application override'))
+    const marshRepo = formDoc('marsh', '1.2.3')
+    const draft = {
+      grantCode: 'woodland',
+      grantVersion: '1.2.4',
+      pinnedMajor: 1,
+      state: { name: 'Draft answer' }
     }
-    const script = buildEnableScript(overrides, { definitionsByGrant: { woodland: definition } })
-
-    runInNewContext(script, { db: { getCollection: () => coll }, print: vi.fn() })
-
-    expect(coll.replaceOne).toHaveBeenCalledExactlyOnceWith(
-      { grantCode: 'woodland', major: 1, minor: 2, patch: 4 },
-      expect.objectContaining({ definition, allowMultipleApplications: true }),
-      { upsert: true }
-    )
-  })
-
-  it('is idempotent: reuses an already-present bumped doc as the template', () => {
-    const script = buildEnableScript(overrides, { definitionsByGrant })
-    expect(script).toContain('existingBumped')
-    expect(script).toContain('const template = base || existingBumped')
-  })
-
-  it('polls server-side rather than re-spawning per attempt', () => {
-    const script = buildEnableScript(overrides, { definitionsByGrant, waitMs: 5000, pollMs: 250 })
-    expect(script).toContain('sleep(CONFIG.pollMs)')
-    expect(script).toContain('"waitMs":5000')
-    expect(script).toContain('"pollMs":250')
-  })
-
-  it('covers every override in a single script', () => {
-    const many = [
-      { grant: 'woodland', file: '/w.yaml', repoVersion: '1.2.3', bumpedVersion: '1.2.4' },
-      { grant: 'grasslands', file: '/g.yaml', repoVersion: '0.4.0', bumpedVersion: '0.4.1' }
-    ]
-    const script = buildEnableScript(many, {
-      definitionsByGrant: { woodland: { a: 1 }, grasslands: { b: 2 } }
+    const lock = { grantCode: 'woodland', grantVersion: '1.2.4', ownerId: 'user' }
+    const pendingLock = { grantCode: 'marsh', grantVersion: '1.2.4', ownerId: 'another-user' }
+    const submitted = { grantCode: 'grassland', grantVersion: '1.2.4', referenceNumber: 'EX-001' }
+    const mongo = memoryMongo({
+      [definitions]: [
+        repo,
+        previousWoodland,
+        meadowRepo,
+        unchanged,
+        orphan,
+        grasslandRepo,
+        unreferenced,
+        pending,
+        marshRepo
+      ],
+      [applications]: [draft],
+      [locks]: [lock, pendingLock],
+      [submissions]: [submitted]
     })
-    expect(script).toContain('"grant":"woodland"')
-    expect(script).toContain('"grant":"grasslands"')
+    const woodland = localDefinition('Woodland on new worktree')
+
+    reconcile(mongo, { woodland, meadow: unchanged.definition })
+
+    expect(mongo.rows(applications)).toEqual([draft])
+    expect(mongo.rows(locks)).toEqual([lock, pendingLock])
+    expect(mongo.rows(submissions)).toEqual([submitted])
+    expect(mongo.rows(definitions)).toEqual([
+      repo,
+      { ...previousWoodland, status: 'draft' },
+      meadowRepo,
+      unchanged,
+      { ...orphan, status: 'draft' },
+      grasslandRepo,
+      { ...pending, status: 'draft' },
+      marshRepo,
+      expect.objectContaining({ grantCode: 'woodland', version: '1.2.5', status: 'active', definition: woodland })
+    ])
+  })
+
+  it('keeps a resumable definition for a pinned major even when no override is selected', () => {
+    const olderOverride = formDoc('woodland', '1.2.4', localDefinition('Older override'))
+    const latestOverride = formDoc('woodland', '1.2.5', localDefinition('Latest override in pinned major'))
+    const activeRepo = formDoc('woodland', '2.0.0')
+    const draft = { grantCode: 'woodland', grantVersion: '1.2.4', pinnedMajor: 1, state: { name: 'Draft answer' } }
+    const mongo = memoryMongo({ [definitions]: [activeRepo, latestOverride, olderOverride], [applications]: [draft] })
+
+    reconcile(mongo)
+
+    expect(mongo.rows(definitions)).toEqual([activeRepo, latestOverride, { ...olderOverride, status: 'draft' }])
+    expect(mongo.rows(applications)).toEqual([draft])
+  })
+
+  it('keeps the previous override active if a selected grant cannot be published', () => {
+    const previous = formDoc('woodland', '1.2.4', localDefinition('Previous worktree'))
+    const mongo = memoryMongo({ [definitions]: [previous] })
+
+    reconcile(mongo, { grassland: localDefinition('Not yet ingested') })
+
+    expect(mongo.rows(definitions)).toEqual([previous])
   })
 })
 
@@ -495,64 +608,44 @@ describe('mongoExecArgs', () => {
   })
 })
 
-describe('buildDisableScript', () => {
-  it('deletes the bumped definition and purges dependent state', () => {
-    const script = buildDisableScript([{ grant: 'woodland', bumpedVersion: '1.2.4' }])
+describe('explicitly disabling overrides', () => {
+  it('purges data for actual override versions, not broker definitions or other grants', () => {
+    const broker = formDoc('woodland', '1.2.4')
+    const override = formDoc('woodland', '1.2.5', localDefinition('Woodland'))
+    const archived = { ...formDoc('woodland', '1.2.6', localDefinition('Archived Woodland')), status: 'draft' }
+    const other = formDoc('grassland', '1.2.4', localDefinition('Grassland'))
+    const ownedRecord = { grantCode: 'woodland', grantVersion: '1.2.4' }
+    const unrelatedRecord = { grantCode: 'grassland', grantVersion: '1.2.4' }
+    const saved = [
+      ownedRecord,
+      { grantCode: 'woodland', grantVersion: '1.2.5' },
+      { grantCode: 'woodland', grantVersion: '1.2.6' },
+      unrelatedRecord
+    ]
+    const mongo = memoryMongo({
+      [definitions]: [broker, override, archived, other],
+      [applications]: saved,
+      [locks]: structuredClone(saved),
+      [submissions]: structuredClone(saved)
+    })
 
-    expect(script).toContain('config__form_definitions')
-    expect(script).toContain('deleteMany')
-    expect(script).toContain('state__grant_application_state')
-    expect(script).toContain('state__grant_application_locks')
-    expect(script).toContain('grantVersion')
-    expect(script).toContain('"version":"1.2.4"')
-    expect(script).toContain('RESULT:')
+    mongo.run(buildDisableScript([{ grant: 'woodland' }], { sweepOrphans: false }))
+
+    expect(mongo.rows(definitions)).toEqual([broker, other])
+    for (const collection of [applications, locks, submissions]) {
+      expect(mongo.rows(collection)).toEqual([ownedRecord, unrelatedRecord])
+    }
   })
 
-  it('covers every override in a single script', () => {
-    const script = buildDisableScript([
-      { grant: 'woodland', bumpedVersion: '1.2.4' },
-      { grant: 'grasslands', bumpedVersion: '0.4.1' }
-    ])
-    expect(script).toContain('"grant":"woodland"')
-    expect(script).toContain('"grant":"grasslands"')
-  })
+  it('purges orphan overrides and their data even when no source files remain', () => {
+    const broker = formDoc('woodland', '1.2.3')
+    const orphan = formDoc('woodland', '1.2.4', localDefinition('Removed override'))
+    const draft = { grantCode: 'woodland', grantVersion: '1.2.4' }
+    const mongo = memoryMongo({ [definitions]: [broker, orphan], [applications]: [draft] })
 
-  it('sweeps orphaned docs by the ` (local override active)` marker even with no files', () => {
-    // Empty overrides simulates disabling after the source YAML was deleted/moved.
-    const script = buildDisableScript([])
+    mongo.run(buildDisableScript([]))
 
-    // The marker is embedded so the sweep can find previously-applied overrides
-    // that are no longer discoverable from the file system.
-    expect(script).toContain(' (local override active)')
-    expect(script).toContain('definition.name')
-    expect(script).toContain('endsWith(CONFIG.marker)')
-    // The orphan still gets its definition doc and dependent state purged.
-    expect(script).toContain('deleteOne')
-    expect(script).toContain('purgeDependents')
-    expect(script).toContain('swept orphaned override')
-  })
-
-  it('purges discovered overrides and sweeps orphans in the same script', () => {
-    const script = buildDisableScript([{ grant: 'woodland', bumpedVersion: '1.2.4' }])
-
-    // Pass 1 (file-discovered) still removes the bumped version by grant match.
-    expect(script).toContain('deleteMany')
-    expect(script).toContain('"version":"1.2.4"')
-    // Pass 2 (marker sweep) always runs alongside it.
-    expect(script).toContain(' (local override active)')
-    expect(script).toContain('endsWith(CONFIG.marker)')
-  })
-
-  it('omits the orphan marker sweep for a targeted disable (sweepOrphans: false)', () => {
-    // A targeted disable removes only the deselected overrides; the shared marker
-    // must NOT be swept or it would also purge the overrides kept selected.
-    const script = buildDisableScript([{ grant: 'woodland', bumpedVersion: '1.2.4' }], { sweepOrphans: false })
-
-    // Pass 1 still runs for the targeted grant.
-    expect(script).toContain('deleteMany')
-    expect(script).toContain('"version":"1.2.4"')
-    // Pass 2 (marker sweep) is absent.
-    expect(script).not.toContain('endsWith(CONFIG.marker)')
-    expect(script).not.toContain('swept orphaned override')
+    expect(mongo.rows(definitions)).toEqual([broker])
+    expect(mongo.rows(applications)).toEqual([])
   })
 })
