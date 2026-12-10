@@ -274,6 +274,9 @@ if (url.pathname.endsWith('/tags')) {
         await readFile(join(ROOT, `compose/config-broker/local-allowlists/${grant}.yaml`), 'utf8')
       )
     }
+    expect(await readFile(join(cache, '.upstream-allowlists/woodland@1.2.3/grants-ui/allowlist.yaml'), 'utf8')).toBe(
+      'local:\n  allowAll: false\n'
+    )
     expect(await readFile(join(cache, 'land-grants@1.2.3/grants-ui/allowlist.yaml'), 'utf8')).toContain(
       'allowAll: false'
     )

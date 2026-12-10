@@ -9,6 +9,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 export const EXAMPLES_DIRECTORY = 'compose/config-broker/example-grants'
 const STATE_FILE = '.example-grants.json'
+export const REAL_STATE_FILE = '.real-grants.json'
+const VERSIONED_GRANT = /^([a-z0-9-]+)@(\d+\.\d+\.\d+)$/
+const SERVICE_ALLOWLIST = /^[^/\\]+[/\\]allowlist\.yaml$/
 // Initial technical version from the imported main branch. Developers never
 // bump this: changed bundles receive a local patch version automatically.
 const INITIAL_VERSION = '3.27.1'
@@ -19,21 +22,36 @@ export function compareVersions(a, b) {
   return left[0] - right[0] || left[1] - right[1] || left[2] - right[2]
 }
 
-export function nextVersion(versions) {
-  const latest = [INITIAL_VERSION, ...versions].sort(compareVersions).at(-1)
+export function nextVersion(versions, minimum = INITIAL_VERSION) {
+  const latest = [minimum, ...versions].sort(compareVersions).at(-1)
   const [major, minor, patch] = latest.split('.').map(Number)
   return `${major}.${minor}.${patch + 1}`
 }
 
-async function readState(directory) {
+async function readDirectory(directory) {
   try {
-    return JSON.parse(await readFile(join(directory, STATE_FILE), 'utf8'))
+    return await readdir(directory, { withFileTypes: true })
   } catch (error) {
     if (error.code !== 'ENOENT') {
       throw error
     }
-    return {}
+    return []
   }
+}
+
+async function readOptionalFile(path) {
+  try {
+    return await readFile(path)
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw error
+    }
+  }
+}
+
+async function readState(directory) {
+  const content = await readOptionalFile(join(directory, STATE_FILE))
+  return content ? JSON.parse(content.toString('utf8')) : {}
 }
 
 async function filesIn(directory, prefix = '') {
@@ -45,10 +63,68 @@ async function filesIn(directory, prefix = '') {
     } else if (entry.isFile()) {
       files.push(relative)
     } else {
-      throw new Error(`Example configs must contain regular files: ${relative}`)
+      throw new Error(`Grant configs must contain regular files: ${relative}`)
     }
   }
   return files.sort()
+}
+
+function digestFiles(files) {
+  const hash = createHash('sha256')
+  for (const { relative, content } of files) {
+    hash.update(relative).update('\0').update(content).update('\0')
+  }
+  return hash.digest('hex')
+}
+
+async function writeBundle(directory, files) {
+  for (const { relative, content } of files) {
+    await mkdir(join(directory, relative, '..'), { recursive: true })
+    await writeFile(join(directory, relative), content)
+  }
+}
+
+export async function discoverRealGrantSources(root, examples) {
+  const cache = join(root, 'compose/config-broker-local')
+  const sources = new Map()
+  for (const entry of await readDirectory(cache)) {
+    const match = entry.isDirectory() && VERSIONED_GRANT.exec(entry.name)
+    if (!match) {
+      continue
+    }
+    const [, grant, version] = match
+    if (examples.includes(grant)) {
+      continue
+    }
+    const directory = join(cache, entry.name)
+    const serviceFiles = (await readDirectory(join(directory, 'grants-ui'))).map((file) => file.name)
+    if (!serviceFiles.includes(`${grant}.yaml`) || !serviceFiles.includes('allowlist.yaml')) {
+      continue
+    }
+    const current = sources.get(grant)
+    if (!current || compareVersions(version, current.baseVersion) > 0) {
+      sources.set(grant, { grant, baseVersion: version, directory })
+    }
+  }
+  return [...sources.values()]
+}
+
+export async function prepareRealGrants({ root, sources }) {
+  const cache = join(root, 'compose/config-broker-local')
+  const bundles = []
+  for (const { grant, baseVersion, directory } of sources) {
+    const override = await readOptionalFile(join(root, 'compose/config-broker/local-allowlists', `${grant}.yaml`))
+    const originals = join(cache, '.upstream-allowlists', `${grant}@${baseVersion}`)
+    const files = []
+    for (const relative of await filesIn(directory)) {
+      const effective = SERVICE_ALLOWLIST.test(relative)
+        ? (override ?? (await readOptionalFile(join(originals, relative))))
+        : undefined
+      files.push({ relative, content: effective ?? (await readFile(join(directory, relative))) })
+    }
+    bundles.push({ grant, baseVersion, files, digest: digestFiles(files) })
+  }
+  return bundles
 }
 
 export async function prepareAcceptanceSchemas(root = ROOT) {
@@ -77,12 +153,7 @@ export async function prepareExampleGrants({
     throw new Error('Example config target must be config-broker-local or its staging directory')
   }
   const previous = await readState(cache)
-  const cachedEntries = await readdir(cache).catch((error) => {
-    if (error.code !== 'ENOENT') {
-      throw error
-    }
-    return []
-  })
+  const cachedEntries = (await readDirectory(cache)).map((entry) => entry.name)
   const source = join(root, EXAMPLES_DIRECTORY)
   const grants = (await readdir(source, { withFileTypes: true })).filter((entry) => entry.isDirectory())
   const state = {}
@@ -117,11 +188,7 @@ export async function prepareExampleGrants({
       }
       files.push({ relative, content })
     }
-    const hash = createHash('sha256')
-    for (const { relative, content } of files) {
-      hash.update(relative).update('\0').update(content).update('\0')
-    }
-    const digest = hash.digest('hex')
+    const digest = digestFiles(files)
     const receipt = publicationReceipts[grant]
     const occupied = [...(publishedVersions[grant] ?? []), ...(receipt ? [receipt.version] : [])]
     const versions = [
@@ -144,10 +211,7 @@ export async function prepareExampleGrants({
         await rm(join(target, entry), { recursive: true, force: true })
       }
     }
-    for (const { relative, content } of files) {
-      await mkdir(join(directory, relative, '..'), { recursive: true })
-      await writeFile(join(directory, relative), content)
-    }
+    await writeBundle(directory, files)
     state[grant] = { version, digest }
     bundles.push({ grant, version, digest, directory, files: files.map((file) => file.relative) })
   }
@@ -160,7 +224,7 @@ export async function prepareExampleGrants({
 async function writeReleaseFile(directory) {
   const versions = new Map()
   for (const entry of await readdir(directory)) {
-    const match = /^([a-z0-9-]+)@(\d+\.\d+\.\d+)$/.exec(entry)
+    const match = VERSIONED_GRANT.exec(entry)
     if (match && (!versions.has(match[1]) || compareVersions(match[2], versions.get(match[1])) > 0)) {
       versions.set(match[1], match[2])
     }
