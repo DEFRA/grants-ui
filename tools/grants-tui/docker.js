@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import { basename, resolve } from 'node:path'
+import { stringify } from 'yaml'
 
 import { ADDONS, BOLD, DIM, LOCAL_SERVICES, LOCAL_COLOUR, RED, RESET_COLOR, ROOT } from './constants.js'
 import { getSelectedFormDefIds } from './form-defs.js'
@@ -22,6 +23,15 @@ export function getLocalImages() {
   return new Set((result.stdout ?? '').trim().split('\n').filter(Boolean))
 }
 
+function getLocalImagePlatform(image) {
+  const result = spawnSync(
+    'docker',
+    ['image', 'inspect', '--format', '{{.Os}}/{{.Architecture}}{{if .Variant}}/{{.Variant}}{{end}}', image],
+    { cwd: ROOT, encoding: 'utf8' }
+  )
+  return result.status === 0 ? result.stdout.trim() : null
+}
+
 /**
  * Write a temporary docker-compose override file that replaces the image for
  * each selected service with its `<name>:local` variant.
@@ -30,28 +40,22 @@ export function getLocalImages() {
  */
 function writeTempOverride(localServiceKeys, files) {
   if (!localServiceKeys.length) return null
-  const hostPlatform = `linux/${os.arch() === 'x64' ? 'amd64' : os.arch()}`
   const services = {}
-  for (const key of localServiceKeys) {
+  for (const key of new Set(localServiceKeys)) {
     const svc = LOCAL_SERVICES.find((s) => s.key === key)
     if (!svc) continue
     const addon = ADDONS.find((a) => a.key === svc.addon)
     if (addon && !files.some((f) => basename(f) === addon.composeFile)) continue
     const localImage = svc.key + ':local'
-    services[svc.composeService] = { image: localImage, pull_policy: 'never', platform: hostPlatform }
+    const platform = getLocalImagePlatform(localImage)
+    const override = { image: localImage, pull_policy: 'never' }
+    // An addon can pin its published image to a different platform than the local build.
+    if (platform) override.platform = platform
+    services[svc.composeService] = override
   }
   if (!Object.keys(services).length) return null
-  const content =
-    'services:\n' +
-    Object.entries(services)
-      .map(
-        ([name, cfg]) =>
-          `  ${name}:\n    image: ${cfg.image}\n    pull_policy: ${cfg.pull_policy}\n    platform: ${cfg.platform}`
-      )
-      .join('\n') +
-    '\n'
   const tmpPath = resolve(os.tmpdir(), `grants-ui-cli-local-override-${process.pid}.yml`)
-  fs.writeFileSync(tmpPath, content, 'utf8')
+  fs.writeFileSync(tmpPath, stringify({ services }), 'utf8')
   registerTempFile(tmpPath)
   return tmpPath
 }

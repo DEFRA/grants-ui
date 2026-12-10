@@ -300,7 +300,7 @@ describe('LogCodes', () => {
           sessionVersion: 2,
           path: '/apply'
         },
-        `Fetching permissions with a missing signed-in SBI, sbi="undefined", CRN=${TEST_USER_IDS.MASKED}, relationshipFieldCount=6, sessionVersion=2, path=/apply`
+        `Access denied because the signed-in organisation has no SBI, sbi="undefined", CRN=${TEST_USER_IDS.MASKED}, relationshipFieldCount=6, sessionVersion=2, path=/apply`
       ],
       [
         'FAILURE',

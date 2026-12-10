@@ -1,0 +1,34 @@
+{% extends 'errors/template.njk' %}
+
+{% set heading = 'You cannot use this service for this organisation' %}
+
+{% block pageTitle %}
+  {{ heading }}
+{% endblock %}
+
+{% block errorContent %}
+  <h1 class="govuk-heading-l">{{ heading }}</h1>
+  <p class="govuk-body">The organisation you selected does not have a Single Business Identifier (SBI).</p>
+  <p class="govuk-body">
+    If you’re an agent, select the farming business you represent. You need the right permissions for that business to
+    use the service.
+  </p>
+{% endblock %}
+
+{% block preContactContent %}
+  <h2 class="govuk-heading-m">If you need help</h2>
+  <p class="govuk-body">
+    Contact the Rural Payments Agency (RPA) for help with your organisation or business permissions.
+  </p>
+{% endblock %}
+
+{% block contactDetails %}
+  <p class="govuk-body">
+    <span class="govuk-!-display-block"><strong>Telephone:</strong> 03000 200 301</span>
+    Monday to Friday, 8:30am to 5pm (excluding bank holidays).
+  </p>
+  <p class="govuk-body">
+    <strong>Email:</strong>
+    <a class="govuk-link" href="mailto:ruralpayments@defra.gov.uk">ruralpayments@defra.gov.uk</a>
+  </p>
+{% endblock %}

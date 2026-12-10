@@ -1,5 +1,12 @@
+import Hapi from '@hapi/hapi'
+import { load } from 'cheerio'
 import permissionsPlugin from './permissions.js'
-import { fetchBusinessPermissions } from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
+import { nunjucksConfig } from '~/src/config/nunjucks/nunjucks.js'
+import { catchAll } from '~/src/server/common/helpers/errors.js'
+import {
+  fetchBusinessPermissions,
+  getAccountBarNames
+} from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
 import { can } from '~/src/server/common/helpers/permissions/can.js'
 import { vi } from 'vitest'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
@@ -10,7 +17,8 @@ vi.mock('~/src/server/common/helpers/logging/log.js', async (importOriginal) => 
 }))
 
 vi.mock('~/src/server/common/services/consolidated-view/consolidated-view.service.js', () => ({
-  fetchBusinessPermissions: vi.fn()
+  fetchBusinessPermissions: vi.fn(),
+  getAccountBarNames: vi.fn()
 }))
 
 vi.mock('~/src/server/common/helpers/permissions/can.js', () => ({
@@ -302,6 +310,12 @@ describe('permissions plugin', () => {
   })
 
   describe('missing SBI', () => {
+    const response = { code: vi.fn().mockReturnThis(), takeover: vi.fn().mockReturnThis() }
+
+    beforeEach(() => {
+      h.view = vi.fn().mockReturnValue(response)
+    })
+
     const missingSbiRequest = (sbi, credentials = {}) => ({
       path: '/apply',
       yar,
@@ -322,14 +336,18 @@ describe('permissions plugin', () => {
 
     test.each([
       ['""', ''],
+      ['" "', ' '],
       ['"undefined"', 'undefined'],
+      ['"null"', 'null'],
       ['undefined', undefined],
       ['null', null]
-    ])('logs a missing SBI as %s and still calls the DAL', async (sbiValue, sbi) => {
-      fetchBusinessPermissions.mockResolvedValue({ role: 'Employee', permissionGroups: [] })
+    ])('returns a 403 and logs the missing SBI as %s', async (sbiValue, sbi) => {
       const request = missingSbiRequest(sbi)
 
-      expect(await onPostAuthHandler(request, h)).toBe(h.continue)
+      expect(await onPostAuthHandler(request, h)).toBe(response)
+      expect(h.view).toHaveBeenCalledWith('errors/403-missing-sbi', { accountBar: { showSignOut: true } })
+      expect(response.code).toHaveBeenCalledWith(403)
+      expect(response.takeover).toHaveBeenCalledOnce()
 
       expect(log).toHaveBeenCalledExactlyOnceWith(
         LogCodes.PERMISSIONS.MISSING_SBI,
@@ -338,53 +356,42 @@ describe('permissions plugin', () => {
           relationshipFieldCount: 6,
           sessionVersion: 2,
           userId: '1100000001',
-          path: '/apply'
+          path: '/apply',
+          errorMessage: 'Signed-in organisation has no SBI'
         },
         request
       )
       expect(JSON.stringify(vi.mocked(log).mock.calls[0][1])).not.toContain('Test Farm')
-      expect(fetchBusinessPermissions).toHaveBeenCalledExactlyOnceWith(request)
-      expect(request.auth.credentials.permissions).toEqual([])
+      expect(fetchBusinessPermissions).not.toHaveBeenCalled()
+      expect(request.auth.credentials.permissions).toBeUndefined()
     })
 
     test('writes only the last 4 digits of the CRN and no relationship values to the log', async () => {
-      fetchBusinessPermissions.mockResolvedValue({ role: 'Employee', permissionGroups: [] })
-
       await onPostAuthHandler(missingSbiRequest(''), h)
 
       const [logCode, details] = vi.mocked(log).mock.calls[0]
       const message = logCode.messageFunc(details)
       expect(message).toBe(
-        'Fetching permissions with a missing signed-in SBI, sbi="", CRN=******0001, relationshipFieldCount=6, sessionVersion=2, path=/apply'
+        'Access denied because the signed-in organisation has no SBI, sbi="", CRN=******0001, relationshipFieldCount=6, sessionVersion=2, path=/apply'
       )
       expect(message).not.toContain('1100000001')
       expect(message).toContain('******0001')
       expect(message).not.toContain('Test Farm')
     })
 
-    test('passes on the DAL failure unchanged, so the user sees the same error page as before', async () => {
-      const error = new Error('DAL rejected empty SBI')
-      fetchBusinessPermissions.mockRejectedValue(error)
-
-      await expect(onPostAuthHandler(missingSbiRequest(''), h)).rejects.toBe(error)
-      expect(log).toHaveBeenCalledOnce()
-    })
-
     test.each([
       ['no relationships', { relationships: undefined }],
       ['no matching relationship', { currentRelationshipId: 'rel-2' }],
       ['malformed relationships', { relationships: [null, 42, { id: 'rel-1' }] }]
-    ])('logs and carries on with %s', async (_description, credentials) => {
-      fetchBusinessPermissions.mockResolvedValue({ role: 'Employee', permissionGroups: [] })
-
-      expect(await onPostAuthHandler(missingSbiRequest(undefined, credentials), h)).toBe(h.continue)
+    ])('returns a 403 with %s', async (_description, credentials) => {
+      expect(await onPostAuthHandler(missingSbiRequest(undefined, credentials), h)).toBe(response)
 
       expect(log).toHaveBeenCalledWith(
         LogCodes.PERMISSIONS.MISSING_SBI,
         expect.objectContaining({ sbiValue: 'undefined', relationshipFieldCount: 'not_found' }),
         expect.any(Object)
       )
-      expect(fetchBusinessPermissions).toHaveBeenCalledOnce()
+      expect(fetchBusinessPermissions).not.toHaveBeenCalled()
     })
 
     test('does not log when the SBI is present', async () => {
@@ -395,13 +402,56 @@ describe('permissions plugin', () => {
       expect(log).not.toHaveBeenCalled()
     })
 
-    test('does not log when permissions are already cached', async () => {
+    test('returns a 403 even if permissions for a missing SBI were previously cached', async () => {
       yarStore.set('permissions:1100000001:', { role: 'Employee', permissionGroups: [] })
 
-      await onPostAuthHandler(missingSbiRequest(''), h)
-
-      expect(log).not.toHaveBeenCalled()
+      expect(await onPostAuthHandler(missingSbiRequest(''), h)).toBe(response)
+      expect(yar.get).not.toHaveBeenCalled()
       expect(fetchBusinessPermissions).not.toHaveBeenCalled()
+    })
+
+    test('renders the bespoke 403 without looking up permissions or account bar names', async () => {
+      const server = Hapi.server()
+      await server.register([nunjucksConfig, permissionsPlugin])
+      server.auth.scheme('test', () => ({ authenticate: (_request, toolkit) => toolkit.unauthenticated(new Error()) }))
+      server.auth.strategy('session', 'test')
+      server.auth.default('session')
+      server.ext('onPreResponse', catchAll)
+      const handler = vi.fn(() => 'application')
+      server.route({ method: 'GET', path: '/apply', handler })
+
+      const result = await server.inject({
+        url: '/apply',
+        auth: { strategy: 'session', credentials: missingSbiRequest('undefined').auth.credentials }
+      })
+
+      expect(result.statusCode).toBe(403)
+      const $ = load(result.payload)
+      const content = $('main .govuk-grid-column-two-thirds')
+      expect(content.find('h1.govuk-heading-l').text()).toBe('You cannot use this service for this organisation')
+      expect(content.find('h2.govuk-heading-m').text()).toBe('If you need help')
+      const pageText = content.text().replace(/\s+/g, ' ').trim()
+      expect(pageText).toContain('The organisation you selected does not have a Single Business Identifier (SBI).')
+      expect(pageText).toContain(
+        'If you’re an agent, select the farming business you represent. You need the right permissions for that business to use the service.'
+      )
+      expect(pageText).toContain(
+        'Contact the Rural Payments Agency (RPA) for help with your organisation or business permissions.'
+      )
+      expect(pageText).toContain('Telephone: 03000 200 301 Monday to Friday, 8:30am to 5pm (excluding bank holidays).')
+      expect(
+        content
+          .find('strong')
+          .map((_index, element) => $(element).text())
+          .get()
+      ).toEqual(['Telephone:', 'Email:'])
+      expect(content.find('a[href="mailto:ruralpayments@defra.gov.uk"]').text()).toBe('ruralpayments@defra.gov.uk')
+      expect($('.defra-account-bar').text().trim()).toBe('Sign out')
+      expect($('.defra-account-bar a').attr('href')).toBe('/auth/sign-out')
+      expect(fetchBusinessPermissions).not.toHaveBeenCalled()
+      expect(getAccountBarNames).not.toHaveBeenCalled()
+      expect(handler).not.toHaveBeenCalled()
+      expect(log.mock.calls.filter(([code]) => code === LogCodes.PERMISSIONS.MISSING_SBI)).toHaveLength(1)
     })
   })
 })
