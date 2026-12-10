@@ -108,10 +108,17 @@ export async function cmdJourney(slug, opts, dryRun = false) {
     return 1
   }
 
+  const acceptanceDir = resolve(buildRoot, 'acceptance')
+  if (!dryRun && !existsSync(resolve(acceptanceDir, 'node_modules/@playwright/test/package.json'))) {
+    console.error(
+      `\n  ${RED}✖${RESET_COLOR}  @playwright/test is not installed in ${acceptanceDir}.\n` +
+        "  Run 'npm ci' in that directory and try again.\n"
+    )
+    return 1
+  }
+
   const { defaultCrn, wontCompleteReason } = await loadJourneyMetadata(buildRoot)
   if (!opts.acknowledged) acknowledgeIfWontComplete(wontCompleteReason(slug), slug, dryRun)
-
-  const acceptanceDir = resolve(buildRoot, 'acceptance')
 
   // chromium is installed on demand (idempotent — mirrors acceptance/run-local.sh).
   if (!opts.skipInstall) {
@@ -123,7 +130,7 @@ export async function cmdJourney(slug, opts, dryRun = false) {
         encoding: 'utf8'
       })
       if (install.status !== 0) {
-        console.error(`\n  ${RED}✖${RESET_COLOR}  Could not install chromium — is the acceptance package installed?\n`)
+        console.error(`\n  ${RED}✖${RESET_COLOR}  Could not install Chromium.\n`)
         return install.status ?? 1
       }
     }

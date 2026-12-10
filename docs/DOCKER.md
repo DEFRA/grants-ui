@@ -29,6 +29,8 @@ The runtime status line shows `Worktree: <directory>` for the running `grants-ui
 
 **Checks** (including **format**) use the selected worktree immediately; restarting the UI is not necessary. **Journey** uses the worktree behind the running UI for its journey list, sign-in options, steps and Playwright driver. To run a journey added in another worktree, restart `grants-ui` from that worktree first.
 
+In a fresh worktree, run `npm ci --prefix acceptance` there before starting a journey. `gt journey` can install Chromium, but it needs that worktree’s Playwright package to launch the driver.
+
 If an older version started a separate Compose project in a worktree, bring that project down from its original checkout before the first shared `gt up`. Both projects use the same host ports.
 
 ### Interactive mode
