@@ -143,7 +143,8 @@ test('publication discovery includes both backend-only override versions and suc
   expect(brokerFind).toHaveBeenCalledWith({ grant: { $in: ['example-grant-with-auth'] } })
   expect(backendFind).toHaveBeenCalledWith({ grantCode: { $in: ['example-grant-with-auth'] } })
   expect(receiptsFind).toHaveBeenCalledWith({ _id: { $in: ['example-grant-with-auth'] } })
-  const [output] = print.mock.lastCall
+  expect(print).toHaveBeenCalledOnce()
+  const [output] = print.mock.calls[0]
   expect(JSON.parse(output.slice('EXAMPLES:'.length))).toEqual({
     publishedVersions: { 'example-grant-with-auth': ['3.27.1', '3.27.2'] },
     publicationReceipts: { 'example-grant-with-auth': { version: '3.27.1', digest: 'example-digest' } }

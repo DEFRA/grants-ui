@@ -113,6 +113,7 @@ export function runApplyFormDefs(mode, dryRun = false, selection = null, buildRo
     `\n  ${DIM}▶${RESET_COLOR}  ${mode === 'enable' ? 'Applying' : 'Removing'} local form-definition overrides…\n`
   )
   if (dryRun) return 0
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, GRANTS_UI_BUILD_ROOT: buildRoot ?? getBrokerBuildRoot() }
   if (selection) {
     env.GRANTS_UI_FORMDEF_SELECTION = selection.join(',')
