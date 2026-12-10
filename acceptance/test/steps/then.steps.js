@@ -354,6 +354,10 @@ Then('(the user )should see full GOV.UK branding as a public beta service', asyn
   await expect(this.page.locator('html')).toHaveClass(/govuk-template--rebranded/)
 })
 
+Then('(the user )should see the non-production environment banner', async function () {
+  await expect(this.page.getByTestId('environment-banner')).toBeVisible()
+})
+
 Then('(the user )should not see a notification banner', async function () {
   await expect(this.page.locator('div.govuk-notification-banner')).not.toBeVisible()
 })

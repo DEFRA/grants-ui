@@ -1,0 +1,26 @@
+{% extends "layouts/page.njk" %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+
+{% block content %}
+  <h1 class="govuk-heading-l">{{ pageTitle }}</h1>
+  {{ govukWarningText({ text: 'These tools are only available when NODE_ENV=development and ENVIRONMENT=local.' }) }}
+
+  <p class="govuk-body">Node environment: {{ nodeEnvironment }}<br />CDP environment: {{ cdpEnvironment }}</p>
+
+  <h2 class="govuk-heading-m">Available Tools</h2>
+  {% for tool in tools %}
+    <h3 class="govuk-heading-s">{{ tool.name }}</h3>
+    <p class="govuk-body">{{ tool.description }}</p>
+    {% if tool.examples %}
+      <ul class="govuk-list govuk-list--bullet">
+        {% for example in tool.examples %}
+          <li>
+            <a class="govuk-link" href="{{ example.path }}">{{ example.name }}</a> <code>{{ example.slug }}</code>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <p class="govuk-body">Pattern: <code>{{ tool.pattern }}</code></p>
+  {% endfor %}
+  <p class="govuk-body">To add more development tools, edit <code>src/server/dev-tools/</code>.</p>
+{% endblock %}
