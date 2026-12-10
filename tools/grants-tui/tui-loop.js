@@ -1,5 +1,6 @@
 /* eslint-disable no-console, curly */
 
+import { basename } from 'node:path'
 import {
   ADDONS,
   ALT_SCREEN_ENTER,
@@ -14,6 +15,7 @@ import {
   RED,
   RESET_COLOR,
   RESTART_HIDDEN_SERVICE,
+  ROOT,
   SHOW_CURSOR,
   SNYK,
   SNYK_EXIT,
@@ -34,17 +36,18 @@ import { viewOutput } from './output.js'
 import {
   buildStatusLine,
   getAllServices,
+  getBrokerBuildRoot,
   getLocalImages,
   getRunningComposeFiles,
   getRunningAppBaseUrl,
   getRunningServices,
+  getUiBuildRoot,
   journeyBaseUrl
 } from './docker.js'
 import { getSelectedFormDefIds, listOverrideSources } from './form-defs.js'
 import { GAS_DIVIDER, gasStatusSegment, getGasStatus, setGasStatus } from './gas.js'
 import { gasStatusChoices, getGasGrant, listGasApplications, updateGasApplication } from './gas-state.js'
-import { journeySteps, listJourneys } from './journey.js'
-import { journeyCrnOptions, wontCompleteReason } from '../../src/server/dev-tools/journey-runner/journey-meta.js'
+import { journeySteps, listJourneys, loadJourneyMetadata } from './journey.js'
 import { emptyState, getTailscaleShareIds, loadState, saveState } from './cli-state.js'
 import { promptScale, promptText, promptTextWithOptions, radioMenu, setRuntimeStatusLine, toggleMenu } from './tui.js'
 import { tailscaleEnabled, tailscaleSharesStatusSegment, tailscaleStatusSegment } from './tailscale.js'
@@ -53,19 +56,32 @@ import { getTailscaleSharingPolicyStatus } from './tailscale-policy.js'
 import { getTailscaleAvailability } from './tailscale-serve.js'
 import { inspectState } from './state-inspector.js'
 import { getLocalServiceRepo } from './local-images.js'
+import { listWorktrees } from './worktrees.js'
 
 // ---------------------------------------------------------------------------
 // Main menu
 // ---------------------------------------------------------------------------
 
+const BACK_HINT = '↑ ↓  navigate    enter → select    esc → back'
+
+export async function pickWorktree(current) {
+  const items = listWorktrees().map(({ path, label }) => ({ key: path, label, description: path }))
+  const picked = await radioMenu(items, 'Select the grants-ui and broker config worktree', {
+    initialKey: current,
+    hint: BACK_HINT
+  })
+  return picked === '__quit__' ? current : picked
+}
+
 /**
  * @param {{ addons?: string[], localServices?: string[], localFormDefSelections?: string[], localFormDefs?: boolean, tailscaleShareIds?: string[] } | null} savedState
  * @param {boolean} containersRunning
+ * @param {string} [buildRoot]
  * @returns {object[]}
  */
-export function buildMainMenuItems(savedState, containersRunning) {
+export function buildMainMenuItems(savedState, containersRunning, buildRoot = ROOT) {
   const localCount = savedState?.localServices?.length || 0
-  const formDefSelectionCount = getSelectedFormDefIds(savedState).length
+  const formDefSelectionCount = getSelectedFormDefIds(savedState, buildRoot).length
   const localFormDefsOn = formDefSelectionCount > 0
   const localActiveParts = []
   if (localCount) localActiveParts.push(`${localCount} local image${localCount > 1 ? 's' : ''}`)
@@ -96,6 +112,7 @@ export function buildMainMenuItems(savedState, containersRunning) {
       description: 'Restart selected running containers (--no-deps)',
       disabled: !containersRunning
     },
+    { key: 'worktree', label: 'worktree ⇢', description: `Use grants-ui and broker config from ${buildRoot}` },
     { key: 'local', label: 'local ⇢', description: localDesc },
     // Refresh enabled images and form definitions without toggling them off
     // and on again. Styled using the local/refresh theme colours.
@@ -158,7 +175,9 @@ export async function refreshRuntimeStatus(
   tailscaleOn = tailscaleEnabled(runningComposeFiles)
 ) {
   const gasStatus = await resolveGasStatus(!!runningComposeFiles, runningComposeFiles)
-  const runtimeLine = buildStatusLine(runningComposeFiles)
+  const runningRoot = runningComposeFiles && getUiBuildRoot({ runningOnly: true, fallback: null })
+  const worktree = runningRoot ? `  ${GAS_DIVIDER}  Worktree: ${basename(runningRoot)}` : ''
+  const runtimeLine = buildStatusLine(runningComposeFiles) + worktree
   const gasLine = gasStatus === null ? runtimeLine : `${runtimeLine}  ${GAS_DIVIDER}  ${gasStatusSegment(gasStatus)}`
   const tailscaleLine = tailscaleOn ? tailscaleStatusLine(runningComposeFiles) : ''
   setRuntimeStatusLine(gasLine + tailscaleLine)
@@ -194,8 +213,7 @@ async function handleGasCommand(gasStatus) {
   return ok ? '' : `${RED}✖${RESET_COLOR}  Failed to set GAS status — is mockserver running?`
 }
 
-/** @param {boolean} dryRun */
-async function handleRestartCommand(dryRun) {
+async function handleRestartCommand(dryRun, buildRoot) {
   // Let the user pick which containers to restart (none selected by default; non-running are disabled)
   // `mongo-ready` is a one-shot readiness helper, never a restartable container — always hide it
   const runningServices = getRunningServices().filter((s) => s !== RESTART_HIDDEN_SERVICE)
@@ -219,7 +237,11 @@ async function handleRestartCommand(dryRun) {
     return `${DIM}No containers selected — restart cancelled${RESET_COLOR}`
   }
 
-  const restartStatus = await runInteractiveAction('restart', [selectedServices, dryRun], 'Restarting containers')
+  const restartStatus = await runInteractiveAction(
+    'restart',
+    [selectedServices, dryRun, buildRoot],
+    'Restarting containers'
+  )
 
   const postRestartFiles = getRunningComposeFiles()
   return restartStatus !== 0
@@ -230,8 +252,9 @@ async function handleRestartCommand(dryRun) {
 /**
  * @param {boolean} dryRun
  * @param {{ addons: string[], localServices?: string[] } | null} savedState
+ * @param {string} buildRoot
  */
-async function handleUpCommand(dryRun, savedState) {
+async function handleUpCommand(dryRun, savedState, buildRoot) {
   // Show addon toggle menu
   const savedAddonKeys = new Set(savedState ? savedState.addons : [])
   const addonItems = ADDONS.map((a) => ({ ...a, selected: savedAddonKeys.has(a.key) }))
@@ -257,7 +280,7 @@ async function handleUpCommand(dryRun, savedState) {
   const started = Date.now()
   const upStatus = await runInteractiveAction(
     'up',
-    [selectedAddons, scale, dryRun, selectedLocalServices],
+    [selectedAddons, scale, dryRun, selectedLocalServices, buildRoot],
     'Starting containers'
   )
   const elapsedSeconds = ((Date.now() - started) / 1000).toFixed(1)
@@ -274,13 +297,14 @@ async function handleUpCommand(dryRun, savedState) {
  * Restart any service whose local-image setting changed (--no-deps).
  * @param {boolean} dryRun
  * @param {string[]} servicesToRestart
+ * @param {string} brokerRoot
  * @returns {Promise<string | null>} an error status line, or null on success
  */
-async function restartChangedLocalServices(dryRun, servicesToRestart) {
+async function restartChangedLocalServices(dryRun, servicesToRestart, brokerRoot) {
   if (!servicesToRestart.length) return null
   const restartStatus = await runInteractiveAction(
     'restart',
-    [servicesToRestart, dryRun, true],
+    [servicesToRestart, dryRun, brokerRoot],
     'Restarting local services'
   )
   return restartStatus !== 0
@@ -295,25 +319,30 @@ async function restartChangedLocalServices(dryRun, servicesToRestart) {
  * @param {string[]} addedFormDefIds
  * @param {string[]} removedFormDefIds
  * @param {string[]} newFormDefIds
+ * @param {string} brokerRoot
  * @returns {Promise<boolean>} true on success
  */
-async function reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDefIds, newFormDefIds) {
+async function reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDefIds, newFormDefIds, brokerRoot) {
   let applyStatus = 0
   if (newFormDefIds.length === 0) {
     // Everything turned off — a full disable (marker sweep) reverts every
     // grant to its repo version and clears any leftover override.
-    applyStatus = await runInteractiveAction('form-defs', ['disable', dryRun], 'Removing form-def overrides')
+    applyStatus = await runInteractiveAction(
+      'form-defs',
+      ['disable', dryRun, null, brokerRoot],
+      'Removing form-def overrides'
+    )
   } else {
     if (removedFormDefIds.length)
       applyStatus = await runInteractiveAction(
         'form-defs',
-        ['disable', dryRun, removedFormDefIds],
+        ['disable', dryRun, removedFormDefIds, brokerRoot],
         'Removing form-def overrides'
       )
     if (applyStatus === 0 && addedFormDefIds.length)
       applyStatus = await runInteractiveAction(
         'form-defs',
-        ['enable', dryRun, addedFormDefIds],
+        ['enable', dryRun, addedFormDefIds, brokerRoot],
         'Applying form-def overrides'
       )
   }
@@ -330,6 +359,7 @@ async function reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDef
  * @param {string[]} addedFormDefIds
  * @param {string[]} removedFormDefIds
  * @param {string[]} newFormDefIds
+ * @param {string} brokerRoot
  * @returns {Promise<string | null>}
  */
 async function applyRunningLocalOverrideChanges(
@@ -338,18 +368,19 @@ async function applyRunningLocalOverrideChanges(
   formDefsChanged,
   addedFormDefIds,
   removedFormDefIds,
-  newFormDefIds
+  newFormDefIds,
+  brokerRoot
 ) {
   const messages = []
 
   if (servicesToRestart.length) {
-    const restartError = await restartChangedLocalServices(dryRun, servicesToRestart)
+    const restartError = await restartChangedLocalServices(dryRun, servicesToRestart, brokerRoot)
     if (restartError) return restartError
     messages.push(`Restarted: ${servicesToRestart.join(', ')}`)
   }
 
   if (formDefsChanged) {
-    const ok = await reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDefIds, newFormDefIds)
+    const ok = await reconcileFormDefOverrides(dryRun, addedFormDefIds, removedFormDefIds, newFormDefIds, brokerRoot)
     if (!ok) return `${RED}✖${RESET_COLOR}  Form-definition override change failed — check output above`
     messages.push(`Form-def overrides: ${newFormDefIds.length} active`)
   }
@@ -363,13 +394,15 @@ async function applyRunningLocalOverrideChanges(
  * @param {boolean} dryRun
  * @param {{ localServices?: string[], localFormDefSelections?: string[], localFormDefs?: boolean } | null} savedState
  * @param {boolean} containersRunning
+ * @param {string} [buildRoot]
  * @returns {Promise<string>}
  */
-export async function handleLocalCommand(dryRun, savedState, containersRunning) {
+export async function handleLocalCommand(dryRun, savedState, containersRunning, buildRoot = ROOT) {
+  const brokerRoot = containersRunning && !dryRun ? getBrokerBuildRoot() : buildRoot
   const localImages = getLocalImages()
   const previousLocalServices = savedState?.localServices ?? []
   const previousLocalServiceSet = new Set(previousLocalServices)
-  const previousFormDefIds = getSelectedFormDefIds(savedState)
+  const previousFormDefIds = getSelectedFormDefIds(savedState, brokerRoot)
   const previousFormDefIdSet = new Set(previousFormDefIds)
   const localServiceItems = LOCAL_SERVICES.map((s) => {
     const hasImage = localImages.has(s.key + ':local')
@@ -391,11 +424,11 @@ export async function handleLocalCommand(dryRun, savedState, containersRunning) 
   // `grants-config-*` repos). The `formdef|` key prefix distinguishes these
   // rows from the local-image service rows when reading the toggle result.
   const FORMDEF_KEY_PREFIX = 'formdef|'
-  const overrideSources = listOverrideSources()
+  const overrideSources = listOverrideSources(brokerRoot)
   const formDefItems = overrideSources.map((o) => ({
     key: `${FORMDEF_KEY_PREFIX}${o.id}`,
     label: `form-def: ${o.grant}`,
-    description: `${o.source} → ${o.bumpedVersion}`,
+    description: `${o.source} (base ${o.repoVersion})`,
     disabled: false,
     selected: previousFormDefIdSet.has(o.id)
   }))
@@ -445,7 +478,8 @@ export async function handleLocalCommand(dryRun, savedState, containersRunning) 
       formDefsChanged,
       addedFormDefIds,
       removedFormDefIds,
-      newFormDefIds
+      newFormDefIds,
+      brokerRoot
     )
     if (runningResult !== null) return runningResult
   }
@@ -461,11 +495,17 @@ export async function handleLocalCommand(dryRun, savedState, containersRunning) 
     : `${DIM}Local overrides updated${RESET_COLOR}`
 }
 
-/** @param {boolean} dryRun */
-export async function handleRefreshOverridesCommand(dryRun) {
+/**
+ * @param {boolean} dryRun
+ * @param {string} [buildRoot]
+ */
+export async function handleRefreshOverridesCommand(dryRun, buildRoot = ROOT) {
   const state = loadState()
   const localServices = state?.localServices ?? []
-  const refreshIds = getSelectedFormDefIds(state)
+  const hasFormDefs = state?.localFormDefSelections?.length || state?.localFormDefs
+  const brokerRoot =
+    !dryRun && (hasFormDefs || localServices.includes('grants-config-broker')) ? getBrokerBuildRoot() : buildRoot
+  const refreshIds = getSelectedFormDefIds(state, brokerRoot)
   const messages = []
 
   // Finish all builds before recreating containers, then publish form
@@ -487,7 +527,7 @@ export async function handleRefreshOverridesCommand(dryRun) {
     if (servicesToRestart.length) {
       const status = await runInteractiveAction(
         'restart',
-        [servicesToRestart, dryRun, true],
+        [servicesToRestart, dryRun, brokerRoot],
         'Restarting services with rebuilt local images'
       )
       if (status !== 0) {
@@ -499,7 +539,7 @@ export async function handleRefreshOverridesCommand(dryRun) {
   if (refreshIds.length) {
     const status = await runInteractiveAction(
       'form-defs',
-      ['enable', dryRun, refreshIds],
+      ['enable', dryRun, refreshIds, brokerRoot],
       'Re-applying form-def overrides'
     )
     if (status !== 0) {
@@ -537,8 +577,11 @@ export async function handleRefreshExamplesCommand(dryRun) {
     : `${RED}✖${RESET_COLOR}  Example refresh failed — check output above`
 }
 
-/** @param {boolean} dryRun */
-export async function handleChecksCommand(dryRun) {
+/**
+ * @param {boolean} dryRun
+ * @param {string} [buildRoot]
+ */
+export async function handleChecksCommand(dryRun, buildRoot = ROOT) {
   const items = [
     { key: 'format', label: 'format', description: 'Format code and docs with Prettier (updates files)' },
     { key: 'lint', label: 'lint', description: 'Run JavaScript, SCSS and type checks' },
@@ -552,7 +595,7 @@ export async function handleChecksCommand(dryRun) {
     { key: 'snyk', label: 'snyk', description: 'Scan dependencies for vulnerabilities (same as CI)' },
     { key: 'check', label: 'pre-pr check', description: 'All tests, Snyk and a PR-scoped Sonar scan (CI gates)' }
   ]
-  return handleActionSubmenu(items, 'Checks', (selected) => runSelectedCheck(selected, dryRun))
+  return handleActionSubmenu(items, 'Checks', (selected) => runSelectedCheck(selected, dryRun, buildRoot))
 }
 
 /**
@@ -574,6 +617,7 @@ function tailscaleToolDescription(tailscaleContext) {
  */
 export async function handleToolsCommand(dryRun, tailscaleContext = {}) {
   const runningComposeFiles = getRunningComposeFiles()
+  const journeyRoot = runningComposeFiles && getUiBuildRoot({ runningOnly: true, fallback: null })
   const gasRunning =
     (runningComposeFiles?.some((file) => file.endsWith('compose.gas.yml')) ?? false) &&
     getRunningServices().includes('fg-gas-backend')
@@ -587,7 +631,7 @@ export async function handleToolsCommand(dryRun, tailscaleContext = {}) {
       key: 'journey',
       label: 'journey ⇢',
       description: 'Automatically fill a grant journey in the background or watch it in Chrome',
-      disabled: !runningComposeFiles
+      disabled: !journeyRoot
     },
     {
       key: 'gas:state',
@@ -625,7 +669,7 @@ export async function handleToolsCommand(dryRun, tailscaleContext = {}) {
     }
     if (selected === 'state') await inspectState(dryRun)
     if (selected === 'gas:state') return handleGasStateTool(dryRun)
-    if (selected === 'journey') return handleJourneyCommand(dryRun)
+    if (selected === 'journey' && journeyRoot) return handleJourneyCommand(dryRun, journeyRoot)
     if (Object.hasOwn(labels, selected)) {
       const previousRun = getLastRun()
       await runInteractiveAction(selected, [dryRun], labels[selected])
@@ -769,23 +813,24 @@ async function handleActionSubmenu(items, title, runSelected) {
   }
 }
 
-async function runSelectedCheck(selected, dryRun) {
+async function runSelectedCheck(selected, dryRun, buildRoot) {
+  const options = { root: buildRoot }
   const target = TEST_TARGETS.find((item) => `test:${item.key}` === selected)
   if (target) {
-    await runInteractiveAction('test', [target.key, dryRun], `Running ${target.key} tests`)
+    await runInteractiveAction('test', [target.key, dryRun], `Running ${target.key} tests`, options)
     return ''
   }
   if (selected === 'all-tests') {
-    await runInteractiveAction('all-tests', [dryRun], 'Running all tests')
+    await runInteractiveAction('all-tests', [dryRun], 'Running all tests', options)
     return ''
   }
   if (selected === 'lint' || selected === 'format') {
     const label = selected === 'format' ? 'Formatting code and docs' : 'Running lint checks'
-    await runInteractiveAction(selected, [dryRun], label)
+    await runInteractiveAction(selected, [dryRun], label, options)
     return ''
   }
   const handlers = { sonar: handleSonarCommand, snyk: handleSnykCommand, check: handleCheckCommand }
-  return handlers[selected] ? handlers[selected](dryRun) : ''
+  return handlers[selected] ? handlers[selected](dryRun, options) : ''
 }
 
 // ---------------------------------------------------------------------------
@@ -797,10 +842,10 @@ async function runSelectedCheck(selected, dryRun) {
 // ---------------------------------------------------------------------------
 
 const CANCEL_HINT = '↑ ↓  navigate    enter → select    esc → cancel'
-const BACK_HINT = '↑ ↓  navigate    enter → select    esc → back'
 
 /**
- * @typedef {{ chosen: string, crn: string | undefined, mode: string | undefined,
+ * @typedef {{ buildRoot: string, metadata: Awaited<ReturnType<typeof loadJourneyMetadata>>,
+ *   steps: ReturnType<typeof journeySteps>, chosen: string, crn: string | undefined, mode: string | undefined,
  *   clearChoice: string | undefined, commonLand: string | undefined, mockNoActions: boolean,
  *   mockWindowClosed: boolean, stop: string | undefined }} JourneyWizardCtx
  */
@@ -810,7 +855,7 @@ const BACK_HINT = '↑ ↓  navigate    enter → select    esc → back'
  * @param {string[]} journeys
  */
 async function journeyStepSelectJourney(ctx, journeys) {
-  // Select a journey. Annotate each with the CRN it needs (or a warning).
+  const { journeyCrnOptions, wontCompleteReason } = ctx.metadata
   const journeyItems = journeys.map((slug) => {
     const crns = journeyCrnOptions(slug)
     const description = wontCompleteReason(slug)
@@ -822,6 +867,7 @@ async function journeyStepSelectJourney(ctx, journeys) {
   // esc on the first prompt → back to Tools (no message, unlike step 4's decline)
   if (picked === '__quit__') return { type: 'cancel', message: null }
   ctx.chosen = picked
+  ctx.steps = journeySteps(ctx.buildRoot, picked)
   return { type: 'next' }
 }
 
@@ -830,7 +876,7 @@ async function journeyStepCrn(ctx) {
   // Pick the CRN to sign in as. Journeys with more than one known-good CRN
   // prompt; a single option is used automatically (methane has none — the
   // won't-complete acknowledgement below covers it).
-  const crnOptions = journeyCrnOptions(ctx.chosen)
+  const crnOptions = ctx.metadata.journeyCrnOptions(ctx.chosen)
   if (crnOptions.length <= 1) {
     ctx.crn = crnOptions[0]?.crn
     return { type: 'skip' }
@@ -884,7 +930,7 @@ async function journeyStepClear(ctx) {
 async function journeyStepAck(ctx) {
   // For journeys known not to complete (e.g. farm-payments), make the user
   // acknowledge why before running — a selectable confirm, not just a keypress.
-  const wontComplete = wontCompleteReason(ctx.chosen)
+  const wontComplete = ctx.metadata.wontCompleteReason(ctx.chosen)
   if (!wontComplete) return { type: 'skip' }
   const ackItems = [
     { key: 'cancel', label: 'Cancel', description: 'Back to the menu' },
@@ -905,7 +951,7 @@ async function journeyStepCommonLand(ctx) {
   // - so a run can walk the "yes" branch (guidance page + confirmation
   // section) without editing the journey definition file. Only offered for
   // journeys that actually have such a step.
-  if (!journeySteps(ctx.chosen).some((s) => s.overrideKey === 'commonLand')) {
+  if (!ctx.steps.some((s) => s.overrideKey === 'commonLand')) {
     ctx.commonLand = undefined
     return { type: 'skip' }
   }
@@ -941,7 +987,7 @@ async function journeyStepCommonLand(ctx) {
  * @param {JourneyWizardCtx} ctx
  */
 async function journeyStepStop(ctx) {
-  const hasMapStep = journeySteps(ctx.chosen).some((s) => s.type === 'mapParcel')
+  const hasMapStep = ctx.steps.some((s) => s.type === 'mapParcel')
   const stopItems = [
     { key: '__end__', label: 'Run to the end', description: 'Complete the whole journey, unmocked' },
     {
@@ -958,7 +1004,7 @@ async function journeyStepStop(ctx) {
           }
         ]
       : []),
-    ...journeySteps(ctx.chosen).map((s, i) => ({
+    ...ctx.steps.map((s, i) => ({
       key: String(i + 1),
       label: `${i + 1}. ${s.slug}`,
       description: s.name === s.slug ? '' : s.name
@@ -989,11 +1035,15 @@ const JOURNEY_WIZARD_STEPS = [
  * apply is skipped in whichever direction we're travelling, so back-navigation
  * always lands on the previous *visible* prompt.
  * @param {string[]} journeys
+ * @param {string} buildRoot
  * @returns {Promise<{ cancelled: true, statusLine: string } | { cancelled: false, ctx: JourneyWizardCtx }>}
  */
-async function runJourneyWizard(journeys) {
+async function runJourneyWizard(journeys, buildRoot) {
   /** @type {JourneyWizardCtx} */
   const ctx = {
+    buildRoot,
+    metadata: await loadJourneyMetadata(buildRoot),
+    steps: [],
     chosen: '',
     crn: undefined,
     mode: undefined,
@@ -1031,14 +1081,17 @@ async function runJourneyWizard(journeys) {
   return { cancelled: false, ctx }
 }
 
-/** @param {boolean} dryRun */
-async function handleJourneyCommand(dryRun) {
-  const journeys = listJourneys()
+/**
+ * @param {boolean} dryRun
+ * @param {string} buildRoot
+ */
+async function handleJourneyCommand(dryRun, buildRoot) {
+  const journeys = listJourneys(buildRoot)
   if (!journeys.length) {
     return `${DIM}No journey definitions found${RESET_COLOR}`
   }
 
-  const wizardResult = await runJourneyWizard(journeys)
+  const wizardResult = await runJourneyWizard(journeys, buildRoot)
   if (wizardResult.cancelled) return wizardResult.statusLine
   const { ctx } = wizardResult
 
@@ -1047,6 +1100,7 @@ async function handleJourneyCommand(dryRun) {
     [
       ctx.chosen,
       {
+        buildRoot,
         crn: ctx.crn,
         stop: ctx.stop,
         commonLand: ctx.commonLand,
@@ -1069,9 +1123,8 @@ async function handleJourneyCommand(dryRun) {
     : `${RED}✖${RESET_COLOR}  Journey '${ctx.chosen}' did not complete (exit ${code}) — check output above`
 }
 
-/** @param {boolean} dryRun */
-async function handleSonarCommand(dryRun) {
-  const code = await runInteractiveAction('sonar', [{ dryRun }], 'Running Sonar scan')
+async function handleSonarCommand(dryRun, options) {
+  const code = await runInteractiveAction('sonar', [{ dryRun }], 'Running Sonar scan', options)
 
   const sonarLink = `${DIM}results: ${SONAR.hostUrl}${RESET_COLOR}`
   if (dryRun) return `${DIM}Sonar dry-run complete${RESET_COLOR}`
@@ -1080,18 +1133,16 @@ async function handleSonarCommand(dryRun) {
   return `${RED}✖${RESET_COLOR}  Sonar run error — output: ${SONAR.logFile}`
 }
 
-/** @param {boolean} dryRun */
-async function handleCheckCommand(dryRun) {
-  const code = await runInteractiveAction('check', [dryRun], 'Running pre-pr checks')
+async function handleCheckCommand(dryRun, options) {
+  const code = await runInteractiveAction('check', [dryRun], 'Running pre-pr checks', options)
   if (dryRun) return `${DIM}pre-pr check dry-run complete${RESET_COLOR}`
   return code === 0
     ? `${PURPLE}✔  pre-pr check passed${RESET_COLOR} — ${DIM}${CHECK.logFile}${RESET_COLOR}`
     : `${RED}✖  pre-pr check failed${RESET_COLOR} — summary: ${CHECK.logFile}`
 }
 
-/** @param {boolean} dryRun */
-async function handleSnykCommand(dryRun) {
-  const code = await runInteractiveAction('snyk', [dryRun], 'Running Snyk scan')
+async function handleSnykCommand(dryRun, options) {
+  const code = await runInteractiveAction('snyk', [dryRun], 'Running Snyk scan', options)
 
   if (dryRun) return `${DIM}Snyk dry-run complete${RESET_COLOR}`
   if (code === SNYK_EXIT.OK) return `${PURPLE}✔  Snyk: no vulnerabilities found${RESET_COLOR}`
@@ -1331,17 +1382,17 @@ export async function handleTailscaleSharesCommand(dryRun, shareIds) {
 }
 
 /**
- * @typedef {{ dryRun: boolean, savedState: object | null, containersRunning: boolean, tailscaleOn: boolean, tailscaleServiceRunning: boolean, tailscaleAvailable?: boolean, tailscaleAvailabilityDescription?: string, tailscaleSession?: { apiKeyEntered: boolean } }} CommandContext
+ * @typedef {{ dryRun: boolean, buildRoot: string, savedState: object | null, containersRunning: boolean, tailscaleOn: boolean, tailscaleServiceRunning: boolean, tailscaleAvailable?: boolean, tailscaleAvailabilityDescription?: string, tailscaleSession?: { apiKeyEntered: boolean } }} CommandContext
  */
 
 /** @type {Record<string, (ctx: CommandContext) => Promise<string>>} */
 const COMMAND_HANDLERS = {
-  restart: (ctx) => handleRestartCommand(ctx.dryRun),
-  up: (ctx) => handleUpCommand(ctx.dryRun, ctx.savedState),
-  local: (ctx) => handleLocalCommand(ctx.dryRun, ctx.savedState, ctx.containersRunning),
-  'refresh-overrides': (ctx) => handleRefreshOverridesCommand(ctx.dryRun),
+  restart: (ctx) => handleRestartCommand(ctx.dryRun, ctx.buildRoot),
+  up: (ctx) => handleUpCommand(ctx.dryRun, ctx.savedState, ctx.buildRoot),
+  local: (ctx) => handleLocalCommand(ctx.dryRun, ctx.savedState, ctx.containersRunning, ctx.buildRoot),
+  'refresh-overrides': (ctx) => handleRefreshOverridesCommand(ctx.dryRun, ctx.buildRoot),
   'refresh-examples': (ctx) => handleRefreshExamplesCommand(ctx.dryRun),
-  checks: (ctx) => handleChecksCommand(ctx.dryRun),
+  checks: (ctx) => handleChecksCommand(ctx.dryRun, ctx.buildRoot),
   tools: (ctx) => handleToolsCommand(ctx.dryRun, ctx),
   down: (ctx) => handleDockerLifecycleCommand('down', ctx.dryRun),
   debug: (ctx) => handleDockerLifecycleCommand('debug', ctx.dryRun),
@@ -1376,15 +1427,15 @@ function quitTui() {
 
 /**
  * Draw the main menu and wait for a choice.
- * @param {{ savedState: ReturnType<typeof loadState>, statusLine: string }} options
+ * @param {{ savedState: ReturnType<typeof loadState>, statusLine: string, buildRoot: string }} options
  */
-async function promptMainMenu({ savedState, statusLine }) {
+async function promptMainMenu({ savedState, statusLine, buildRoot }) {
   const runningComposeFiles = getRunningComposeFiles()
   const containersRunning = !!runningComposeFiles
   const tailscaleOn = containersRunning
     ? tailscaleEnabled(runningComposeFiles)
     : (savedState?.addons?.includes('tailscale') ?? false)
-  const menuItems = buildMainMenuItems(savedState, containersRunning)
+  const menuItems = buildMainMenuItems(savedState, containersRunning, buildRoot)
   const lastRun = getLastRun()
   if (getActionRuns().length) {
     menuItems.push({ key: 'output', label: 'output ⇢', description: 'Browse output from this session (l → latest)' })
@@ -1446,8 +1497,9 @@ export async function runCommandHandler(handler, context, lastRun, preserveSumma
  * Run the interactive TUI: a menu-driven loop that keeps returning to the main
  * menu until the user quits. Requires a TTY on stdin.
  * @param {boolean} dryRun
+ * @param {string} buildRoot
  */
-export async function runInteractiveLoop(dryRun) {
+export async function runInteractiveLoop(dryRun, buildRoot) {
   if (!process.stdin.isTTY) {
     console.error('No command given and stdin is not a TTY. Run with --help for usage.')
     process.exit(1)
@@ -1470,7 +1522,8 @@ export async function runInteractiveLoop(dryRun) {
     const savedState = loadState()
     const { command, containersRunning, tailscaleOn, lastRun, gasStatus } = await promptMainMenu({
       savedState,
-      statusLine
+      statusLine,
+      buildRoot
     })
 
     if (command === '__output__' || command === 'output') {
@@ -1479,13 +1532,16 @@ export async function runInteractiveLoop(dryRun) {
     }
     statusLine = ''
 
-    if (command === '__gas__') {
+    if (command === 'worktree') {
+      buildRoot = await pickWorktree(buildRoot)
+    } else if (command === '__gas__') {
       statusLine = await handleGasCommand(gasStatus)
     } else if (command === '__quit__') {
       quitRequested = true
     } else if (COMMAND_HANDLERS[command]) {
       const context = {
         dryRun,
+        buildRoot,
         savedState,
         containersRunning,
         tailscaleOn,
