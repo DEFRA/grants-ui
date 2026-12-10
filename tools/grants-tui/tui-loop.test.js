@@ -370,6 +370,20 @@ test('the empty active-shares view is informational and backs out to its parent 
   ])
 })
 
+test('runtime footer follows the running UI across worktree switches and stops', async () => {
+  const files = ['compose.grants-ui.yml', 'compose.gas.yml']
+  for (const name of ['first checkout', 'second checkout']) {
+    vi.mocked(getUiBuildRoot).mockReturnValue(`/worktrees/${name}`)
+    await refreshRuntimeStatus(files)
+    expect(setRuntimeStatusLine).toHaveBeenLastCalledWith(expect.stringContaining(`Worktree: ${name}`))
+  }
+  vi.mocked(getUiBuildRoot).mockReturnValue(null)
+  await refreshRuntimeStatus(files)
+  expect(setRuntimeStatusLine).toHaveBeenLastCalledWith(expect.not.stringContaining('Worktree:'))
+  await refreshRuntimeStatus(null)
+  expect(setRuntimeStatusLine).toHaveBeenLastCalledWith(expect.stringContaining('No containers running'))
+})
+
 test('Tailscale address follows GAS in the persistent runtime footer', async () => {
   await refreshRuntimeStatus(['compose.infra.yml', 'compose.grants-ui.yml', 'compose.tailscale.yml'])
   const text = String(vi.mocked(setRuntimeStatusLine).mock.lastCall?.[0])

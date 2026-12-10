@@ -1,5 +1,6 @@
 /* eslint-disable no-console, curly */
 
+import { basename } from 'node:path'
 import {
   ADDONS,
   ALT_SCREEN_ENTER,
@@ -174,7 +175,9 @@ export async function refreshRuntimeStatus(
   tailscaleOn = tailscaleEnabled(runningComposeFiles)
 ) {
   const gasStatus = await resolveGasStatus(!!runningComposeFiles, runningComposeFiles)
-  const runtimeLine = buildStatusLine(runningComposeFiles)
+  const runningRoot = runningComposeFiles && getUiBuildRoot({ runningOnly: true, fallback: null })
+  const worktree = runningRoot ? `  ${GAS_DIVIDER}  Worktree: ${basename(runningRoot)}` : ''
+  const runtimeLine = buildStatusLine(runningComposeFiles) + worktree
   const gasLine = gasStatus === null ? runtimeLine : `${runtimeLine}  ${GAS_DIVIDER}  ${gasStatusSegment(gasStatus)}`
   const tailscaleLine = tailscaleOn ? tailscaleStatusLine(runningComposeFiles) : ''
   setRuntimeStatusLine(gasLine + tailscaleLine)
