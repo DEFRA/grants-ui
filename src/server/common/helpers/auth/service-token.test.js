@@ -2,7 +2,12 @@ import { vi } from 'vitest'
 import jwt from 'jsonwebtoken'
 import { MockProvider, WebIdentityTokenProvider } from '@defra/hapi-auth-oidc'
 import { config } from '~/src/config/config.js'
-import { getServiceToken, getWebIdentityTokenProvider } from './service-token.js'
+import {
+  clearCachedWebIdentityTokenProviders,
+  getCachedWebIdentityTokenProvider,
+  getServiceToken,
+  getWebIdentityTokenProvider
+} from './service-token.js'
 
 const SECRET = 'test-secret'
 const validToken = () => jwt.sign({}, SECRET, { expiresIn: '5m' })
@@ -67,6 +72,40 @@ describe('service-token', () => {
 
       expect(provider).toBeInstanceOf(MockProvider)
       expect(MockProvider).toHaveBeenCalledWith({})
+    })
+  })
+
+  describe('getCachedWebIdentityTokenProvider', () => {
+    beforeEach(() => {
+      clearCachedWebIdentityTokenProviders()
+    })
+
+    test('creates the provider with an early-refresh window covering a request', () => {
+      const provider = getCachedWebIdentityTokenProvider('grants-scoring-api')
+
+      expect(provider).toBeInstanceOf(WebIdentityTokenProvider)
+      expect(WebIdentityTokenProvider).toHaveBeenCalledWith({
+        audience: ['grants-scoring-api'],
+        earlyRefreshMs: 20_000,
+        durationSeconds: 60
+      })
+    })
+
+    test('caches one provider per audience', () => {
+      const first = getCachedWebIdentityTokenProvider('grants-scoring-api')
+      const again = getCachedWebIdentityTokenProvider('grants-scoring-api')
+      const other = getCachedWebIdentityTokenProvider('other-api')
+
+      expect(again).toBe(first)
+      expect(other).not.toBe(first)
+      expect(WebIdentityTokenProvider).toHaveBeenCalledTimes(2)
+    })
+
+    test('creates a new provider after the cache is cleared', () => {
+      const first = getCachedWebIdentityTokenProvider('grants-scoring-api')
+      clearCachedWebIdentityTokenProviders()
+
+      expect(getCachedWebIdentityTokenProvider('grants-scoring-api')).not.toBe(first)
     })
   })
 

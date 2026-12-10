@@ -91,6 +91,27 @@ Then('the GAS submission should contain applicant business address', async funct
   }
 })
 
+Then('the GAS submission should contain the following answers', async function (dataTable) {
+  if (!referenceNumbers.current) {
+    throw new Error('No reference number stored by earlier step')
+  }
+
+  const request = await Gas.getApplicationSubmission(referenceNumbers.current)
+  expect(request).toBeDefined()
+
+  const parse = (value) => {
+    try {
+      return JSON.parse(value)
+    } catch {
+      return value
+    }
+  }
+
+  for (const { FIELD, VALUE } of dataTable.hashes()) {
+    expect(request.body.json.answers[FIELD]).toEqual(parse(VALUE))
+  }
+})
+
 Then('the GAS submission should be valid against the {string} schema', async function (schemaName) {
   if (!referenceNumbers.current) {
     throw new Error('No reference number stored by earlier step')

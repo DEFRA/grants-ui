@@ -129,6 +129,14 @@ const convictConfig = {
       }
     }
   },
+  apiInvocation: {
+    localCdpServiceUrl: {
+      doc: 'Base URL every apiInvocation cdpService resolves to when ENVIRONMENT is local, where there is no CDP host. The Docker stack sets the mockserver; set http://localhost:1080 when running outside Docker.',
+      format: String,
+      default: '',
+      env: 'LOCAL_CDP_SERVICE_URL'
+    }
+  },
   consolidatedView: {
     authEnabled: {
       doc: 'Send an Entra bearer token with Consolidated View API requests. Set to false only when CV_API_ENDPOINT points at grants-platform-dal-stub, which ignores authentication. Refused in test and prod.',
@@ -414,6 +422,13 @@ config.validate({ allowed: 'strict' })
 
 validateBackendAuthConfig(config)
 validateConsolidatedViewAuthConfig(config)
+
+// ENVIRONMENT defaults to local, which uses mock tokens and accepts http API URLs.
+if (isProduction && !process.env.ENVIRONMENT) {
+  throw new Error(
+    'ENVIRONMENT must be set when NODE_ENV=production. Use ENVIRONMENT=local to run a production build locally.'
+  )
+}
 
 /**
  * @import { SchemaObj } from 'convict'

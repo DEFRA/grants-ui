@@ -220,6 +220,21 @@ describe('outbound request tracing', () => {
     expect(fakeRequest.addHeader).toHaveBeenCalledWith(TRACING_HEADER, 'trace-1')
   })
 
+  test('adds the header to a CDP service outside the allowlist, but not to an external host', async () => {
+    const requestTo = (origin) => ({ origin, path: '/api/thing', headers: [], addHeader: vi.fn() })
+    const cdpRequest = requestTo('https://example-api.dev.cdp-int.defra.cloud')
+    const externalRequest = requestTo('https://api.os.uk')
+    routeAction = async () => {
+      onUndiciRequestCreate({ request: cdpRequest })
+      onUndiciRequestCreate({ request: externalRequest })
+    }
+
+    await injectWithTraceId('trace-1')
+
+    expect(cdpRequest.addHeader).toHaveBeenCalledWith(TRACING_HEADER, 'trace-1')
+    expect(externalRequest.addHeader).not.toHaveBeenCalled()
+  })
+
   test('logs the resolved allowlist: each traced service by name, and those with no URL', () => {
     configOverrides['consolidatedView.apiEndpoint'] = 'not a url'
     configOverrides['landGrants.grantsServiceApiEndpoint'] = 'https://land-grants.example/api/v1'

@@ -108,12 +108,14 @@ config:
 ```
 
 `calculationInputs` is an optional, non-empty list of unique paths relative to `context.state`. Dotted paths such as
-`additionalAnswers.totalEstimatedCost` are supported. The mixin resolves paths generically; controllers only implement
-the calculation itself. Include all dependencies and avoid circular dependencies or the page's own outputs.
+`additionalAnswers.totalEstimatedCost` are supported; bracket indices such as `items[0]` are rejected. The mixin
+resolves paths generically; controllers only implement the calculation itself. Include all dependencies and avoid
+circular dependencies or the page's own outputs.
 
 When configured, freshness checks compare current inputs with the last successful calculation's snapshot. Missing
 outputs or snapshots are stale, including applications saved before this feature. Changing the configured input paths
-or owned keys also invalidates the snapshot. Unrelated state changes do not trigger calculation.
+or owned keys also invalidates the snapshot, as does changing an `ApiInvocationController` page's `apiInvocation`
+config. Unrelated state changes do not trigger calculation.
 
 Snapshots live in `state.derivedStateSnapshots`, keyed by page path, outside submitted `additionalAnswers`. A refresh
 captures state before calculating and persists outputs and their input snapshot together through `setState`. Failed
@@ -127,6 +129,99 @@ refreshes stale results automatically.
 Omitting `calculationInputs` preserves output comparison, suitable for local calculations such as total estimated cost.
 That mode also detects changes to cost configuration. Input snapshots only detect configured state changes: remote scoring
 rule changes require an explicit invalidation policy, such as a scoring revision represented in state and listed as an input.
+
+## Configured API calls (`apiInvocation`)
+
+A page that calls an API, saves the result as derived answers and shows it does not need its own controller.
+Use `ApiInvocationController`, or `ApiInvocationTaskPageController` inside a task list, and describe the call in
+an `apiInvocation` block next to `derivedState`. Its GET handler refreshes the derived answers and renders the page's
+view, like the water-management score results page:
+
+```yaml
+- path: /score-results
+  controller: ApiInvocationTaskPageController
+  config:
+    derivedState:
+      stateKeys: [totalScore, sectorScore, scarcityScore, collaborationScore, planningAbstractionScore]
+      requiresAcknowledgement: true
+    apiInvocation:
+      method: GET # GET or POST
+      service: # at least one of these
+        cdpService: grants-scoring-api # -> https://grants-scoring-api.<env>.cdp-int.defra.cloud
+        baseUrlEnv: SCORING_SERVICE_URL # -> scheme/host from this env var (takes precedence when set)
+      path: /scoring/water-management
+      auth:
+        strategy: aws-sts # aws-sts | api-key | none
+        audience: grants-scoring-api
+      query: # request param -> state path, with either method
+        sectorsIrrigated: sectorsIrrigated
+        easting: projectLocated__easting
+        northing: projectLocated__northing
+        businessesUsingWater: businessesUsingWater
+        planning: havePlanningPermission
+        abstraction: haveAbstractionLicence
+      # body:                           # POST only: JSON field -> state path
+      response: # state key -> response field path
+        totalScore: totalScore
+        sectorScore: sectorScore
+        scarcityScore: scarcityScore
+        collaborationScore: collaborationScore
+        planningAbstractionScore: planningAbstractionScore
+```
+
+The config is validated when the form loads; invalid config fails then with an
+`Invalid apiInvocation config for <path>: …` error, never at request time.
+
+- **Freshness**: Check answers compares the state paths used in `query` and `body` and never calls the API. The API is
+  called only from the result page, and only when those inputs have changed. Set `derivedState.calculationInputs` only
+  to add an input that is not sent to the API; it must then also list every mapped path. It is required when nothing
+  is mapped.
+- **Request**: `query` and `body` map names to state paths. State paths are dot paths (`a.b.c`); bracket indices are
+  not supported. `query` is allowed with either method and sends arrays comma-joined, omitting null and absent values.
+  `body` is allowed only with POST, is sent as JSON and omits absent values. `path` must start with `/` and contain no
+  scheme, host or fragment. It may end with a fixed query string, such as `/calculate?configVersion=1`; `query`
+  parameters are added after it.
+- **Response**: `response` maps every `derivedState.stateKeys` key, and no other, to a field path in the JSON response
+  (dot paths, `items[0].name` allowed). A missing or null field is an error; nothing is saved.
+- **Base URL**: `baseUrlEnv` (which must match `*_SERVICE_URL` or `*_API_URL`), when that variable is set, otherwise
+  `https://<cdpService>.<environment>.cdp-int.defra.cloud`. Locally, `cdpService` resolves to the
+  `LOCAL_CDP_SERVICE_URL` environment variable, which the Docker stack sets to its mockserver,
+  `http://mockserver:1080`; when running grants-ui with `npm run dev` outside Docker, set
+  `LOCAL_CDP_SERVICE_URL=http://localhost:1080`. Outside local the base URL must be https.
+- **Authentication** strategies, chosen by name:
+  - `aws-sts`: an AWS STS Web Identity token for `audience`, sent as a Bearer token. It requires `cdpService`. Outside
+    local the CDP URL is always used and `baseUrlEnv` is ignored, and the token is never sent to a host outside
+    `*.cdp-int.defra.cloud`. Locally a mock token is used, so `baseUrlEnv` may point at the mockserver.
+  - `api-key`: `Authorization: Basic base64(clientId:clientSecret)`, read at call time from the environment variables
+    named by `clientIdEnv` and `clientSecretEnv`. Both names must match `API_CREDENTIALS_[A-Z0-9_]+`.
+  - `none`: no auth header.
+- **Errors**: upstream, network and response failures throw `ExternalApiError` (HTTP 500 error page). Redirects are
+  not followed. The global error handler logs the failure; the logged endpoint has no query string.
+- **Tracing**: the tracing header is sent to every https `*.cdp-int.defra.cloud` origin, so an API resolved from
+  `cdpService` is traced without a grants-ui change. An API reached through `baseUrlEnv` on another host is traced
+  only when its origin matches a service listed in `TRACED_ENDPOINT_CONFIG_KEYS`. See
+  [Request Tracing](LOGGING-AND-ERRORS.md#request-tracing).
+
+Environment variables and secrets:
+
+- Never put secrets in the form definition. Config only names environment variables.
+- Add the `API_CREDENTIALS_*` secrets for a new `api-key` integration, and any `*_SERVICE_URL` / `*_API_URL` it uses, in
+  CDP before the form definition that uses them goes live.
+
+Adding a configured API call to a grant:
+
+1. Set the result page's `controller` to `ApiInvocationController` (or `ApiInvocationTaskPageController` in a task
+   list) and add `derivedState` and `apiInvocation` to its `config:` block.
+2. Show the results on that page, for example in an `Html` component with
+   `{{ context.state.additionalAnswers.totalScore }}`, or with a custom `view`.
+3. List the page in the Check answers page's `derivedStatePages`, and add `additionalSections` to show the results
+   there.
+
+The [example grant with API invocation](../compose/config-broker/example-grants/example-grant-with-api-invocation/grants-ui/example-grant-with-api-invocation.yaml)
+does all three with one question and one score. On the local stack it is at
+`http://localhost:3000/example-grant-with-api-invocation/start`. Its `cdpService` resolves to mockserver, which returns
+a different score for each answer, so changing the answer on Check answers shows a recalculation.
+Run it end to end with `gt journey example-grant-with-api-invocation`.
 
 ## Check answers configuration
 

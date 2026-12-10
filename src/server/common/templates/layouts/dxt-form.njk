@@ -22,7 +22,7 @@
 
   {{ govukServiceNavigation({ serviceName: name | default(serviceName), serviceUrl: serviceUrl, navigation: navigation }) }}
 
-  <div class="govuk-width-container">
+  <section class="govuk-width-container" aria-label="Service phase">
     {% if feedbackSurveyUrl %}
       {{
         govukPhaseBanner({
@@ -42,7 +42,7 @@
         })
       }}
     {% endif %}
-  </div>
+  </section>
 
   {{ defraAccountBar(accountBar) }}
 

@@ -6,7 +6,6 @@ import {
 } from '../../common/helpers/print-application-service/print-application-service.js'
 import { generateFormNotFoundResponse, resolveFormDefinition } from '../utils/index.js'
 import { debug, LogCodes } from '../../common/helpers/logging/log.js'
-import { escapeHtml } from '@hapi/hoek'
 
 /**
  * Main demo print application handler
@@ -64,19 +63,14 @@ export async function demoPrintApplicationHandler(request, h) {
       slug: request.params?.slug
     })
 
-    return h
-      .response(
-        `<html>
-      <head><title>Demo Print Application Error</title></head>
-      <body style="font-family: system-ui, sans-serif; margin: 40px;">
-        <div style="background: #ffe6cc; padding: 15px; border-left: 4px solid #f47738; margin-bottom: 30px;">
-          <strong>Development Mode Error</strong><br>
-          ${escapeHtml(/** @type {Error} */ (error).message)}
-        </div>
-        <p><a href="/dev">Back to Dev Tools</a></p>
-      </body>
-    </html>`
-      )
-      .type('text/html')
+    return h.view('dev-tools/error', {
+      pageTitle: 'Demo Print Application Error',
+      errorHeading: 'Development Mode Error',
+      errorDetail: /** @type {Error} */ (error).message,
+      backLink: '/dev',
+      backLinkText: 'Back to Dev Tools',
+      hideAccountBar: true,
+      hidePhaseBanner: true
+    })
   }
 }
