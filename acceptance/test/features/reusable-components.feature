@@ -2,6 +2,7 @@ Feature: Reusable Components
     Follow the example-grant-with-auth journey:
     - Exercising all reusable UI components
     - Checking GOV.UK phase is observed
+    - Checking the non-production environment banner is shown
     - Checking notification banners are shown and hidden
     - Changing answers from the summary, including invalidating linked answers when land parcels change
     - Checking the print submitted application page, including hidden fields being excluded
@@ -17,7 +18,8 @@ Feature: Reusable Components
         Then the user should see heading "Example Grant"
         And the page is analyzed for accessibility
         And the user should see a notification banner
-        And the user should see full GOV.UK branding as a public beta service
+        And should see full GOV.UK branding as a public beta service
+        And should see the non-production environment banner
         When the user clicks on "Start now"
 
         # check-details
