@@ -140,7 +140,7 @@ it('submits native coordinates and null repeat answers under the saved grant ver
     latLong__latitude: 51.51945,
     latLong__longitude: -0.127758,
     items: [{ itemId, note: null }],
-    agreement: true,
+    agreement: ['true'],
     ...hiddenFields
   })
 })
@@ -167,7 +167,7 @@ it.each(['unchecked', 'omitted'])('requires a fresh agreement when the posted ch
 
   const result = await post('/declaration', payload)
   expect(result.location).toBe('/test-grant/confirmation')
-  expect(submitGrantApplication.mock.calls[0][1].answers).toMatchObject({ ...hiddenFields, agreement: true })
+  expect(submitGrantApplication.mock.calls[0][1].answers).toMatchObject({ ...hiddenFields, agreement: ['true'] })
 })
 
 it.each([

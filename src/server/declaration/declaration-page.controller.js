@@ -321,11 +321,6 @@ export default class DeclarationPageController extends SummaryPageController {
       return value
     }
     const declarationPayload = Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, toBoolean(value)]))
-    for (const { name, type } of this.collection.fields) {
-      if (type === ComponentType.DeclarationField) {
-        declarationPayload[name] = state[name]
-      }
-    }
 
     const identifiers = this.buildIdentifiers(request, context)
 
