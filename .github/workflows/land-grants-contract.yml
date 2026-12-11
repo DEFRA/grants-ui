@@ -1,0 +1,67 @@
+name: Land Grants Contract Check
+
+# Checks Grants UI's Land Grants API integration against the latest published
+# @defra/land-grants-contract-schemas, giving early warning of upstream contract
+# changes before the pinned version is bumped. It runs the contract tests in
+# src/server/land-grants/contract-tests: the outgoing request payloads and the
+# mockserver responses used locally and by the acceptance tests.
+#
+# The pinned version is already checked on every PR by `npm test`.
+#
+# Runs:
+#   - nightly; failures alert #grants-ui-support (notify-slack-on-failure.yml)
+#   - on demand from the Actions tab, on any branch and schema version
+#   - on pull requests labelled `land-grants-contract-latest`
+#
+# Locally: `npm run test:contract:latest` (or `npm run test:contract -- <version>`).
+
+on:
+  schedule:
+    # 06:00 UTC every day
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Schema version or dist-tag to check against'
+        required: true
+        default: 'latest'
+        type: string
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - labeled
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check against latest Land Grants API contract
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'land-grants-contract-latest')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run contract tests
+        env:
+          SCHEMA_VERSION: ${{ inputs.version || 'latest' }}
+        run: ./tools/check-land-grants-contract.sh "$SCHEMA_VERSION"

@@ -5,6 +5,7 @@
   - [Running Tests](#running-tests)
   - [Test Configuration](#test-configuration)
   - [Mutation Testing](#mutation-testing)
+  - [Land Grants API Contract](#land-grants-api-contract)
 - [Code Quality & Linting](#code-quality--linting)
 - [Acceptance Testing](#acceptance-testing)
   - [Compose Files](#compose-files)
@@ -99,6 +100,33 @@ The mutation score indicates test effectiveness:
 - Focus on critical business logic and complex conditionals
 - Use mutation reports to identify untested edge cases
 - Mutation testing complements (not replaces) code coverage metrics
+
+### Land Grants API Contract
+
+Grants UI checks its Land Grants API integration against the Joi schemas the Land Grants API team publishes as [`@defra/land-grants-contract-schemas`](https://www.npmjs.com/package/@defra/land-grants-contract-schemas). The version in `package.json` is pinned. Requests are checked strictly, because the Land Grants API rejects anything outside its contract. Responses are checked leniently, so the API can add fields without breaking Grants UI.
+
+**At test time**, the contract tests in `src/server/land-grants/contract-tests` fail when:
+
+- a request built by Grants UI (payloads and path parameters for every endpoint it calls) does not match the contract
+- a Land Grants API response in `mockserver/expectations.json` (used locally and by the acceptance tests) does not match the contract
+
+They run as part of `npm test` against the pinned version. To run them on their own, or against another published version:
+
+```bash
+npm run test:contract               # pinned version
+npm run test:contract:latest        # latest published version
+npm run test:contract -- 1.2.0      # any version or dist-tag
+```
+
+The **Land Grants Contract Check** workflow runs them against the latest published version every night and alerts `#grants-ui-support` on failure. You can also run it from the Actions tab on any branch and version, or on a PR by adding the `land-grants-contract-latest` label. When it fails, either Grants UI or its mocks need updating for the upstream change, or the change needs raising with the Land Grants API team. Bump the pinned version once Grants UI is compatible.
+
+**At run time**, `src/server/land-grants/services/land-grants-contract.js` checks every Land Grants API request and JSON response. `LAND_GRANTS_CONTRACT_VALIDATION` controls what happens on a mismatch:
+
+| Value    | Behaviour                                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------------------------- |
+| `log`    | Default. Logs `LAND_GRANTS.CONTRACT_MISMATCH` at error level and carries on                                |
+| `strict` | Throws `LandGrantsContractError`. The default in local Compose, so the acceptance tests fail on mismatches |
+| `off`    | No checks                                                                                                  |
 
 ## Code Quality & Linting
 
