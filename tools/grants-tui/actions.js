@@ -5,7 +5,6 @@ import { closeSync, openSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import { ANSI, DIM, GREEN, RED, RESET_COLOR, ROOT } from './constants.js'
 import { showBusyMenu } from './tui.js'
 import { createProgressTracker, followProgress } from './progress.js'
@@ -51,9 +50,14 @@ export function actionStatus(run) {
  * @param {string} command
  * @param {string[]} args
  * @param {string} logPath
- * @param {{ onCancelReady?: (cancel: () => void) => void, onOutputLine?: (line: string) => void, cwd?: string }} [options]
+ * @param {{ onCancelReady?: (cancel: () => void) => void, onOutputLine?: (line: string) => void, cwd?: string, env?: Record<string, string> }} [options]
  */
-export function captureAction(command, args, logPath, { onCancelReady = () => {}, onOutputLine, cwd = ROOT } = {}) {
+export function captureAction(
+  command,
+  args,
+  logPath,
+  { onCancelReady = () => {}, onOutputLine, cwd = ROOT, env } = {}
+) {
   return new Promise((resolve, reject) => {
     let fd
     let child
@@ -63,7 +67,7 @@ export function captureAction(command, args, logPath, { onCancelReady = () => {}
         cwd,
         stdio: ['ignore', fd, fd],
         detached: process.platform !== 'win32',
-        env: { ...process.env, FORCE_COLOR: '0' }
+        env: { ...process.env, ...env, FORCE_COLOR: '0' }
       })
     } catch (error) {
       if (fd !== undefined) closeSync(fd)
@@ -112,17 +116,27 @@ export function captureAction(command, args, logPath, { onCancelReady = () => {}
   })
 }
 
-/** Run a command helper without handing the terminal to it. */
-export async function runInteractiveAction(action, args, label) {
+/**
+ * Run a command helper without handing the terminal to it.
+ * @param {string} action
+ * @param {any[]} args
+ * @param {string} label
+ * @param {{ root?: string }} [options]
+ */
+export async function runInteractiveAction(action, args, label, { root } = {}) {
+  // The shared Sonar server uses the linked checkout's credential cache.
+  const workerRoot = action === 'sonar' || action === 'check' ? ROOT : (root ?? ROOT)
   const logPath = join(tmpdir(), `grants-tui-${action}-${randomUUID()}.log`)
   const stopDrawing = showBusyMenu(menuItems, `${label}…`, () => cancelActiveAction(), ANSI, menuTitle)
   const progress = createProgressTracker(action, args)
   try {
     const result = await captureAction(
       process.execPath,
-      [fileURLToPath(new URL('./action-worker.js', import.meta.url)), JSON.stringify([action, args])],
+      [join(workerRoot, 'tools/grants-tui/action-worker.js'), JSON.stringify([action, args])],
       logPath,
       {
+        cwd: root,
+        env: root ? { GRANTS_UI_BUILD_ROOT: root } : undefined,
         onCancelReady: (cancel) => {
           cancelActive = cancel
         },
