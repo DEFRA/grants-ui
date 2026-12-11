@@ -28,16 +28,43 @@ const REQUEST_OPTIONS = { abortEarly: false }
 const RESPONSE_OPTIONS = { abortEarly: false, allowUnknown: true }
 
 /**
- * Published path templates (e.g. `/api/v1/parcel-tiles/{z}/{x}/{y}`) as matchers
- * that capture path parameters. Literal paths are tried before templated ones.
+ * Published path templates (e.g. `/api/v1/parcel-tiles/{z}/{x}/{y}`) split into
+ * segments. Literal paths are tried before templated ones.
  */
-const pathMatchers = Object.keys(paths)
+const pathTemplates = Object.keys(paths)
   .map((template) => ({
     template,
     isTemplated: template.includes('{'),
-    pattern: new RegExp(`^${template.replaceAll(/\{([^}]+)\}/g, '(?<$1>[^/]+)')}$`)
+    segments: template.split('/')
   }))
   .sort((a, b) => Number(a.isTemplated) - Number(b.isTemplated))
+
+/**
+ * Matches request path segments against template segments, where a `{name}`
+ * segment captures any non-empty value.
+ * @param {string[]} templateSegments
+ * @param {string[]} pathSegments
+ * @returns {Record<string, string> | null} Captured path parameters, or null if no match
+ */
+function matchSegments(templateSegments, pathSegments) {
+  if (templateSegments.length !== pathSegments.length) {
+    return null
+  }
+  /** @type {Record<string, string>} */
+  const params = {}
+  for (const [index, templateSegment] of templateSegments.entries()) {
+    const pathSegment = pathSegments[index]
+    if (templateSegment.startsWith('{') && templateSegment.endsWith('}')) {
+      if (!pathSegment) {
+        return null
+      }
+      params[templateSegment.slice(1, -1)] = pathSegment
+    } else if (templateSegment !== pathSegment) {
+      return null
+    }
+  }
+  return params
+}
 
 export class LandGrantsContractError extends BaseError {
   logCode = LogCodes.LAND_GRANTS.CONTRACT_MISMATCH
@@ -49,12 +76,12 @@ export class LandGrantsContractError extends BaseError {
  * @returns {{ template: string, operation: ContractOperation, params: Record<string, string> } | null}
  */
 export function findContractOperation(endpoint, method = 'post') {
-  const path = endpoint.split('?')[0]
-  for (const { template, pattern } of pathMatchers) {
-    const match = pattern.exec(path)
-    const operation = match && /** @type {Record<string, ContractOperation>} */ (paths[template])[method]
+  const pathSegments = endpoint.split('?')[0].split('/')
+  for (const { template, segments } of pathTemplates) {
+    const params = matchSegments(segments, pathSegments)
+    const operation = params && /** @type {Record<string, ContractOperation>} */ (paths[template])[method]
     if (operation) {
-      return { template, operation, params: { ...match.groups } }
+      return { template, operation, params }
     }
   }
   return null
