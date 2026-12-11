@@ -321,11 +321,11 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    */
   async checkMultiSelectAuthorisation(request, selectedParcelIds) {
     if (!this.multiSelect) {
-      return
+      return null
     }
     const authorisedIds = await fetchAuthorisedParcelIds(request)
     if (authorisedIds && selectedParcelIds.every((id) => authorisedIds.includes(id))) {
-      return
+      return null
     }
     return {
       errors: [
