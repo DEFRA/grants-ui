@@ -135,8 +135,12 @@ export default {
 
           if (isSbiMissing(request.auth.credentials?.sbi)) {
             logMissingSbi(request)
+            const redirect = encodeURIComponent(request.url.pathname + request.url.search)
             return h
-              .view('errors/403-missing-sbi', { accountBar: { showSignOut: true } })
+              .view('errors/403-missing-sbi', {
+                accountBar: { showSignOut: true },
+                switchOrganisationUrl: `/auth/organisation?redirect=${redirect}`
+              })
               .code(statusCodes.forbidden)
               .takeover()
           }

@@ -220,7 +220,7 @@ async function contextAfter(server, url) {
     url: '/test/read',
     headers: { cookie: nextCookie }
   })
-  return { status: res.statusCode, cookie: nextCookie, ...JSON.parse(read.payload) }
+  return { status: res.statusCode, location: res.headers.location, cookie: nextCookie, ...JSON.parse(read.payload) }
 }
 
 describe('auth router - permissions cache clearing', () => {
@@ -505,6 +505,23 @@ describe('auth router - /auth/sign-in-oidc', () => {
 
       expect(response.statusCode).toBe(302)
       expect(response.headers.location).toBe('/farm-payments/start?x=1')
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it.each([
+    ['organisation switch', { switchOrganisation: 'true' }, null],
+    ['ordinary sign-in', {}, STALE_CONTEXT]
+  ])('handles the stored grant application context after %s', async (_label, query, expectedContext) => {
+    const redirect = '/apply?section=business%20details&item=1&item=2'
+    const server = await buildServer({ credentials: bellCredentials({ ...query, redirect }) })
+    try {
+      const result = await contextAfter(server, '/auth/sign-in-oidc?state=xyz')
+
+      expect(result.status).toBe(302)
+      expect(result.location).toBe(redirect)
+      expect(result.context).toEqual(expectedContext)
     } finally {
       await server.stop()
     }

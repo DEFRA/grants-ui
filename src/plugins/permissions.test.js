@@ -318,6 +318,7 @@ describe('permissions plugin', () => {
 
     const missingSbiRequest = (sbi, credentials = {}) => ({
       path: '/apply',
+      url: new URL('/apply', 'http://localhost'),
       yar,
       app: {},
       auth: {
@@ -345,7 +346,10 @@ describe('permissions plugin', () => {
       const request = missingSbiRequest(sbi)
 
       expect(await onPostAuthHandler(request, h)).toBe(response)
-      expect(h.view).toHaveBeenCalledWith('errors/403-missing-sbi', { accountBar: { showSignOut: true } })
+      expect(h.view).toHaveBeenCalledWith('errors/403-missing-sbi', {
+        accountBar: { showSignOut: true },
+        switchOrganisationUrl: '/auth/organisation?redirect=%2Fapply'
+      })
       expect(response.code).toHaveBeenCalledWith(403)
       expect(response.takeover).toHaveBeenCalledOnce()
 
@@ -420,8 +424,9 @@ describe('permissions plugin', () => {
       const handler = vi.fn(() => 'application')
       server.route({ method: 'GET', path: '/apply', handler })
 
+      const pageUrl = '/apply?section=business%20details&item=1&item=2'
       const result = await server.inject({
-        url: '/apply',
+        url: pageUrl,
         auth: { strategy: 'session', credentials: missingSbiRequest('undefined').auth.credentials }
       })
 
@@ -435,6 +440,9 @@ describe('permissions plugin', () => {
       expect(pageText).toContain(
         'If you’re an agent, select the farming business you represent. You need the right permissions for that business to use the service.'
       )
+      const switchLink = content.find('a[href^="/auth/organisation?"]')
+      expect(switchLink.text()).toBe('Switch organisation')
+      expect(switchLink.attr('href')).toBe(`/auth/organisation?redirect=${encodeURIComponent(pageUrl)}`)
       expect(pageText).toContain(
         'Contact the Rural Payments Agency (RPA) for help with your organisation or business permissions.'
       )
