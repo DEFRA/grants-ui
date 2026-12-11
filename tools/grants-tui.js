@@ -16,7 +16,7 @@
  *   gt up --local-<service-key>  # use locally-built image for a defradigital service
  *   gt down [--dry-run]          # uses saved state automatically
  *   gt debug                     # restart grants-ui in debug mode (detached, port 9229)
- *   gt restart [--dry-run]       # restart running containers (with --no-deps)
+ *   gt restart [service ...] [--dry-run]  # recreate running services (with --no-deps)
  *   gt test [unit|acceptance]    # run tests (default: unit)
  *   gt state <grant-code> --sbi <sbi>    # inspect persisted application state
  *   gt sonar [--skip-tests]      # local SonarQube scan (server left up for the dashboard)
@@ -61,6 +61,7 @@ import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import {
   ADDONS,
@@ -69,12 +70,13 @@ import {
   LOG_RETENTION_MS,
   RED,
   RESET_COLOR,
+  ROOT,
   TEST_TARGETS,
   VERSION
 } from './grants-tui/constants.js'
 import { validateArgs } from './grants-tui/cli-args.js'
 import { cmdCheck, cmdDebug, cmdDown, cmdReset, cmdRestart, cmdSnyk, cmdUp } from './grants-tui/commands.js'
-import { getRunningServices, journeyBaseUrl } from './grants-tui/docker.js'
+import { getRunningServices, getUiBuildRoot, journeyBaseUrl } from './grants-tui/docker.js'
 import { printHelp } from './grants-tui/help.js'
 import { cmdJourney } from './grants-tui/journey.js'
 import { cmdSonar } from './grants-tui/sonar.js'
@@ -86,6 +88,7 @@ import { cmdTailscale } from './grants-tui/tailscale.js'
 import { cmdTailscaleShare } from './grants-tui/tailscale-share.js'
 import { cmdTailscaleSetup } from './grants-tui/tailscale-policy.js'
 import { runRefreshExamples } from './grants-tui/form-defs.js'
+import { launchWorktree } from './grants-tui/worktrees.js'
 
 // Sweep of stale tool logs from tmpdir. macOS auto-clears windows tmpdir
 // after ~3 days
@@ -113,11 +116,19 @@ function sweepOldLogs() {
 
 async function main() {
   const argv = process.argv.slice(2)
+  const command = argv.find((arg) => !arg.startsWith('-')) ?? ''
+  const buildRoot = launchWorktree()
+
+  // Sonar and pre-PR checks keep the shared Sonar credentials in this checkout.
+  if (buildRoot !== ROOT && ['test', 'snyk'].includes(command)) {
+    await import(pathToFileURL(resolve(buildRoot, 'tools/grants-tui.js')).href)
+    return
+  }
 
   sweepOldLogs()
 
   if (argv.includes('--help') || argv.includes('-h')) {
-    printHelp()
+    printHelp(getUiBuildRoot({ runningOnly: true, fallback: buildRoot }))
     process.exit(0)
   }
 
@@ -199,6 +210,19 @@ async function main() {
     }
     return
   }
+  if (command === 'restart') {
+    releaseStdin()
+    const requested = argv.slice(argv.indexOf(command) + 1).filter((arg) => !arg.startsWith('-'))
+    const running = getRunningServices()
+    const missing = requested.filter((service) => !running.includes(service))
+    if (missing.length && !dryRun) {
+      console.error(`Not running in this stack: ${missing.join(', ')}`)
+      process.exitCode = 1
+      return
+    }
+    process.exitCode = cmdRestart(requested.length ? requested : running, dryRun, buildRoot)
+    return
+  }
   if (argv.includes('down')) {
     releaseStdin()
     process.exitCode = cmdDown(dryRun)
@@ -207,11 +231,6 @@ async function main() {
   if (argv.includes('debug')) {
     releaseStdin()
     process.exitCode = cmdDebug(dryRun)
-    return
-  }
-  if (argv.includes('restart')) {
-    releaseStdin()
-    process.exitCode = cmdRestart(getRunningServices(), dryRun)
     return
   }
   if (argv.includes('reset')) {
@@ -232,6 +251,7 @@ async function main() {
     releaseStdin()
     const code = await cmdSonar({
       dryRun,
+      buildRoot,
       down: argv.includes('--down'),
       skipTests: argv.includes('--skip-tests'),
       changed: argv.includes('--changed')
@@ -244,7 +264,7 @@ async function main() {
   }
   if (argv.includes('check')) {
     releaseStdin()
-    process.exit(await cmdCheck(dryRun))
+    process.exit(await cmdCheck(dryRun, buildRoot))
   }
   if (argv.includes('state')) {
     releaseStdin()
@@ -276,6 +296,7 @@ async function main() {
     // 3000. An explicit --base-url always wins.
     const baseUrl = valueOf('--base-url') ?? journeyBaseUrl()
     const opts = {
+      buildRoot: getUiBuildRoot({ runningOnly: true, fallback: buildRoot }),
       crn: valueOf('--crn'),
       stop: valueOf('--stop'),
       parcel: valueOf('--parcel'),
@@ -287,7 +308,7 @@ async function main() {
       clear: argv.includes('--clear'),
       skipInstall: argv.includes('--skip-install')
     }
-    process.exit(cmdJourney(slug, opts, dryRun))
+    process.exit(await cmdJourney(slug, opts, dryRun))
   }
   if (argv.includes('up')) {
     const flaggedAddons = ADDONS.filter((a) => argv.includes(`--${a.key}`)).map((a) => a.key)
@@ -302,12 +323,12 @@ async function main() {
     }
     const localServices = LOCAL_SERVICES.filter((s) => argv.includes(`--local-${s.key}`)).map((s) => s.key)
     releaseStdin()
-    process.exitCode = cmdUp(flaggedAddons, scale, dryRun, localServices).status
+    process.exitCode = cmdUp(flaggedAddons, scale, dryRun, localServices, buildRoot).status
     return
   }
 
   // ── Interactive mode ──────────────────────────────────────────────────────
-  await runInteractiveLoop(dryRun)
+  await runInteractiveLoop(dryRun, buildRoot)
 }
 
 main().catch((err) => {

@@ -38,12 +38,15 @@ test('saving inspector preferences preserves stack selections and never persists
   })
 })
 
-test('saving stack choices preserves inspector preferences', () => {
+test('saving stack choices preserves the published worktree and inspector preferences', () => {
   const selection = { grantCode: 'example-grant', sbi: '123456789', grantVersion: '1.0.0' }
-  vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({ addons: [], stateInspector: selection }))
+  vi.mocked(fs.readFileSync).mockReturnValue(
+    JSON.stringify({ addons: [], publishedBrokerRoot: '/worktree', stateInspector: selection })
+  )
   saveState(['land-grants'], null, [], [])
   expect(JSON.parse(String(vi.mocked(fs.writeFileSync).mock.calls[0][1]))).toMatchObject({
     addons: ['land-grants'],
+    publishedBrokerRoot: '/worktree',
     stateInspector: selection
   })
 })

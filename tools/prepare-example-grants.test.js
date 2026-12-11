@@ -102,12 +102,60 @@ describe('checked-in example config preparation', () => {
   })
 
   it('uses published versions to recover when the generated cache is missing or behind the running stack', async () => {
-    expect(
-      (await prepareExampleGrants({ root, publishedVersions: { 'example-grant-with-auth': ['3.29.0'] } }))[0].version
-    ).toBe('3.29.1')
-    expect(
-      (await prepareExampleGrants({ root, publishedVersions: { 'example-grant-with-auth': ['3.29.1'] } }))[0].version
-    ).toBe('3.29.1')
+    const grant = 'example-grant-with-auth'
+    const [bundle] = await prepareExampleGrants({ root, publishedVersions: { [grant]: ['3.29.0'] } })
+    expect(bundle.version).toBe('3.29.1')
+    const publishedVersions = { [grant]: [bundle.version] }
+    const publicationReceipts = { [grant]: { version: bundle.version, digest: bundle.digest } }
+    expect((await prepareExampleGrants({ root, publishedVersions, publicationReceipts }))[0].version).toBe('3.29.1')
+  })
+
+  it('does not reuse an occupied cache version when the other worktree published different content', async () => {
+    const grant = 'example-grant-with-auth'
+    const otherRoot = join(root, 'other-worktree')
+    await cp(join(root, source), join(otherRoot, source), { recursive: true })
+    await put(`${source}/${grant}/grants-ui/${grant}.yaml`, 'name: Local worktree\n')
+    const [local] = await prepareExampleGrants({ root })
+    const [other] = await prepareExampleGrants({ root: otherRoot })
+    expect(other.version).toBe(local.version)
+    expect(other.digest).not.toBe(local.digest)
+
+    const publishedVersions = { [grant]: [other.version] }
+    const publicationReceipts = { [grant]: { version: other.version, digest: other.digest } }
+    const [refreshed] = await prepareExampleGrants({ root, publishedVersions, publicationReceipts })
+    expect(refreshed.version).toBe('3.27.2')
+    expect(refreshed.digest).toBe(local.digest)
+  })
+
+  it.each([false, true])(
+    'keeps the published version when switching identical worktrees (cached: %s)',
+    async (cached) => {
+      const grant = 'example-grant-with-auth'
+      const otherRoot = join(root, 'other-worktree')
+      await cp(join(root, source), join(otherRoot, source), { recursive: true })
+      if (cached) {
+        const [older] = await prepareExampleGrants({ root: otherRoot })
+        expect(older.version).toBe('3.27.1')
+      }
+
+      const [published] = await prepareExampleGrants({ root, publishedVersions: { [grant]: ['3.27.1'] } })
+      expect(published.version).toBe('3.27.2')
+      const publishedVersions = { [grant]: [published.version] }
+      const publicationReceipts = { [grant]: { version: published.version, digest: published.digest } }
+
+      const [switched] = await prepareExampleGrants({ root: otherRoot, publishedVersions, publicationReceipts })
+      expect(switched.version).toBe(published.version)
+      const [restored] = await prepareExampleGrants({ root, publishedVersions, publicationReceipts })
+      expect(restored.version).toBe(published.version)
+    }
+  )
+
+  it('allocates a new version when a broker boot has occupied the cached version without a receipt', async () => {
+    const [cached] = await prepareExampleGrants({ root })
+    const publishedVersions = { [cached.grant]: [cached.version] }
+    const [refreshed] = await prepareExampleGrants({ root, publishedVersions })
+    expect(refreshed.version).toBe('3.27.2')
+    expect(refreshed.digest).toBe(cached.digest)
   })
 
   it.each([false, true])(
@@ -226,6 +274,9 @@ if (url.pathname.endsWith('/tags')) {
         await readFile(join(ROOT, `compose/config-broker/local-allowlists/${grant}.yaml`), 'utf8')
       )
     }
+    expect(await readFile(join(cache, '.upstream-allowlists/woodland@1.2.3/grants-ui/allowlist.yaml'), 'utf8')).toBe(
+      'local:\n  allowAll: false\n'
+    )
     expect(await readFile(join(cache, 'land-grants@1.2.3/grants-ui/allowlist.yaml'), 'utf8')).toContain(
       'allowAll: false'
     )

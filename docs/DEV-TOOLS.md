@@ -166,6 +166,8 @@ gt journey example-grant-with-auth --headed           # watch a real browser dri
 gt journey woodland --common-land yes                 # walk the common-land guidance + confirmation branch
 ```
 
+When Grants UI is running in Compose, both `gt journey` and the interactive menu use that container's worktree for journey definitions and Playwright. Without a running Compose UI, `gt journey` uses the checkout you launched it from.
+
 #### Or pick from the interactive menu
 
 Prefer not to remember slugs and flags? Run `gt` with no arguments to open the interactive TUI, then choose **Tools → `journey ⇢`**. It walks you through the same options as prompts — no flags needed:
