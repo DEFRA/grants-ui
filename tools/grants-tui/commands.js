@@ -25,13 +25,20 @@ import {
   TEST_TARGETS,
   YELLOW
 } from './constants.js'
-import { composeFileArgs, getLocalImages, getRunningComposeFiles, runCompose } from './docker.js'
-import { hasLocalFormDefs, getSelectedFormDefIds, runApplyFormDefs, runRefreshExamples } from './form-defs.js'
+import {
+  composeFileArgs,
+  getBrokerBuildRoot,
+  getLocalImages,
+  getRunningComposeFiles,
+  getUiBuildRoot,
+  runCompose
+} from './docker.js'
+import { getSelectedFormDefIds, publishWorktreeGrants, runApplyFormDefs } from './form-defs.js'
 import { cmdSonar } from './sonar.js'
-import { getTailscaleShareIds, loadState, saveState, clearState } from './cli-state.js'
+import { getTailscaleShareIds, loadState, saveState, savePublishedBrokerRoot, clearState } from './cli-state.js'
 import { cmdTest, testLogPath } from './tests.js'
 import { registerTempFile } from './temp-files.js'
-import { disableTailscaleServe, enableTailscaleServe } from './tailscale-serve.js'
+import { disableTailscaleServe, enableTailscaleServe, getTailscaleHostname } from './tailscale-serve.js'
 import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
 import { cmdTailscale, tailscaleEnabled } from './tailscale.js'
 
@@ -74,31 +81,21 @@ function resolveAddonKeys() {
 // Commands
 // ---------------------------------------------------------------------------
 
-/** @param {boolean} dryRun */
-function runPreUpScript(dryRun) {
+function runPreUpScript(dryRun, buildRoot) {
   if (!PRE_UP_SCRIPT) return 0
-  console.log(`  ${DIM}▶${RESET_COLOR}  Running pre-up script: ${DIM}${PRE_UP_SCRIPT}${RESET_COLOR}\n`)
+  const script = resolve(buildRoot, PRE_UP_SCRIPT)
+  console.log(`  ${DIM}▶${RESET_COLOR}  Running pre-up script: ${DIM}${script}${RESET_COLOR}\n`)
   if (dryRun) return 0
-  // On Windows, run via bash if available; otherwise skip with a warning
-  const isWin = process.platform === 'win32'
-  let result
-  if (isWin) {
-    result = spawnSync('bash', [PRE_UP_SCRIPT], { cwd: ROOT, stdio: 'inherit', encoding: 'utf8' })
-    if (result.error) {
-      console.warn(`  ${YELLOW}⚠${RESET_COLOR}  Could not run pre-up script on Windows (bash not found) — skipping.\n`)
-      return 0
-    }
-  } else {
-    result = spawnSync(PRE_UP_SCRIPT, [], { cwd: ROOT, stdio: 'inherit', encoding: 'utf8' })
-    if (result.error) {
-      console.error(`  ${RED}✖${RESET_COLOR}  Pre-up script failed to start: ${result.error.message}\n`)
-      return 1
-    }
+  const useBash = process.platform === 'win32'
+  const result = spawnSync(useBash ? 'bash' : script, useBash ? [script] : [], { cwd: buildRoot, stdio: 'inherit' })
+  if (result.error) {
+    console.error(`  ${RED}✖${RESET_COLOR}  Pre-up script failed to start: ${result.error.message}\n`)
+    return 1
   }
   if (result.status !== 0) {
     console.error(`  ${RED}✖${RESET_COLOR}  Pre-up script exited with code ${result.status}\n`)
   }
-  return result.status ?? 0
+  return result.status ?? 1
 }
 
 /**
@@ -125,13 +122,15 @@ function snykLoggedIn() {
  * required. Streams output and tees it to a log so the interactive menu's
  * screen-clear on return doesn't lose it.
  * @param {boolean} [dryRun]
+ * @param {string} [buildRoot]
  * @returns {number} 0 = clean, 1 = vulnerabilities found, 2 = error
  */
-export function cmdSnyk(dryRun = false) {
+export function cmdSnyk(dryRun = false, buildRoot = ROOT) {
   console.log(`\n  ${DIM}▶${RESET_COLOR}  snyk test  ${DIM}(dependency vulnerability scan)${RESET_COLOR}\n`)
   if (dryRun) return 0
 
-  if (!fs.existsSync(SNYK.bin)) {
+  const bin = resolve(buildRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'snyk.cmd' : 'snyk')
+  if (!fs.existsSync(bin)) {
     console.error(`\n  ${RED}✖${RESET_COLOR}  snyk not installed — run 'npm ci' first.\n`)
     return SNYK_EXIT.ERROR
   }
@@ -145,12 +144,12 @@ export function cmdSnyk(dryRun = false) {
 
   let status
   if (process.platform === 'win32') {
-    const r = spawnSync(SNYK.bin, ['test'], { cwd: ROOT, stdio: 'inherit', encoding: 'utf8' })
+    const r = spawnSync(bin, ['test'], { cwd: buildRoot, stdio: 'inherit', encoding: 'utf8' })
     status = r.status ?? SNYK_EXIT.ERROR
   } else {
     // pipefail keeps snyk's exit code (1 = vulns, 2 = error) rather than tee's 0.
-    const r = spawnSync('bash', ['-c', `set -o pipefail; "${SNYK.bin}" test 2>&1 | tee "${SNYK.logFile}"`], {
-      cwd: ROOT,
+    const r = spawnSync('bash', ['-c', 'set -o pipefail; "$1" test 2>&1 | tee "$2"', 'snyk', bin, SNYK.logFile], {
+      cwd: buildRoot,
       stdio: 'inherit',
       encoding: 'utf8'
     })
@@ -176,17 +175,18 @@ export function cmdSnyk(dryRun = false) {
  * scan — the same gates CI enforces. Runs every step even when an earlier one
  * fails, so a single pass surfaces all problems, then prints a summary.
  * @param {boolean} [dryRun]
+ * @param {string} [buildRoot]
  * @returns {Promise<number>} 0 only when every step passes
  */
-export async function cmdCheck(dryRun = false) {
+export async function cmdCheck(dryRun = false, buildRoot = ROOT) {
   /** @type {{name: string, ok: boolean, log: string}[]} */
   const results = []
   for (const t of TEST_TARGETS) {
-    results.push({ name: `test:${t.key}`, ok: cmdTest(t.key, dryRun) === 0, log: testLogPath(t.key) })
+    results.push({ name: `test:${t.key}`, ok: cmdTest(t.key, dryRun, buildRoot) === 0, log: testLogPath(t.key) })
   }
   results.push(
-    { name: 'snyk', ok: cmdSnyk(dryRun) === SNYK_EXIT.OK, log: SNYK.logFile },
-    { name: 'sonar', ok: (await cmdSonar({ dryRun, changed: true })) === SONAR_EXIT.OK, log: SONAR.logFile }
+    { name: 'snyk', ok: cmdSnyk(dryRun, buildRoot) === SNYK_EXIT.OK, log: SNYK.logFile },
+    { name: 'sonar', ok: (await cmdSonar({ dryRun, buildRoot, changed: true })) === SONAR_EXIT.OK, log: SONAR.logFile }
   )
 
   const failed = results.filter((r) => !r.ok)
@@ -221,14 +221,23 @@ export async function cmdCheck(dryRun = false) {
   return allOk ? 0 : 1
 }
 
+function publishBrokerConfig(buildRoot, selectedFormDefIds) {
+  const status = publishWorktreeGrants(buildRoot)
+  if (status !== 0) return status
+  const reconcileStatus = runApplyFormDefs('reconcile', false, selectedFormDefIds, buildRoot)
+  if (reconcileStatus === 0) savePublishedBrokerRoot(buildRoot)
+  return reconcileStatus
+}
+
 /**
  * @param {string[]} selectedAddons
  * @param {number | null} scale
  * @param {boolean} dryRun
  * @param {string[]} [localServices]
+ * @param {string} [buildRoot]
  * @returns {{ status: number, elapsedSeconds: string | null }}
  */
-export function cmdUp(selectedAddons, scale, dryRun, localServices = []) {
+export function cmdUp(selectedAddons, scale, dryRun, localServices = [], buildRoot = ROOT) {
   if (selectedAddons.includes('tailscale') && selectedAddons.includes('ha')) {
     console.error('Tailscale mode cannot be combined with the HA proxy.')
     return { status: 1, elapsedSeconds: null }
@@ -250,7 +259,7 @@ export function cmdUp(selectedAddons, scale, dryRun, localServices = []) {
     }
   }
   const fileArgs = composeFileArgs(selectedAddons, localServices)
-  const extraArgs = ['-d', '--wait']
+  const extraArgs = ['-d', '--wait', '--build']
   if (scale && selectedAddons.includes('ha')) {
     extraArgs.push('--scale', `grants-ui=${scale}`, '--scale', `grants-ui-backend=${scale}`)
   }
@@ -258,47 +267,29 @@ export function cmdUp(selectedAddons, scale, dryRun, localServices = []) {
   const addonSummary = addonLabels.length ? ` + ${addonLabels.join(', ')}` : ''
   const scaleSuffix = scale ? `  ${DIM}(scale=${scale})${RESET_COLOR}` : ''
   console.log(`  ${BOLD}Starting:${RESET_COLOR} core${addonSummary}${scaleSuffix}\n`)
-  const preStatus = runPreUpScript(dryRun)
+  console.log(`  Using grants-ui and broker config from ${buildRoot}\n`)
+  const preStatus = runPreUpScript(dryRun, buildRoot)
   if (preStatus !== 0) {
     disableTailscaleServe(dryRun, createdPorts)
     return { status: preStatus, elapsedSeconds: null }
   }
   const startTime = Date.now()
   let elapsedSeconds = null
-  const status = runCompose([...fileArgs, 'up', ...extraArgs], dryRun)
+  if (!dryRun) savePublishedBrokerRoot(null)
+  const status = runCompose([...fileArgs, 'up', ...extraArgs], dryRun, buildRoot)
   // Keep Serve available after a partial Docker startup so retrying up can
   // recover; removing it could strand an already-recreated UI at its new URL.
   if (status === 0 && !dryRun) {
     elapsedSeconds = ((Date.now() - startTime) / 1000).toFixed(1)
-    // Publish changed checked-in bundles even when broker startup has already
-    // run against this persisted volume.
-    const refreshStatus = runRefreshExamples(false, false, false)
+    const selectedFormDefIds = getSelectedFormDefIds(loadState(), buildRoot)
+    const refreshStatus = publishBrokerConfig(buildRoot, selectedFormDefIds)
     if (refreshStatus !== 0) {
       return { status: refreshStatus, elapsedSeconds }
     }
-    const selectedFormDefIds = getSelectedFormDefIds(loadState())
     saveState(selectedAddons, scale, localServices, selectedFormDefIds)
     console.log(
       `  ${GREEN}✔${RESET_COLOR}  Containers started — run ${CYAN}gt down${RESET_COLOR} to stop. ${DIM}Started in ${elapsedSeconds}s${RESET_COLOR}\n`
     )
-    // The stack is healthy (up --wait), so the repo definitions are ingested.
-    // Reconcile the persisted Mongo volume to match the selection: a plain `down`
-    // keeps the volume, so a stale bumped doc from a previous session would
-    // otherwise keep being served. First a full disable (marker sweep) clears any
-    // leftover override, then the current selection is published on top. When
-    // nothing is selected the sweep alone reverts every grant to its repo version.
-    if (selectedFormDefIds.length) {
-      const disableStatus = runApplyFormDefs('disable', dryRun)
-      const applyStatus = disableStatus || runApplyFormDefs('enable', dryRun, selectedFormDefIds)
-      if (applyStatus !== 0) {
-        return { status: applyStatus, elapsedSeconds }
-      }
-    } else if (hasLocalFormDefs()) {
-      const applyStatus = runApplyFormDefs('disable', dryRun)
-      if (applyStatus !== 0) {
-        return { status: applyStatus, elapsedSeconds }
-      }
-    }
   }
   return { status, elapsedSeconds }
 }
@@ -367,6 +358,7 @@ export function cmdDebug(dryRun = false) {
   registerTempFile(debugOverridePath)
 
   const fileArgs = composeFileArgs(addonKeys)
+  const buildRoot = getUiBuildRoot()
 
   console.log(`\n  ${DIM}Restarting ${DEBUG_SERVICE} in debug mode (port 9229)…${RESET_COLOR}\n`)
   // Stop the service first so the override takes effect cleanly
@@ -376,20 +368,20 @@ export function cmdDebug(dryRun = false) {
   }
 
   // Start detached with the debug command override — returns immediately
-  const result = spawnSync(
-    'docker',
-    ['compose', ...fileArgs, '-f', debugOverridePath, 'up', '-d', '--no-deps', DEBUG_SERVICE],
-    { cwd: ROOT, stdio: 'inherit' }
+  const status = runCompose(
+    [...fileArgs, '-f', debugOverridePath, 'up', '-d', '--no-deps', DEBUG_SERVICE],
+    false,
+    buildRoot
   )
 
-  if (result.status === 0) {
+  if (status === 0) {
     console.log(
       `\n  ${CYAN}🐛${RESET_COLOR}  ${DEBUG_SERVICE} running in debug mode on port 9229.\n` +
         `  ${DIM}Use 'down' to stop, or attach your debugger to localhost:9229.${RESET_COLOR}\n`
     )
   }
 
-  return result.status ?? 1
+  return status
 }
 
 /**
@@ -524,15 +516,17 @@ export function cmdReset(dryRun) {
 /**
  * @param {string[]} services
  * @param {boolean} dryRun
+ * @param {string} [buildRoot]
  * @returns {number}
  */
-export function cmdRestart(services, dryRun) {
+export function cmdRestart(services, dryRun, buildRoot = ROOT) {
   if (!services?.length) {
     console.log(`\n  ${YELLOW}⚠${RESET_COLOR}  No running containers to restart.\n`)
     return 0
   }
 
   const { addonKeys } = resolveAddonKeys()
+  if (!dryRun && addonKeys.includes('tailscale') && !process.env.TAILSCALE_HOSTNAME) getTailscaleHostname()
   const localImages = getLocalImages()
   const savedState = loadState()
   const localServiceKeys = savedState
@@ -540,11 +534,40 @@ export function cmdRestart(services, dryRun) {
     : []
   const fileArgs = composeFileArgs(addonKeys, localServiceKeys)
 
-  console.log(`\n  ${DIM}Restarting ${services.length} container(s): ${services.join(', ')}…${RESET_COLOR}\n`)
+  const buildUi = services.includes('grants-ui')
+  const broker = 'grants-config-broker'
+  const restartBroker =
+    services.includes(broker) ||
+    (buildUi && (buildRoot !== getBrokerBuildRoot() || savedState?.publishedBrokerRoot !== buildRoot))
+  const targets = restartBroker && !services.includes(broker) ? [...services, broker] : services
+  console.log(`\n  ${DIM}Restarting ${targets.length} container(s): ${targets.join(', ')}…${RESET_COLOR}\n`)
 
-  const status = runCompose([...fileArgs, 'up', '-d', '--no-deps', '--force-recreate', ...services], dryRun)
+  if (restartBroker) {
+    const status = runPreUpScript(dryRun, buildRoot)
+    if (status !== 0) return status
+    if (!dryRun) savePublishedBrokerRoot(null)
+  }
+  if (buildUi) console.log(`  Building grants-ui from ${buildRoot}\n`)
+  const status = runCompose(
+    [
+      ...fileArgs,
+      'up',
+      '-d',
+      '--no-deps',
+      '--force-recreate',
+      ...(restartBroker ? ['--wait'] : []),
+      ...(buildUi ? ['--build'] : []),
+      ...targets
+    ],
+    dryRun,
+    buildRoot
+  )
   if (status === 0 && !dryRun) {
-    console.log(`  ${GREEN}✔${RESET_COLOR}  Restarted: ${services.join(', ')}.\n`)
+    if (restartBroker) {
+      const publishStatus = publishBrokerConfig(buildRoot, getSelectedFormDefIds(savedState, buildRoot))
+      if (publishStatus !== 0) return publishStatus
+    }
+    console.log(`  ${GREEN}✔${RESET_COLOR}  Restarted: ${targets.join(', ')}.\n`)
   }
   return status
 }

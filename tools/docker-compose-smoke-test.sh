@@ -43,6 +43,18 @@ fi
 echo "Using grasslands journey tests at version $GRASSLANDS_TAG"
 export GRASSLANDS_TAG
 
+WATER_MANAGEMENT_TAG=$(curl -s https://api.github.com/repos/DEFRA/grants-config-water-management/tags | jq -r '.[0].name')
+
+if [ -z "$WATER_MANAGEMENT_TAG" ]; then
+  echo "Error: Could not fetch water-management tag"
+  exit 1
+fi
+
+# The water-management journey tests (and the GAS schema they validate against) are
+# built from grants-config-water-management at this tag; see compose.tests.yml.
+echo "Using water-management journey tests at version $WATER_MANAGEMENT_TAG"
+export WATER_MANAGEMENT_TAG
+
 WOODLAND_TAG=$(curl -s https://api.github.com/repos/DEFRA/grants-config-woodland/tags | jq -r '.[0].name')
 
 if [ -z "$WOODLAND_TAG" ]; then
