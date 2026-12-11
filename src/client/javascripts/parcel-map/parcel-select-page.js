@@ -424,9 +424,6 @@ export function initParcelSelectPage(mapEl) {
     return
   }
 
-  /** @type {import('./helpers.js').MetaIndex} */
-  let metaIndex = {}
-
   restoreParcelViewSelection(mapEl)
   const serverSelectedIds = (mapEl.dataset[DATASET_SELECTED_PARCELS] ?? '').split(',').filter(Boolean)
   const mapWithSelection = /** @type {ParcelMapElement} */ (mapEl)
@@ -441,17 +438,27 @@ export function initParcelSelectPage(mapEl) {
   ) {
     return
   }
+  initDirectParcelSelection(mapWithSelection, serverSelectedIds)
+}
+
+/**
+ * @param {ParcelMapElement} mapEl
+ * @param {string[]} serverSelectedIds
+ */
+function initDirectParcelSelection(mapEl, serverSelectedIds) {
+  /** @type {import('./helpers.js').MetaIndex} */
+  let metaIndex = {}
   writeHiddenInputs(serverSelectedIds)
   let selectedIds = serverSelectedIds
   /** @type {string | undefined} */
   let selectedParcelId = serverSelectedIds[0]
 
-  const mapSelection = createMapSelectionSync(mapWithSelection)
+  const mapSelection = createMapSelectionSync(mapEl)
   const updateSelectedParcelDetails = createSelectedParcelDetailsUpdater(mapEl)
 
   const syncMapSelection = () => {
     mapEl.removeAttribute(DEFER_LOADING_ATTRIBUTE)
-    mapWithSelection.resize?.()
+    mapEl.resize?.()
     const selectedParcels = selectedIds.map((id) => ({ id }))
     renderSelectedParcelDetails(selectedParcels, metaIndex)
     updateSelectedParcelDetails(selectedParcels, metaIndex)
@@ -503,7 +510,7 @@ export function initParcelSelectPage(mapEl) {
     // server renders the no-parcels and parcel-load errors, so none is shown here.
     () => viewToggle?.showList()
   )
-  bindParcelNavigation(mapWithSelection, viewToggle)
+  bindParcelNavigation(mapEl, viewToggle)
 }
 
 initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))

@@ -1,6 +1,15 @@
 export const PARCEL_VIEW_STORAGE_KEY = 'grants-ui-parcel-view'
 export const PARCEL_SELECTION_STORAGE_KEY = 'grants-ui-parcel-view-selection'
 
+/** @param {string[]} ids @param {HTMLInputElement} input */
+function updateCheckboxSelection(ids, input) {
+  const updatedIds = ids.filter((id) => id !== input.value)
+  if (input.checked) {
+    updatedIds.push(input.value)
+  }
+  return updatedIds
+}
+
 /**
  * Carry an unsubmitted selection across the toggle's GET navigation only.
  * Consume it once, scope it to this journey URL and ignore unavailable parcels.
@@ -107,12 +116,10 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   }
 
   list.addEventListener('change', (event) => {
-    const input = event.target
+    const changedInput = event.target
     const ids =
-      multiSelect && input instanceof HTMLInputElement
-        ? getSelectedIds()
-            .filter((id) => id !== input.value)
-            .concat(input.checked ? [input.value] : [])
+      multiSelect && changedInput instanceof HTMLInputElement
+        ? updateCheckboxSelection(getSelectedIds(), changedInput)
         : inputs.filter((input) => input.checked).map((input) => input.value)
     syncSelection(ids)
     onListSelection(ids)
