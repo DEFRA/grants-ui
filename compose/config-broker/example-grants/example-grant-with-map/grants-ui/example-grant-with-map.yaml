@@ -45,6 +45,7 @@ pages:
             <li>select a land parcel on an interactive map</li>
             <li>select actions for that land parcel</li>
             <li>check your land, actions and payment</li>
+            <li>try selecting multiple land parcels</li>
             <li>submit your application</li>
           </ul>
   - title: Select a land parcel
@@ -53,14 +54,7 @@ pages:
     controller: MapSelectPageController
     config:
       devMode: true
-    components:
-      - name: selectedParcelsDisplay
-        id: a1b2c3d4-0001-0001-0001-000000000010
-        type: HiddenField
-        title: Land parcel
-        shortDescription: Land parcel
-        options:
-          required: false
+    components: []
 
   - title: Select actions for land parcel
     id: a1b2c3d4-0001-0001-0001-000000000004
@@ -79,8 +73,22 @@ pages:
     controller: ConfirmLandAndActionsPageController
     config:
       redirects:
-        next: /summary
         addAnotherLandParcel: /select-land-parcel
+
+  - title: Select land parcels
+    id: a1b2c3d4-0001-0001-0001-000000000015
+    path: /select-multiple-land-parcels
+    controller: MapSelectPageController
+    config:
+      multiSelect: true
+    components:
+      - name: selectedParcelsDisplay
+        id: a1b2c3d4-0001-0001-0001-000000000010
+        type: HiddenField
+        title: Land parcels
+        shortDescription: Land parcels
+        options:
+          required: false
 
   - title: Check your answers
     id: a1b2c3d4-0001-0001-0001-000000000011

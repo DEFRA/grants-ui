@@ -39,7 +39,10 @@ function setup(overrides = {}, { lastEvent } = {}) {
   vi.clearAllTimers()
   const $ = renderPage(overrides)
   document.body.innerHTML = $('body').html()
-  document.getElementById('selected-parcel-details').scrollIntoView = vi.fn()
+  const details = document.getElementById('selected-parcel-details')
+  if (details) {
+    details.scrollIntoView = vi.fn()
+  }
   const map = document.getElementById('parcel-map')
   let ready = false
   let mapIds = []
@@ -62,6 +65,7 @@ function setup(overrides = {}, { lastEvent } = {}) {
     }
   })
   map.resize = vi.fn()
+  map.highlightSelection = vi.fn()
   map.focusParcels = vi.fn()
   if (lastEvent) {
     map.getLastEvent = (type) => (lastEvent.type === type ? lastEvent : null)
@@ -501,7 +505,12 @@ describe('parcel map and list views', () => {
       expect(button.disabled).toBe(false)
       expect(button.getAttribute('aria-disabled')).toBe('false')
       const selectedIds = multiSelect ? [PARCEL_A, PARCEL_B] : [PARCEL_A]
-      page.selectOnMap(selectedIds)
+      for (const id of selectedIds) {
+        page.selectOnMap([id])
+        if (multiSelect) {
+          document.getElementById('parcel-map-choice-action').click()
+        }
+      }
       await flush()
       const submit = vi.fn((event) => event.preventDefault())
       document.getElementById('parcel-select-form').addEventListener('submit', submit)
@@ -591,28 +600,44 @@ describe('parcel map and list views', () => {
 
   describe('multi-select', () => {
     const multi = { multiSelect: true }
-    const panel = (id) => list().querySelector(`[data-parcel-details="${id}"]`)
+    const action = () => document.getElementById('parcel-map-choice-action')
+    const count = () => document.getElementById('parcel-selection-count').textContent
 
-    it('renders the list as checkboxes using the same field name', () => {
-      setupList(multi)
-      expect([PARCEL_A, PARCEL_B].map((id) => [radio(id).type, radio(id).name])).toEqual([
-        ['checkbox', 'landParcels'],
-        ['checkbox', 'landParcels']
-      ])
+    it('renders native checkboxes that submit when JavaScript is unavailable', () => {
+      document.body.innerHTML = renderPage(multi)('body').html()
+      expect(document.getElementById('parcel-view-toggle-container').hidden).toBe(true)
+      expect(document.getElementById('parcel-map-view').hidden).toBe(true)
+      radio(PARCEL_A).click()
+      radio(PARCEL_B).click()
+      expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
     })
 
-    it('keeps every parcel selected on the map when switching to the list and back', () => {
+    it('adds, removes and closes a parcel card, syncing selection on a view switch', () => {
       let page = setup(multi)
       page.ready()
-      page.selectOnMap([PARCEL_A, PARCEL_B])
+      page.selectOnMap([PARCEL_A])
+      expect(action().textContent).toBe('Add parcel')
+      expect(submittedIds()).toEqual([])
+      document.getElementById('parcel-map-choice-close').click()
+      expect(submittedIds()).toEqual([])
+      page.selectOnMap([PARCEL_A])
+      action().click()
+      page.selectOnMap([PARCEL_B])
+      action().click()
       expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
+      expect(count()).toBe('2 selected (24.6912 ha total)')
+      expect(page.map.highlightSelection).toHaveBeenLastCalledWith([PARCEL_A, PARCEL_B])
       toggle(multi)
       expect([radio(PARCEL_A).checked, radio(PARCEL_B).checked]).toEqual([true, true])
       expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
       page = toggle(multi)
       page.ready()
-      expect(page.mapIds()).toEqual([PARCEL_A, PARCEL_B])
-      expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
+      expect(page.map.highlightSelection).toHaveBeenLastCalledWith([PARCEL_A, PARCEL_B])
+      page.selectOnMap([PARCEL_A])
+      expect(action().textContent).toBe('Remove parcel')
+      action().click()
+      expect(submittedIds()).toEqual([PARCEL_B])
+      expect(count()).toBe('1 selected (12.3456 ha total)')
     })
 
     it('keeps several list selections when the map is switched in-page', () => {
@@ -624,22 +649,23 @@ describe('parcel map and list views', () => {
       })
       expect(clickToggle()).toBe(false)
       page.ready()
-      expect(page.mapIds()).toEqual([PARCEL_A, PARCEL_B])
+      expect(page.map.highlightSelection).toHaveBeenLastCalledWith([PARCEL_A, PARCEL_B])
       expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
     })
 
-    it('shows details for a single selection only and clears them when another parcel is added', async () => {
+    it('keeps a selection when its list row is hidden and supports individual removal and clear all', () => {
       setupList(multi)
       radio(PARCEL_A).click()
-      await flush()
-      expect(panel(PARCEL_A).querySelector('[data-parcel-action-count]').textContent).toBe('2')
+      radio(PARCEL_A).closest('.parcel-list-item').hidden = true
       radio(PARCEL_B).click()
-      await flush()
-      expect(global.fetch).toHaveBeenCalledTimes(1)
-      expect([panel(PARCEL_A).hidden, panel(PARCEL_B).hidden]).toEqual([false, false])
-      expect(panel(PARCEL_A).querySelector('[data-parcel-actions-row]').hidden).toBe(true)
-      expect(panel(PARCEL_A).querySelector('[data-parcel-requirements-row]').hidden).toBe(true)
-      expect(document.getElementById('parcel-list-status').textContent).toBe('')
+      expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
+      document.querySelector('#parcel-selection-items button').click()
+      expect(radio(PARCEL_A).checked).toBe(false)
+      expect(submittedIds()).toEqual([PARCEL_B])
+      document.getElementById('parcel-selection-clear').click()
+      expect(radio(PARCEL_B).checked).toBe(false)
+      expect(submittedIds()).toEqual([])
+      expect(count()).toBe('0 selected (0 ha total)')
     })
   })
 

@@ -243,6 +243,11 @@ export class ParcelMap extends HTMLElement {
     return this.#lastEvent?.type === type ? this.#lastEvent : null
   }
 
+  /** @param {string[]} ids */
+  highlightSelection(ids) {
+    this.#selectionRelay?.highlightSelection(ids)
+  }
+
   // Deselects every selected parcel
   clearSelection() {
     if (this.#pendingSelect !== null) {

@@ -638,6 +638,22 @@ describe('parcel-map web component', () => {
       expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_FILL, 'fill-opacity', expect.arrayContaining(['match']))
     })
 
+    it('keeps added parcels highlighted while another parcel is inspected or its inspection is cleared', async () => {
+      const el = await mountReady({ 'multi-select': 'true' })
+      const added = ['SD7148-9160', 'SD7148-9161']
+      el.highlightSelection(added)
+      expect(ml.setPaintProperty).toHaveBeenLastCalledWith(
+        LAYER_ID_FILL,
+        'fill-opacity',
+        expect.arrayContaining([added])
+      )
+
+      ml.setPaintProperty.mockClear()
+      emitSelectionChange([{ featureId: 'SD7148-9162' }])
+      emitSelectionChange([])
+      expect(ml.setPaintProperty).not.toHaveBeenCalled()
+    })
+
     it('selectParcels() emits an interact selection carrying the parcel properties', async () => {
       const el = await mountReady()
       attachInteractListener()
