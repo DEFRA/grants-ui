@@ -87,6 +87,25 @@ describe('LogCodes', () => {
         'Land Grants API request | endpoint: /api/v2/parcels | url: https://land-grants-api/api/v2/parcels'
       ],
       [
+        'CONTRACT_MISMATCH',
+        'error',
+        {
+          direction: 'response',
+          endpoint: '/api/v2/parcels',
+          template: '/api/v2/parcels',
+          upstreamStatus: 200,
+          errorCount: 1,
+          errors: ['"message" is required']
+        },
+        'Land Grants API response does not match the published contract | endpoint: /api/v2/parcels | contractPath: /api/v2/parcels | upstreamStatus: 200 | errorCount: 1 | errors: ["\\"message\\" is required"]'
+      ],
+      [
+        'CONTRACT_MISMATCH without contract path or status',
+        'error',
+        { direction: 'request', endpoint: '/unknown', template: null, errorCount: 1, errors: ['x'] },
+        'Land Grants API request does not match the published contract | endpoint: /unknown | contractPath: none | upstreamStatus: n/a | errorCount: 1 | errors: ["x"]'
+      ],
+      [
         'FARM_DETAILS_MISSING_FIELDS',
         'warn',
         { sbi: TEST_SBI.DEFAULT, missingFields: ['email', 'telephone'] },

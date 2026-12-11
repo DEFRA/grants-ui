@@ -226,11 +226,12 @@ which is formatted as a GUID string.
 
 #### Land Grants Configuration
 
-| Variable                         | Description                              |
-| -------------------------------- | ---------------------------------------- |
-| `LAND_GRANTS_API_URL`            | Land Grants API endpoint                 |
-| `LAND_GRANTS_API_AUTH_TOKEN`     | Auth token for Land Grants API           |
-| `LAND_GRANTS_API_ENCRYPTION_KEY` | Encryption key for Land Grants API token |
+| Variable                          | Description                                                                                                                                            |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `LAND_GRANTS_API_URL`             | Land Grants API endpoint                                                                                                                               |
+| `LAND_GRANTS_API_AUTH_TOKEN`      | Auth token for Land Grants API                                                                                                                         |
+| `LAND_GRANTS_API_ENCRYPTION_KEY`  | Encryption key for Land Grants API token                                                                                                               |
+| `LAND_GRANTS_CONTRACT_VALIDATION` | `off`, `log` (default: log mismatches at error level) or `strict` (throw; local Compose default). See [Testing](./TESTING.md#land-grants-api-contract) |
 
 **Note:** For detailed Land Grants API authentication, see [Auth & Security - Land Grants API Authentication](./AUTH-AND-SECURITY.md#land-grants-api-authentication).
 

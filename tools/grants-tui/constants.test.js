@@ -13,7 +13,14 @@ const NON_ADDON_COMPOSE_FILES = [
   'compose.tests.yml'
 ]
 
-const NON_TARGET_TEST_SCRIPTS = ['test:unit', 'test:stryker', 'test:watch', 'test:acceptance:rebuild']
+const NON_TARGET_TEST_SCRIPTS = [
+  'test:unit',
+  'test:stryker',
+  'test:watch',
+  'test:acceptance:rebuild',
+  'test:contract',
+  'test:contract:latest'
+]
 
 const { scripts } = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'))
 const originalIsTTY = process.stdout.isTTY

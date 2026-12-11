@@ -137,7 +137,7 @@
     "httpResponse": {
       "statusCode": 200,
       "body": {
-        "id": "VALIDATION-001",
+        "id": 1,
         "message": "Validation successful",
         "valid": true,
         "errorMessages": []
@@ -234,6 +234,7 @@
     "httpResponse": {
       "statusCode": 200,
       "body": {
+        "message": "success",
         "parcels": [
           {
             "parcelId": "7039",
@@ -247,6 +248,8 @@
               {
                 "code": "TEST1",
                 "quantityRequired": false,
+                "isAvailable": true,
+                "hasSupplements": false,
                 "availability": {
                   "value": 7.0,
                   "unit": "ha"
@@ -257,6 +260,8 @@
               {
                 "code": "TEST2",
                 "quantityRequired": false,
+                "isAvailable": true,
+                "hasSupplements": false,
                 "availability": {
                   "value": 8.5,
                   "unit": "ha"
@@ -267,6 +272,8 @@
               {
                 "code": "CLIG3",
                 "quantityRequired": false,
+                "isAvailable": true,
+                "hasSupplements": false,
                 "availability": {
                   "value": 9.0,
                   "unit": "ha",
@@ -278,6 +285,8 @@
               {
                 "code": "CSAM3",
                 "quantityRequired": true,
+                "isAvailable": true,
+                "hasSupplements": false,
                 "availability": {
                   "value": 6.25,
                   "unit": "ha"
@@ -288,6 +297,8 @@
               {
                 "code": "SCR2",
                 "quantityRequired": true,
+                "isAvailable": true,
+                "hasSupplements": false,
                 "availability": {
                   "value": 4.5,
                   "unit": "ha",
@@ -300,6 +311,8 @@
               {
                 "code": "SCR3",
                 "quantityRequired": true,
+                "isAvailable": true,
+                "hasSupplements": false,
                 "availability": {
                   "value": null,
                   "unit": "ha",
@@ -324,11 +337,13 @@
     "httpResponse": {
       "statusCode": 200,
       "body": {
+        "message": "success",
         "parcels": [
           {
             "parcelId": "7039",
             "sheetId": "SD6843",
             "size": {
+              "value": 15.5,
               "total": 15.5,
               "unit": "ha"
             }
@@ -347,6 +362,7 @@
     "httpResponse": {
       "statusCode": 200,
       "body": {
+        "message": "success",
         "parcels": [
           {
             "parcelId": "9215",
@@ -373,6 +389,8 @@
         "message": "success",
         "result": {
           "hasPassed": true,
+          "code": "WMP1",
+          "actionConfigVersion": "1.0.0",
           "rules": []
         }
       }
@@ -407,6 +425,7 @@
     "httpResponse": {
       "statusCode": 200,
       "body": {
+        "message": "success",
         "parcels": [
           {
             "parcelId": "7039",

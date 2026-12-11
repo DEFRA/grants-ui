@@ -13,6 +13,7 @@ import 'dotenv/config'
  * @property {boolean} enableHeferFeature
  * @property {boolean} enablePrintApplication
  * @property {boolean} enableMapActionCount
+ * @property {'off' | 'log' | 'strict'} contractValidation
  */
 
 const landGrants = convict({
@@ -52,6 +53,12 @@ const landGrants = convict({
     format: Boolean,
     default: false,
     env: 'ENABLE_LAND_GRANT_MAP_ACTION_COUNT'
+  },
+  contractValidation: {
+    doc: 'Validate Land Grants API requests and responses against @defra/land-grants-contract-schemas: off, log (log mismatches at error level) or strict (throw on mismatch; for local and acceptance test runs)',
+    format: ['off', 'log', 'strict'],
+    default: 'log',
+    env: 'LAND_GRANTS_CONTRACT_VALIDATION'
   }
 })
 

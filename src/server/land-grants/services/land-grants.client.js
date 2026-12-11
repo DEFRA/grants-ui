@@ -5,6 +5,7 @@ import { retry } from '~/src/server/common/helpers/retry.js'
 import { statusCodes } from '~/src/server/common/constants/status-codes.js'
 import { getConsentTypes } from '~/src/server/land-grants/utils/consent-types.js'
 import { validateLandGrantsUserContext } from './land-grants-user-context.js'
+import { checkLandGrantsRequest, checkLandGrantsResponse } from './land-grants-contract.js'
 
 const LAND_GRANTS_SERVICE = 'grants-ui-backend'
 
@@ -26,6 +27,7 @@ export const LAND_GRANTS_ACTIONS = 'actions'
 export async function postToLandGrantsApiRaw(endpoint, body, baseUrl, userContext) {
   const { defraIdToken } = validateLandGrantsUserContext(userContext)
   const url = `${baseUrl}${endpoint}`
+  checkLandGrantsRequest(endpoint, body)
   log(LogCodes.LAND_GRANTS.API_REQUEST, { endpoint, url })
 
   let attempts = 0
@@ -103,7 +105,9 @@ export async function postToLandGrantsApiRaw(endpoint, body, baseUrl, userContex
  */
 export async function postToLandGrantsApi(endpoint, body, baseUrl, userContext) {
   const response = await postToLandGrantsApiRaw(endpoint, body, baseUrl, userContext)
-  return response.json()
+  const json = await response.json()
+  checkLandGrantsResponse(endpoint, response.status, json)
+  return json
 }
 
 /**

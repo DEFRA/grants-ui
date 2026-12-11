@@ -50,7 +50,11 @@ export default {
         import.meta.url
       ).pathname,
       '@defra/forms-engine-plugin$': new URL('./src/__mocks__/@defra/forms-engine-plugin.js', import.meta.url).pathname,
-      '@defra/forms-model$': new URL('./src/__mocks__/@defra/forms-model.js', import.meta.url).pathname
+      '@defra/forms-model$': new URL('./src/__mocks__/@defra/forms-model.js', import.meta.url).pathname,
+      // Set by tools/check-land-grants-contract.sh to check against another published version
+      ...(process.env.LAND_GRANTS_CONTRACT_SCHEMAS_DIR && {
+        '@defra/land-grants-contract-schemas': `${process.env.LAND_GRANTS_CONTRACT_SCHEMAS_DIR}/dist/index.js`
+      })
     }
   }
 }
