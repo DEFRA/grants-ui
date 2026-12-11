@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { fetchBusinessPermissions } from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
 import { can } from '~/src/server/common/helpers/permissions/can.js'
-import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
+import { LogCodes } from '~/src/server/common/helpers/logging/log.js'
+import { logHandledError } from '~/src/server/common/helpers/logging/handled-error.js'
+import { statusCodes } from '~/src/server/common/constants/status-codes.js'
+import { isSbiMissing } from '~/src/server/common/helpers/auth/is-sbi-missing.js'
 
 const EXCLUDED_PATHS = ['/health', '/auth']
 
@@ -18,18 +21,9 @@ function getPermissionsCacheKey(request) {
   return `permissions:${crn}:${sbi}`
 }
 
-/**
- * A Defra ID organisation with no SBI yields an empty SBI (`String(undefined)` if absent),
- * which the DAL rejects. While this is investigated, only log the shape of the identity
- * (never relationship values) and carry on: the DAL is still called and the user sees
- * exactly the same outcome as before.
- * @param {AnyRequest} request
- */
-function logIfSbiMissing(request) {
+/** @param {AnyRequest} request */
+function logMissingSbi(request) {
   const { sbi, crn, version, relationships, currentRelationshipId } = request.auth?.credentials ?? {}
-  if (sbi && sbi !== 'undefined') {
-    return
-  }
 
   const currentRelationship = Array.isArray(relationships)
     ? relationships.find(
@@ -37,9 +31,9 @@ function logIfSbiMissing(request) {
       )
     : undefined
 
-  log(
-    LogCodes.PERMISSIONS.MISSING_SBI,
-    {
+  logHandledError('Signed-in organisation has no SBI', request, {
+    fallbackCode: LogCodes.PERMISSIONS.MISSING_SBI,
+    fallbackDetails: {
       // Safe to log as-is: only missing values reach here. Strings are quoted so the
       // string "undefined" (from `String(undefined)`) can be told apart from undefined.
       sbiValue: typeof sbi === 'string' ? JSON.stringify(sbi) : String(sbi),
@@ -47,9 +41,8 @@ function logIfSbiMissing(request) {
       sessionVersion: version ?? 'none',
       userId: crn,
       path: request.path
-    },
-    request
-  )
+    }
+  })
 }
 
 async function getBusinessPermissions(request) {
@@ -59,8 +52,6 @@ async function getBusinessPermissions(request) {
   if (cached && !Array.isArray(cached)) {
     return cached
   }
-
-  logIfSbiMissing(request)
 
   const businessPermissions = await fetchBusinessPermissions(request)
 
@@ -140,6 +131,18 @@ export default {
           const isUnauthorisedLandingPage = request.path === '/auth/journey-unauthorised'
           if (shouldSkip(request) && !isUnauthorisedLandingPage) {
             return h.continue
+          }
+
+          if (isSbiMissing(request.auth.credentials?.sbi)) {
+            logMissingSbi(request)
+            const redirect = encodeURIComponent(request.url.pathname + request.url.search)
+            return h
+              .view('errors/403-missing-sbi', {
+                accountBar: { showSignOut: true },
+                switchOrganisationUrl: `/auth/organisation?redirect=${redirect}`
+              })
+              .code(statusCodes.forbidden)
+              .takeover()
           }
 
           // This landing page must render even if DAL is unavailable. Reuse only

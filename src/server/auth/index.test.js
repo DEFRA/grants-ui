@@ -122,7 +122,10 @@ async function buildServer({ authenticated = true, securityHeaders = false, cred
   // `session` strategy from src/plugins/auth.js.
   server.auth.strategy('session', 'cookie', {
     cookie: { name: 'sid', password: COOKIE_PASSWORD, isSecure: false },
-    validate: () => ({ isValid: false })
+    validate: async (_request, { sessionId }) => {
+      const credentials = await server.app.cache.get(sessionId)
+      return { isValid: Boolean(credentials), credentials }
+    }
   })
 
   // Stub `defra-id`: `/auth/organisation` is registered with `auth: 'defra-id'`,
@@ -217,7 +220,7 @@ async function contextAfter(server, url) {
     url: '/test/read',
     headers: { cookie: nextCookie }
   })
-  return { status: res.statusCode, cookie: nextCookie, ...JSON.parse(read.payload) }
+  return { status: res.statusCode, location: res.headers.location, cookie: nextCookie, ...JSON.parse(read.payload) }
 }
 
 describe('auth router - permissions cache clearing', () => {
@@ -502,6 +505,53 @@ describe('auth router - /auth/sign-in-oidc', () => {
 
       expect(response.statusCode).toBe(302)
       expect(response.headers.location).toBe('/farm-payments/start?x=1')
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it.each([
+    ['organisation switch', { switchOrganisation: 'true' }, null],
+    ['ordinary sign-in', {}, STALE_CONTEXT]
+  ])('handles the stored grant application context after %s', async (_label, query, expectedContext) => {
+    const redirect = '/apply?section=business%20details&item=1&item=2'
+    const server = await buildServer({ credentials: bellCredentials({ ...query, redirect }) })
+    try {
+      const result = await contextAfter(server, '/auth/sign-in-oidc?state=xyz')
+
+      expect(result.status).toBe(302)
+      expect(result.location).toBe(redirect)
+      expect(result.context).toEqual(expectedContext)
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('shows the bespoke 403 after sign-in to an organisation without an SBI', async () => {
+    const server = await buildServer({
+      credentials: {
+        ...bellCredentials({ redirect: '/test/after-sign-in' }),
+        profile: { ...profile, relationships: ['rel-1::Example Organisation:1:Employee:1'] }
+      }
+    })
+    try {
+      const handler = vi.fn(() => 'application')
+      server.route({ method: 'GET', path: '/test/after-sign-in', options: { auth: 'session' }, handler })
+      const signIn = await server.inject({ url: '/auth/sign-in-oidc?state=xyz' })
+
+      expect(signIn.statusCode).toBe(302)
+      const cookie = signIn.headers['set-cookie'].find((value) => value.startsWith('sid=')).split(';')[0]
+      const [[sessionId, credentials]] = vi.mocked(server.app.cache.set).mock.calls
+      expect(sessionId).toBe(profile.sessionId)
+      expect(credentials.sbi).toBe('')
+      vi.mocked(server.app.cache.get).mockResolvedValueOnce(credentials)
+
+      const response = await server.inject({ url: signIn.headers.location, headers: { cookie } })
+
+      expect(response.statusCode).toBe(403)
+      expect(response.payload).toContain('You cannot use this service for this organisation')
+      expect(fetchBusinessPermissions).not.toHaveBeenCalled()
+      expect(handler).not.toHaveBeenCalled()
     } finally {
       await server.stop()
     }

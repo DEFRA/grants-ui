@@ -22,7 +22,7 @@ export const PERMISSIONS = {
   MISSING_SBI: {
     level: 'warn',
     messageFunc: (messageOptions) =>
-      `Fetching permissions with a missing signed-in SBI, sbi=${messageOptions.sbiValue}, CRN=${maskCrn(messageOptions.userId)}, relationshipFieldCount=${messageOptions.relationshipFieldCount}, sessionVersion=${messageOptions.sessionVersion}, path=${messageOptions.path}`
+      `Access denied because the signed-in organisation has no SBI, sbi=${messageOptions.sbiValue}, CRN=${maskCrn(messageOptions.userId)}, relationshipFieldCount=${messageOptions.relationshipFieldCount}, sessionVersion=${messageOptions.sessionVersion}, path=${messageOptions.path}`
   },
   FAILURE: {
     level: 'warn',

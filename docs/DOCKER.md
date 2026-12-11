@@ -182,6 +182,16 @@ In the interactive **local** menu, services without a local image can also be se
 
 With local images or form-definition overrides enabled, **refresh overrides** appears in the main menu and is available while the stack is running. It rebuilds every enabled local service image from its sibling checkout, recreates the matching running services, then re-applies the enabled form-definition overrides. Every enabled image needs a sibling checkout with a root `Dockerfile` to rebuild. A failed or cancelled build stops the refresh before any services are restarted; press `l` for output.
 
+For local image overrides, `gt` reads the image's platform from the active Docker engine and passes it to Compose. An image built for a different CPU architecture requires emulation. For Linux containers on macOS, Linux, Windows, or WSL, prefer images built for the Docker engine's native architecture. To replace an imported image, check the engine and image platforms, then rebuild the `:local` tag from its sibling checkout.
+
+```sh
+docker info --format '{{.OSType}}/{{.Architecture}}'
+docker image inspect --format '{{.Os}}/{{.Architecture}}' fcp-defra-id-stub:local
+docker build --platform linux/arm64 -t fcp-defra-id-stub:local ../fcp-defra-id-stub
+```
+
+The build example targets an ARM64 Docker engine (`arm64` or `aarch64`). For an x86-64 engine (`amd64` or `x86_64`), use `linux/amd64`.
+
 ### Adding new addon services
 
 Append an entry to the `ADDONS` array in `tools/grants-tui/constants.js`. Each entry needs a `key`, `label`, `description`, and `composeFile`.
