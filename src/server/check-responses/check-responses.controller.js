@@ -2,6 +2,7 @@ import { GrantsSummaryPageController } from '~/src/server/common/controllers/sum
 import { compareParcelReferences } from '~/src/shared/format-parcel.js'
 import { findPageByPath, resolveAdditionalAnswerSections } from '~/src/server/common/helpers/additional-answers.js'
 import { getTaskPageBackLink } from '~/src/server/task-list/task-list.helper.js'
+import { getTaskRelevantState } from '~/src/server/task-list/task-list-answers.js'
 import { buildConfirmLandAndActionsViewModel } from '~/src/server/land-grants/view-models/confirm-land-and-actions.view-model.js'
 import { CONFIRM_LAND_AND_ACTIONS_PATH } from '~/src/server/land-grants/utils/confirm-land-and-actions-navigation.js'
 import { statusCodes } from '~/src/server/common/constants/status-codes.js'
@@ -394,7 +395,9 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
     this.#excludeCheckDetailsEntries(viewModel)
     const excludedAnswerRows = this.#getExcludedAnswerRows(viewModel)
     const repeatCards = buildRepeatAnswerCards(viewModel, context, this.getHref(this.path))
-    const state = /** @type {Record<string, any>} */ (/** @type {unknown} */ (context?.state ?? {}))
+    const state = /** @type {Record<string, any>} */ (
+      /** @type {unknown} */ (getTaskRelevantState(this.model, context) ?? {})
+    )
     const hasLandAndActionsSummary = this.#applyLandParcels(viewModel, state)
     this.#appendAdditionalSections(
       viewModel,

@@ -33,9 +33,11 @@ Feature: Task Lists Hiding Questions
         Then the user should be at URL "tasks"
         And should see heading "Example Task List"
         And the page is analyzed for accessibility
-        And should see the following task list without questions with 0 of 9 task pages completed
+        And the task list completion summary should be hidden
+        And should see the following task list without questions
             | Example task one              | Not started      |
             | Example task two              | Cannot start yet |
+          | Project delivery               | Cannot start yet |
             | Example check and submit task | Cannot start yet |
         When the user selects task "Example task one"
 
@@ -65,9 +67,10 @@ Feature: Task Lists Hiding Questions
         # tasks - task one in progress
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
-        And should see the following task list without questions with 1 of 9 task pages completed
+        And should see the following task list without questions
             | Example task one              | In progress      |
             | Example task two              | Cannot start yet |
+          | Project delivery               | Cannot start yet |
             | Example check and submit task | Cannot start yet |
         When the user selects task "Example task one"
 
@@ -106,10 +109,14 @@ Feature: Task Lists Hiding Questions
         # tasks
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
-        And should see the following task list without questions with 4 of 9 task pages completed
+        And should see the following task list without questions
           | Example task one              | Completed        |
           | Example task two              | Not started      |
+          | Project delivery               | Not started      |
           | Example check and submit task | Cannot start yet |
+        And should see the following task links in the same any-order group
+          | Example task two |
+          | Project delivery |
         When the user selects task "Example task two"
 
         # compound-component-task-page
@@ -139,9 +146,10 @@ Feature: Task Lists Hiding Questions
         # tasks - task one completed, task two in progress, go into task one to change optional choice
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
-        And should see the following task list without questions with 5 of 9 task pages completed
+        And should see the following task list without questions
           | Example task one              | Completed        |
           | Example task two              | In progress      |
+          | Project delivery               | Not started      |
           | Example check and submit task | Cannot start yet |
         When the user selects task "Example task one"
 
@@ -170,9 +178,11 @@ Feature: Task Lists Hiding Questions
         # tasks - task one in progress, task two on hold
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
-        And should see the following task list without questions with 5 of 10 task pages completed
+        And should see the following task list without questions
           | Example task one              | In progress      |
           | Example task two              | On hold          |
+          | Project funding                | Cannot start yet |
+          | Project delivery               | Cannot start yet |
           | Example check and submit task | Cannot start yet |
         When the user selects task "Example task one"
 
@@ -196,9 +206,11 @@ Feature: Task Lists Hiding Questions
         # tasks - task one completed again, task two back to in progress, complete task two
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
-        And should see the following task list without questions with 6 of 10 task pages completed
+        And should see the following task list without questions
           | Example task one              | Completed        |
           | Example task two              | In progress      |
+          | Project funding                | Not started      |
+          | Project delivery               | Not started      |
           | Example check and submit task | Cannot start yet |
         When the user selects task "Example task two"
 
@@ -220,10 +232,24 @@ Feature: Task Lists Hiding Questions
         # tasks
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
-        And should see the following task list without questions with 8 of 10 task pages completed
+        And should see the following task list without questions
           | Example task one              | Completed   |
           | Example task two              | Completed   |
-          | Example check and submit task | Not started |
+          | Project funding                | Not started      |
+          | Project delivery               | Not started      |
+          | Example check and submit task | Cannot start yet |
+        When the user selects task "Project funding"
+
+        Then the user should be at URL "project-funding-requested"
+        When the user enters "5000" for "Project funding requested"
+        And continues
+        Then the user should be back at URL "tasks"
+        When the user selects task "Project delivery"
+
+        Then the user should be at URL "project-start-year"
+        When the user enters "2027" for "Project start year"
+        And continues
+        Then the user should be back at URL "tasks"
         When the user selects task "Example check and submit task"
 
         # summary
@@ -246,6 +272,8 @@ Feature: Task Lists Hiding Questions
             |                                           | NN7 1NN                                            |
             | Land parcels                              | SD6351-8781                                        |
             | Number with guidance                      | 150,000.00                                         |
+            | Project funding requested                 | 5000                                               |
+            | Project start year                        | 2027                                               |
             | Are you eligible to apply for this grant? | Yes                                                |
             | First item amount                         | £12,000                                            |
             | Example number field                      | 150,000                                            |

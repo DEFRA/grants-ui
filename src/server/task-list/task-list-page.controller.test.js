@@ -24,7 +24,9 @@ vi.mock('@defra/forms-engine-plugin/controllers/QuestionPageController.js', () =
 
 vi.mock('./task-list.helper.js', () => ({
   buildTaskListData: vi.fn(),
-  getCompletionStats: vi.fn()
+  getCompletionStats: vi.fn(),
+  getTaskProgress: vi.fn(),
+  groupTaskListData: vi.fn()
 }))
 
 describe('TaskListPageController', () => {
@@ -34,10 +36,11 @@ describe('TaskListPageController', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    helper.getTaskProgress.mockReturnValue({ tasks: new Map() })
     mockModel = {}
     mockPageDef = {
       metadata: {
-        tasklist: { someConfig: 'value' }
+        tasklist: { someConfig: 'value', tasks: { sectionId: { completeInOrder: false } } }
       }
     }
     controller = new TaskListPageController(mockModel, mockPageDef)
@@ -67,11 +70,17 @@ describe('TaskListPageController', () => {
       helper.getCompletionStats.mockReturnValue({ completed: 1, total: 2, isComplete: false })
       const result = controller.getViewModel(mockRequest, mockContext)
 
-      expect(helper.buildTaskListData).toHaveBeenCalledWith(expect.anything(), mockRequest.app.model, mockContext.state)
+      expect(helper.buildTaskListData).toHaveBeenCalledWith(
+        expect.anything(),
+        mockRequest.app.model,
+        mockContext.state,
+        { tasks: new Map() }
+      )
       expect(helper.getCompletionStats).toHaveBeenCalledWith(
         expect.anything(),
         mockRequest.app.model,
-        mockContext.state
+        mockContext.state,
+        { tasks: new Map() }
       )
 
       expect(result).toMatchObject({
@@ -133,7 +142,12 @@ describe('TaskListPageController', () => {
 
       controller.getViewModel(mockRequest, mockContext)
 
-      expect(helper.buildTaskListData).toHaveBeenCalledWith(expect.anything(), mockRequest.app.model, {})
+      expect(helper.buildTaskListData).toHaveBeenCalledWith(
+        expect.anything(),
+        mockRequest.app.model,
+        {},
+        { tasks: new Map() }
+      )
     })
   })
 })

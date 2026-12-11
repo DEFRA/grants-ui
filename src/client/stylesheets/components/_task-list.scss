@@ -1,0 +1,12 @@
+@use 'govuk-frontend' as *;
+
+.app-task-list__group {
+  padding-left: govuk-spacing(3);
+  border-left: $govuk-border-width-narrow solid $govuk-border-colour;
+}
+
+.app-task-list__order-hint {
+  font-size: govuk-px-to-rem(16);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}

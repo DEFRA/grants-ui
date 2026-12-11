@@ -219,11 +219,8 @@ describe('task-list.helper', () => {
         pageMap: buildPageMap(mockModel.page.def.pages),
         def: { metadata: {} },
         conditions: {
-          cond1: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => false
-        })
+          cond1: { fn: () => false }
+        }
       }
       const state = { q1: 'val1' }
 
@@ -248,11 +245,8 @@ describe('task-list.helper', () => {
         pageMap: buildPageMap(mockModel.page.def.pages),
         def: { metadata: {} },
         conditions: {
-          cond1: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => true
-        })
+          cond1: { fn: () => true }
+        }
       }
       const state = { q1: 'val1', q2: 'val2' }
 
@@ -383,11 +377,8 @@ describe('task-list.helper', () => {
         pageMap: buildPageMap(mockModel.page.def.pages),
         def: { metadata: {}, pages: mockModel.page.def.pages },
         conditions: {
-          cond1: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => false
-        })
+          cond1: { fn: () => false }
+        }
       }
       const state = { q1: 'val1' }
 

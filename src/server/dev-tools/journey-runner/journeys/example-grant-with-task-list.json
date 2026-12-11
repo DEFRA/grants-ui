@@ -67,6 +67,38 @@
     }
   },
 
+  {
+    "slug": "tasks",
+    "name": "Task list — project funding",
+    "type": "clickLink",
+    "linkSlug": "project-funding-requested"
+  },
+  {
+    "slug": "project-funding-requested",
+    "name": "Project funding requested",
+    "type": "textFields",
+    "fields": { "projectFundingRequested": "5000" }
+  },
+  { "slug": "tasks", "name": "Task list — project start year", "type": "clickLink", "linkSlug": "project-start-year" },
+  {
+    "slug": "project-start-year",
+    "name": "Project start year",
+    "type": "textFields",
+    "fields": { "projectStartYear": "2027" }
+  },
+  {
+    "slug": "project-duration",
+    "name": "Project duration",
+    "type": "textFields",
+    "fields": { "projectDuration": "12" }
+  },
+  {
+    "slug": "project-location",
+    "name": "Project location",
+    "type": "textFields",
+    "fields": { "projectLocation": "Northamptonshire" }
+  },
+
   { "slug": "tasks", "name": "Task list — submit", "type": "clickLink", "linkSlug": "summary" },
   { "slug": "summary", "name": "Check your answers", "type": "submitOnly" },
   { "slug": "declaration", "name": "Confirm and send", "type": "submitOnly" }

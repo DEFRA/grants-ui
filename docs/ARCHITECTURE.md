@@ -90,25 +90,30 @@ Task lists are ideal for:
 
 ### Configuration
 
-Task lists are configured in the form YAML definition under `metadata.tasklist` with the following options:
+Put the settings under `config.taskList` on the `TaskListPageController` page.
 
 ```yaml
-metadata:
-  tasklist:
-    completeInOrder: true # Optional, defaults to true - must complete tasks in order
-    returnAfterSection: true # Optional, defaults to true - returns to task list after each section
-    showCompletionStatus: true # Optional, defaults to true - show "X of Y" completion status
-    statuses: # Optional status display overrides
-      cannotStart:
-        text: 'Cannot start yet'
-        classes: 'govuk-tag--grey'
-      notStarted:
-        text: 'Not started'
-        classes: 'govuk-tag--blue'
-      completed:
-        text: 'Completed'
-        classes: 'govuk-tag--green'
+pages:
+  - path: /tasks
+    title: Application tasks
+    controller: TaskListPageController
+    config:
+      taskList:
+        showQuestions: true # Show one row per task page. Set to false for one row per task.
+        returnAfterSection: true # Return to the task list after each task.
+        showCompletionStatus: true # Show the completion count.
+        anyOrderHint: 'You can complete these tasks in any order' # Default for a group of tasks.
+        pageAnyOrderHint: 'You can answer the available questions in any order' # Default for pages within a task.
+        statuses: # Optional status display overrides.
+          cannotStart:
+            text: 'Cannot start yet'
+            classes: 'govuk-tag--grey'
 ```
+
+The hints are plain text. Screen readers can associate each hint with the group
+or list it describes. Each task list page has its own settings. The journey currently
+uses one task list. Existing `metadata.tasklist` settings apply to the first
+task list and can be overridden in that page's `config.taskList` block.
 
 Each status override can set `text` and `classes`. If a status override is provided without `classes` (or with empty `classes`), that status renders as plain `text` instead of a coloured `govuk-tag`. When no override is provided for a status, the default text and tag class are used.
 
@@ -185,25 +190,25 @@ Tasks are automatically marked as completed when all required fields on the page
 
 ### Task Statuses
 
-The system provides three standard statuses, customisable in the YAML configuration under `metadata.tasklist.statuses`:
+The system provides three standard statuses, customisable in the YAML configuration under `config.taskList.statuses`:
 
-| Status           | Default Text       | Default Class       | When Shown                                                  |
-| ---------------- | ------------------ | ------------------- | ----------------------------------------------------------- |
-| Completed        | "Completed"        | `govuk-tag--green`  | All required fields on the page have values                 |
-| Not started      | "Not started"      | `govuk-tag--yellow` | No required fields completed, and prerequisites met         |
-| Cannot start yet | "Cannot start yet" | `govuk-tag--grey`   | Previous tasks not completed (when `completeInOrder: true`) |
+| Status           | Default Text       | Default Class       | When Shown                                           |
+| ---------------- | ------------------ | ------------------- | ---------------------------------------------------- |
+| Completed        | "Completed"        | `govuk-tag--green`  | All required fields on the page have values          |
+| Not started      | "Not started"      | `govuk-tag--yellow` | No required fields completed, and prerequisites met  |
+| Cannot start yet | "Cannot start yet" | `govuk-tag--grey`   | Required earlier tasks or pages are still incomplete |
 
 To render a status as plain text instead of a coloured `govuk-tag`, provide an override for that status with `text` but without `classes` (or with empty `classes`). For example:
 
 ```yaml
-metadata:
-  tasklist:
+config:
+  taskList:
     statuses:
       completed:
-        text: 'Completed' # No `classes` - renders as plain text, not a tag
+        text: 'Completed' # Omit classes for plain text.
 ```
 
-Two further statuses exist for the alternative `showQuestions: false` display mode and are not currently configurable via `metadata.tasklist.statuses`:
+Two further statuses can be configured in `config.taskList.statuses`. A task can also go on hold in either display mode when an earlier answer changes and reveals an incomplete prerequisite.
 
 | Status          | Default Text  | Default Class       |
 | --------------- | ------------- | ------------------- |
@@ -212,16 +217,67 @@ Two further statuses exist for the alternative `showQuestions: false` display mo
 
 ### Navigation Behaviour
 
-#### Sequential completion (`completeInOrder: true`)
+#### Task and page order
 
-- Tasks must be completed in the order they appear in sections
-- Tasks show "Cannot start yet" until previous tasks are completed
+Tasks and their pages follow form definition order by default. In V2 journeys,
+set `completionOrder: any` on consecutive tasks or pages to make them available
+together. A group opens after its prerequisites are complete. The following
+task or page opens after every visible member of the group is complete.
 
-#### Free navigation (`completeInOrder: false`) **(TODO)**
+```yaml
+config:
+  taskList:
+    showQuestions: true
+    taskRules:
+      <section ID for task 3>:
+        completionOrder: any
+      <section ID for task 4>:
+        completionOrder: any
+        condition: <condition ID>
+      <section ID for task 5>:
+        completionOrder: any
+      <section ID for project delivery>:
+        pageCompletionOrder: any
+    pageRules:
+      /confirm-project-details:
+        completionOrder: sequential
+```
 
-- Users can complete tasks in any order
-- All tasks show as "Not started" or "Completed"
-- Useful for forms with independent sections
+Key `taskRules` by the identifier used in each page's `section` property.
+`completionOrder` governs when the task opens. With `showQuestions: true`,
+`pageCompletionOrder: any` lets users complete all pages in that task in any
+order. An individual `pageRules` entry takes precedence over the task's page
+order. Set a page to `sequential` to keep it in order, or to `any` to group
+consecutive pages in a task that otherwise follows definition order.
+
+With `pageCompletionOrder: any`, Continue opens the next available unfinished
+question later in the same task. If there are no later questions available,
+the task's usual exit applies.
+
+The `anyOrderHint` appears once above a group when at least two unfinished
+tasks in it are available. Both task list display modes show the group.
+With `showQuestions: true`, `pageAnyOrderHint` appears below a task heading
+when at least two unfinished questions within that task are available.
+Set `anyOrderHint: false` to hide both hints by default. Set `pageAnyOrderHint`
+to a string or `false` to override the question hint independently.
+An explicit `anyOrderHint: 'Complete in any order'` uses the current task group wording.
+
+Page ordering applies only to task pages with `showQuestions: true`. With
+`showQuestions: false`, the task opens at its first visible page or resumes at
+its first incomplete page.
+
+#### Conditional tasks
+
+Set `config.taskList.taskRules.<section ID>.condition` to an existing form
+condition ID. Use answers from earlier pages and make pages that supply those
+answers prerequisites. If a page also has its own condition, both conditions
+must be met. Hidden tasks and pages are excluded from completion counts, Check
+answers and submission answers. The engine re-evaluates conditions when answers
+change and keeps saved answers available if the task becomes visible again.
+If an edit reveals an incomplete prerequisite or invalidates a saved list
+selection, later dependent tasks go on hold until the prerequisite is complete.
+Independent tasks and pages in the same group remain available. Check answers
+and Declaration wait for the applicable work that precedes them.
 
 #### Section by section flow (`returnAfterSection: true`)
 

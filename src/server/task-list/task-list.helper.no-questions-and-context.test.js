@@ -29,8 +29,7 @@ describe('task-list.helper', () => {
         },
         pages: makeModel().page.def.pages
       },
-      conditions: {},
-      makeCondition: () => ({ fn: () => true })
+      conditions: {}
     })
 
     it('should return a single section with one item per task section', () => {
@@ -69,7 +68,7 @@ describe('task-list.helper', () => {
       const state = { q1: 'val1' }
       const data = buildTaskListData(makeModel(), makeFormModel(), state)
       expect(data[0].items[0].status.tag.text).toBe('In progress')
-      expect(data[0].items[0].href).toBe('/service/t1b') // last page, so forms-engine-plugin redirects to first unanswered
+      expect(data[0].items[0].href).toBe('/service/t1b')
     })
 
     it('should show completed when all pages in section are completed', () => {
@@ -111,8 +110,7 @@ describe('task-list.helper', () => {
       const formModel = {
         pageMap: buildPageMap(model.page.def.pages),
         def: { metadata: { tasklist: { showQuestions: false } }, pages: model.page.def.pages },
-        conditions: { condFalse: {} },
-        makeCondition: () => ({ fn: () => false })
+        conditions: { condFalse: { fn: () => false } }
       }
       const state = { q1: 'val1' }
       const data = buildTaskListData(model, formModel, state)
@@ -140,8 +138,7 @@ describe('task-list.helper', () => {
       const formModel = {
         pageMap: buildPageMap(model.page.def.pages),
         def: { metadata: { tasklist: { showQuestions: false } }, pages: model.page.def.pages },
-        conditions: { condTrue: {} },
-        makeCondition: () => ({ fn: () => true })
+        conditions: { condTrue: { fn: () => true } }
       }
       const state = { q1: 'val1' }
       const data = buildTaskListData(model, formModel, state)
@@ -173,8 +170,7 @@ describe('task-list.helper', () => {
       const formModel = {
         pageMap: buildPageMap(model.page.def.pages),
         def: { metadata: { tasklist: { showQuestions: false } }, pages: model.page.def.pages },
-        conditions: { condFalse: {} },
-        makeCondition: () => ({ fn: () => false })
+        conditions: { condFalse: { fn: () => false } }
       }
       const state = { q1: 'val1' }
       const data = buildTaskListData(model, formModel, state)
@@ -196,8 +192,7 @@ describe('task-list.helper', () => {
           },
           pages: model.page.def.pages
         },
-        conditions: {},
-        makeCondition: () => ({ fn: () => true })
+        conditions: {}
       }
       const data = buildTaskListData(model, formModel, {})
       expect(data[0].items[0].status.tag.text).toBe('To do')
@@ -359,6 +354,17 @@ describe('task-list.helper', () => {
 
         const result = controller.proceed({}, {}, '/next-path')
         expect(result).toBe('proceeded:/next-path')
+      })
+
+      it('continues to a page that is absent from the task list when the task defaults to any page order', () => {
+        const nextPage = { path: '/consent', section: 's1', controller: 'ConsentPageController' }
+        mockModel.pages = [{ ...nextPage, pageDef: nextPage }, makeTaskListPageController()]
+        mockModel.def.metadata.tasklist.taskRules = { s1: { pageCompletionOrder: 'any' } }
+
+        const controller = new MixedClass(mockModel, mockPageDef)
+        controller.section = 's1'
+
+        expect(controller.proceed({}, {}, '/consent')).toBe('proceeded:/consent')
       })
 
       it('should proceed normally when next page has no section (e.g. exit page)', () => {

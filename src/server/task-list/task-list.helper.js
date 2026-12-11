@@ -1,19 +1,37 @@
 import { TagClasses } from '../common/constants/tag-classes.js'
+import {
+  evaluateCondition,
+  getAnyOrderHint,
+  getPageAnyOrderHint,
+  getTaskListConfig,
+  getTaskRule,
+  hasTaskListRules,
+  isTaskVisible,
+  pageAllowsAnyOrder,
+  taskAllowsAnyOrder
+} from './task-list-config.js'
+import { getInvalidListAnswers, resetInvalidEvaluationValues } from './task-list-validation.js'
 /**
  * @import { FormModel } from '@defra/forms-engine-plugin/engine/models/index.js'
+ * @import { FormSubmissionState } from '@defra/forms-engine-plugin/engine/types.js'
  */
 /**
  * @typedef {object} TaskItem
- * @property {string} title - The task or task page title
- * @property {string} href - The path to the task page
+ * @property {{ text: string }} title - The task or task page title
+ * @property {string} [href] - The path to the task page
  * @property {object} status - The status object for the GOV.UK Task List component. Either a plain-text status (`{ text }`) or a tagged status (`{ tag: { text, classes } }`)
  * @property {string} [status.text] - Plain status text (e.g., "Completed", "Not started"), used when the status renders without a tag
  * @property {{ text: string, classes: string }} [status.tag] - Tag configuration (text and CSS classes) used when the status renders as a govuk-tag
+ * @property {number} [orderGroup]
+ * @property {boolean} [canComplete]
  */
 /**
  * @typedef {object} Task
  * @property {string} title - The task title
  * @property {Array<TaskItem>} items - The task pages/questions for this task
+ * @property {number} [orderGroup]
+ * @property {boolean} [canComplete]
+ * @property {string} [pageAnyOrderHint]
  */
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
 import { hasAnyItemWithNonEmptyKey } from '~/src/server/common/utils/objects.js'
@@ -38,7 +56,7 @@ export const TASK_STATUS = Object.freeze({
 /**
  * Default status configurations for the GOV.UK Task List component.
  * Each entry maps a status key to its default label and CSS tag class.
- * These can be overridden via metadata.tasklist.statuses in the form YAML.
+ * The task list configuration can override them in the form YAML.
  */
 export const TASK_STATUS_CONFIG = Object.freeze({
   [TASK_STATUS.completed]: {
@@ -62,19 +80,6 @@ export const TASK_STATUS_CONFIG = Object.freeze({
     classes: TagClasses.PURPLE
   }
 })
-
-/**
- * Evaluates a named condition from the form model against the current state.
- * Returns false if the condition is not found or the model is unavailable.
- * @param {object|undefined} formModel
- * @param {string} conditionName
- * @param {object} state
- * @returns {boolean}
- */
-function evaluateCondition(formModel, conditionName, state) {
-  const condition = formModel?.conditions[conditionName]
-  return condition ? formModel.makeCondition(condition).fn(state) : false
-}
 
 /**
  * Engine HiddenField discards its options, so optional components are read from the definition.
@@ -103,65 +108,31 @@ function getPageComponentNames(pageDef, formModel) {
 }
 
 /**
- * A page's extra completion requirement, from metadata.tasklist.completionRequirements
+ * A page's extra completion requirement, from the task list configuration
  * by page path. Lets a page depend on state a later, non-task-list page writes.
  * @param {object} pageDef - The page definition
- * @param {object} formModel - The form model
+ * @param {object} config - The task list configuration
  * @returns {{ requiresAnyItemWithNonEmptyKey?: { collection: string, key: string } } | undefined}
  */
-function getCompletionRequirement(pageDef, formModel) {
-  const { completionRequirements = {} } = formModel.def?.metadata?.tasklist ?? {}
-  return completionRequirements[pageDef.path]
+function getCompletionRequirement(pageDef, config) {
+  return config.completionRequirements?.[pageDef.path]
 }
 
 /**
  * Whether a page's configured completion requirement (if any) is met by state.
  * @param {object} pageDef - The page definition
  * @param {object} state - The current form state
- * @param {object} formModel - The form model
+ * @param {object} config - The task list configuration
  * @returns {boolean}
  */
-function isCompletionRequirementMet(pageDef, state, formModel) {
-  const requirement = getCompletionRequirement(pageDef, formModel)
+function isCompletionRequirementMet(pageDef, state, config) {
+  const requirement = getCompletionRequirement(pageDef, config)
   const gate = requirement?.requiresAnyItemWithNonEmptyKey
   if (!gate) {
     return true
   }
 
   return hasAnyItemWithNonEmptyKey(state[gate.collection], gate.key)
-}
-
-/**
- * Whether a page is applicable under its optional condition.
- * @param {object} pageDef - The page definition
- * @param {object} state - The current form state
- * @param {object} formModel - The form model
- * @returns {boolean}
- */
-function isPageConditionMet(pageDef, state, formModel) {
-  return !pageDef.condition || evaluateCondition(formModel, pageDef.condition, state)
-}
-
-/**
- * Determines if a task page is completed based on state
- * @param {object} pageDef - The page definition
- * @param {object} state - The current form state
- * @param formModel
- * @returns {boolean | null} True if all question components on the page have values in state, null if not applicable
- */
-/**
- * Whether a select-land-parcel-actions page is completed.
- * @param {object} pageDef - The page definition
- * @param {object} state - The current form state
- * @param {object} formModel - The form model
- * @returns {boolean | null}
- */
-function isMapSelectPageCompleted(pageDef, state, formModel) {
-  if (!isPageConditionMet(pageDef, state, formModel)) {
-    return null
-  }
-
-  return hasSavedLandParcelActions(state)
 }
 
 /**
@@ -221,13 +192,10 @@ function getRequiredRepeatFieldNames(fields) {
  * @param {object} pageDef - The repeat page definition
  * @param {object} state - The current form state
  * @param {object} formModel - The resolved form model
+ * @param {object} config - The task list configuration
  * @returns {boolean | null}
  */
-function isRepeatPageCompleted(pageDef, state, formModel) {
-  if (!isPageConditionMet(pageDef, state, formModel)) {
-    return null
-  }
-
+function isRepeatPageCompleted(pageDef, state, formModel, config) {
   const { name } = pageDef.repeat.options
   const page = formModel.pageMap.get(pageDef.path)
   const optionalNames = getOptionalComponentNames(pageDef)
@@ -238,65 +206,27 @@ function isRepeatPageCompleted(pageDef, state, formModel) {
   return (
     !error &&
     state[name].every((item) => allComponentsAnswered(componentNames, item)) &&
-    isCompletionRequirementMet(pageDef, state, formModel)
+    isCompletionRequirementMet(pageDef, state, config)
   )
 }
 
-function isTaskPageCompleted(pageDef, state, formModel) {
+function isTaskPageCompleted(pageDef, state, formModel, config) {
   const parcelActionsTaskPages = findParcelActionsTaskPages(pageDef, formModel.def?.pages ?? [])
   if (pageDef.controller === MAP_SELECT_PAGE_CONTROLLER && parcelActionsTaskPages) {
-    return isMapSelectPageCompleted(pageDef, state, formModel)
+    return hasSavedLandParcelActions(state)
   }
 
   if (pageDef.controller === REPEAT_PAGE_CONTROLLER) {
-    return isRepeatPageCompleted(pageDef, state, formModel)
+    return isRepeatPageCompleted(pageDef, state, formModel, config)
   }
 
   const componentNames = getPageComponentNames(pageDef, formModel)
 
-  if (componentNames.length === 0 && !getCompletionRequirement(pageDef, formModel)) {
+  if (componentNames.length === 0 && !getCompletionRequirement(pageDef, config)) {
     return emptyComponentsStatus(pageDef, formModel)
   }
 
-  if (!isPageConditionMet(pageDef, state, formModel)) {
-    return null // Hide task as it is not applicable
-  }
-
-  return allComponentsAnswered(componentNames, state) && isCompletionRequirementMet(pageDef, state, formModel)
-}
-
-/**
- * Checks if a task page's answers trigger a following exit (terminal) page condition.
- * Exit pages follow their task page in the definition and have controller: TerminalPageController.
- * @param {object} pageDef - The task page definition
- * @param {object} state - The current form state
- * @param {object} formModel - The form model
- * @returns {boolean} True if an exit page condition is triggered
- */
-function triggersExitPage(pageDef, state, formModel) {
-  const allPages = formModel.def.pages
-  const currentIndex = allPages.findIndex((p) => p.path === pageDef.path)
-
-  // Look at pages following this one until we hit the next task page
-  for (let i = currentIndex + 1; i < allPages.length; i++) {
-    const nextPage = allPages[i]
-
-    // Stop when we hit a page with a section property (next task page)
-    if (nextPage.section) {
-      break
-    }
-
-    // Check if this is a terminal/exit page with a condition that evaluates to true
-    if (
-      nextPage.controller === 'TerminalPageController' &&
-      nextPage.condition &&
-      evaluateCondition(formModel, nextPage.condition, state)
-    ) {
-      return true
-    }
-  }
-
-  return false
+  return allComponentsAnswered(componentNames, state) && isCompletionRequirementMet(pageDef, state, config)
 }
 
 /**
@@ -310,19 +240,6 @@ function getTaskTitle(pageDef, formModel) {
   const fields = formModel.pageMap.get(pageDef.path).collection.fields
 
   return (fields.length === 1 ? fields[0].label : undefined) ?? getPageDisplayTitle(pageDef)
-}
-
-/**
- * Creates a task item base structure with title
- * @param {string} title - The page title
- * @returns {object} Base task item structure
- */
-function createTaskItemBase(title) {
-  return {
-    title: {
-      text: title
-    }
-  }
 }
 
 /**
@@ -425,73 +342,6 @@ function resolveTaskPagePath(pageDef, state, formModel) {
 }
 
 /**
- * Checks if all previous tasks in the list are completed
- * @param {object[]} pages - Array of page definitions
- * @param {object} currentPage - The current page definition
- * @param {object} state - The current form state
- * @param formModel
- * @returns {boolean} True if all previous tasks are completed or not applicable
- */
-function areAllPreviousTasksCompleted(pages, currentPage, state, formModel) {
-  const currentIndex = pages.indexOf(currentPage)
-  return pages.slice(0, currentIndex).every((prevPage) => {
-    if (isTaskPageCompleted(prevPage, state, formModel) === false) {
-      return false
-    }
-    // Block if a previous task's answer triggers an exit page
-    if (formModel && triggersExitPage(prevPage, state, formModel)) {
-      return false
-    }
-    return true
-  })
-}
-
-/**
- * Create task item object for a page
- * @param {object} pageDef - The page definition
- * @param {object} state - The current form state
- * @param {object[]} pages - Array of page definitions
- * @param {object} metadata - Form metadata
- * @param {string} basePath - Base path for the service, used to build task links
- * @param formModel
- * @returns {object} Task Item object for GOV.UK Task List component
- */
-function createTaskItem(pageDef, state, pages, metadata, basePath, formModel) {
-  const completed = isTaskPageCompleted(pageDef, state, formModel)
-  const { statuses = {} } = metadata.tasklist ?? {}
-  const href = `${basePath}${resolveTaskPagePath(pageDef, state, formModel)}`
-  const completeInOrder = true // TODO force to true for now until completeInOrder=false logic implemented
-
-  const taskItem = createTaskItemBase(getTaskTitle(pageDef, formModel))
-
-  // If task is not applicable, hide it
-  if (completed === null) {
-    return null
-  }
-
-  if (completed) {
-    taskItem.href = href
-    taskItem.status = createStatusTag(TASK_STATUS_CONFIG.completed, statuses.completed)
-    return taskItem
-  }
-
-  const pageIndex = pages.indexOf(pageDef)
-  if (
-    completeInOrder &&
-    pages.includes(pageDef) &&
-    pageIndex > 0 &&
-    !areAllPreviousTasksCompleted(pages, pageDef, state, formModel)
-  ) {
-    taskItem.status = createStatusTag(TASK_STATUS_CONFIG.cannotStart, statuses.cannotStart)
-    return taskItem
-  }
-
-  taskItem.href = href
-  taskItem.status = createStatusTag(TASK_STATUS_CONFIG.notStarted, statuses.notStarted)
-  return taskItem
-}
-
-/**
  * Finds the task list page path from the model
  * @param {object} model - The form model
  * @returns {string|undefined} The path to the task list page, or undefined if not found
@@ -501,220 +351,310 @@ export function getTaskListPath(model) {
   return taskListPage?.path ?? undefined
 }
 
-/**
- * Gets all pages that belong to a task
- * @param {object} model - The form model
- * @returns {object[]} Array of page definitions that have a section property
- */
-function getTaskPages(model) {
-  // Some controllers (i.e. pages) should not show in the task list as they should not be directly accessible
-  const excludedControllers = new Set([
-    'TerminalPageController',
-    'SelectActionsPageController',
-    'ConsentPageController'
-  ])
-  return model.page.def.pages.filter((page) => page.section && !excludedControllers.has(page.controller))
+const EXCLUDED_CONTROLLERS = new Set(['TerminalPageController', 'SelectActionsPageController', 'ConsentPageController'])
+
+function getTaskPages(definition) {
+  return definition.pages.filter((page) => page.section && !EXCLUDED_CONTROLLERS.has(page.controller))
+}
+
+function isTaskListChoice(pageDef, model, config) {
+  return (
+    !EXCLUDED_CONTROLLERS.has(pageDef.controller) &&
+    (pageDef.controller === MAP_SELECT_PAGE_CONTROLLER ||
+      pageDef.controller === REPEAT_PAGE_CONTROLLER ||
+      getPageComponentNames(pageDef, model).length > 0 ||
+      Boolean(getCompletionRequirement(pageDef, config)) ||
+      emptyComponentsStatus(pageDef, model) !== null)
+  )
 }
 
 /**
- * Builds the task map from the model definition
- * @param {object} model - The form model
- * @returns {Map<string, string>} Map of section id to section (task) title
+ * Evaluate conditions in journey order, with the same field values as the engine.
+ * A skipped page contributes no answers to conditions further down the journey.
  */
-function getTaskMap(model) {
-  const taskMap = new Map()
-
-  if (model.page.def.sections) {
-    for (const section of model.page.def.sections) {
-      taskMap.set(section.id, section.title)
+function getVisiblePages(definition, model, state, config) {
+  const pages = definition.pages
+  const evaluationState = {}
+  const assignPageValues = (pageDef, values) => {
+    if (!pageDef.repeat) {
+      Object.assign(evaluationState, model.pageMap.get(pageDef.path)?.collection?.getContextValueFromState?.(values))
     }
   }
 
-  return taskMap
+  pages.forEach((page) => assignPageValues(page, {}))
+  const visible = new Set()
+  const exits = new Set()
+  const invalid = new Set()
+  let precedingTaskPage
+  for (const page of pages) {
+    const terminal = page.controller === 'TerminalPageController'
+    const section = page.section ?? (terminal ? precedingTaskPage?.section : undefined)
+    if (
+      isTaskVisible(model, config, section, evaluationState) &&
+      (!page.condition || evaluateCondition(model, page.condition, evaluationState))
+    ) {
+      visible.add(page)
+      if (terminal && precedingTaskPage) {
+        exits.add(precedingTaskPage)
+      }
+      assignPageValues(page, state)
+      const controller = model.pageMap.get(page.path)
+      const errors = getInvalidListAnswers(model, controller, state, evaluationState)
+      if (errors.length) {
+        invalid.add(page)
+        resetInvalidEvaluationValues(controller, evaluationState, errors)
+      }
+    }
+    if (page.section) {
+      precedingTaskPage = page
+    }
+  }
+  return { visible, exits, invalid }
 }
 
 /**
- * Checks if all task pages before the given index are completed.
- * @param {number} taskIndex - The index of the current task
- * @param {object[][]} orderedTaskPages - All task page groups in order
- * @param {object} state - The current form state
- * @param {object} formModel - The form model
- * @returns {boolean} True if all previous tasks are completed
+ * Consecutive entries configured for any order share prerequisites. Each
+ * sequential entry starts a new group. Hidden entries keep their group
+ * boundaries and are ignored when checking completion.
  */
-function arePreviousTaskPagesCompleted(taskIndex, orderedTaskPages, state, formModel) {
-  for (let i = 0; i < taskIndex; i++) {
-    const prevPages = orderedTaskPages[i]
-    const prevApplicablePages = prevPages.filter((pageDef) => isTaskPageCompleted(pageDef, state, formModel) !== null)
-    const prevAllCompleted = prevApplicablePages.every((page) => isTaskPageCompleted(page, state, formModel) === true)
-    if (!prevAllCompleted) {
-      return false
+function setAvailability(entries) {
+  let group = -1
+  let earlierGroupsComplete = true
+  let groupComplete = true
+  let previousAnyOrder = false
+  let exitReached = false
+  for (const entry of entries) {
+    if (!(entry.anyOrder && previousAnyOrder)) {
+      group++
+      earlierGroupsComplete &&= groupComplete
+      groupComplete = true
     }
+    entry.group = group
+    entry.available = earlierGroupsComplete && !exitReached
+    groupComplete &&= entry.completed !== false
+    exitReached ||= entry.exits
+    previousAnyOrder = entry.anyOrder
   }
-  return true
+}
+
+const CHECK_ANSWERS_CONTROLLERS = new Set([
+  'SummaryPageController',
+  'GrantsSummaryPageController',
+  'CheckResponsesPageController'
+])
+
+const isCheckAnswers = (page) => CHECK_ANSWERS_CONTROLLERS.has(page.controller)
+const isDeclaration = (page) => page.controller === 'DeclarationPageController'
+
+export function isTaskListCheckpoint(page) {
+  return isCheckAnswers(page) || isDeclaration(page)
+}
+
+/** Check answers and Declaration depend on the preceding applicable work even when reached by a saved URL. */
+export function canAccessTaskPage(progress, page) {
+  if (!progress.visible.has(page)) {
+    return false
+  }
+
+  if (isTaskListCheckpoint(page)) {
+    // Check answers has no saved completion marker. Its Continue button can
+    // open Declaration once the preceding questions have been answered.
+    const pageIndex = progress.pageIndexes.get(page)
+    return progress.pages.every(
+      (entry) =>
+        progress.pageIndexes.get(entry.page) >= pageIndex ||
+        (!entry.exits && (entry.completed !== false || isCheckAnswers(entry.page)))
+    )
+  }
+
+  const task = progress.tasks.get(page.section)
+  const entry = task?.pages.find((entry) => entry.page === page)
+  return (task?.available ?? true) && (entry?.available ?? true)
 }
 
 /**
- * Determines the status of a task when showQuestions is false.
- * Status is based on all task pages belonging to that task.
- * @param {string} sectionId - The section id
- * @param {object[][]} orderedTaskPages - All task page groups in order [[pages], ...]
- * @param {string[]} orderedTaskIds - Task ids in order
- * @param {object} state - The current form state
- * @param {object} formModel - The form model
- * @returns {keyof typeof TASK_STATUS} The task status
+ * Calculates visibility, completion and availability once for each task page
+ * and task, using form definition order.
  */
-function getTaskStatus(sectionId, orderedTaskIds, orderedTaskPages, state, formModel) {
-  const taskIndex = orderedTaskIds.indexOf(sectionId)
-  const pages = orderedTaskPages[taskIndex]
-
-  // Only consider applicable pages (not conditionally excluded ones)
-  const applicablePages = pages.filter((page) => isTaskPageCompleted(page, state, formModel) !== null)
-  const completedPages = applicablePages.filter((page) => isTaskPageCompleted(page, state, formModel) === true)
-
-  const previousTasksComplete = arePreviousTaskPagesCompleted(taskIndex, orderedTaskPages, state, formModel)
-
-  if (applicablePages.length === 0 || completedPages.length === applicablePages.length) {
-    // Task is complete, but if a previous task is now incomplete, block access
-    return previousTasksComplete ? TASK_STATUS.completed : TASK_STATUS.cannotContinue
-  }
-  if (completedPages.length > 0) {
-    // Task is in progress, but if a previous task is now incomplete, block access
-    return previousTasksComplete ? TASK_STATUS.inProgress : TASK_STATUS.cannotContinue
-  }
-
-  // Task not started - block if any previous task is incomplete
-  return previousTasksComplete ? TASK_STATUS.notStarted : TASK_STATUS.cannotStart
-}
-
-/**
- * Builds the task list data structure when showQuestions is false.
- * Each task is displayed as a single task item (not individual question pages).
- * @param {object} model - The form model
- * @param {object} formModel - The form model from the session store
- * @param {object} state - The current form state
- * @returns {Task[]} Array with a single task
- */
-function buildTaskListDataHideQuestions(model, formModel, state) {
-  const taskPages = getTaskPages(model)
-  const taskMap = getTaskMap(model)
-  const basePath = model.serviceUrl
-  const { statuses = {} } = formModel.def.metadata.tasklist ?? {}
-
-  // Group pages by task/section, maintaining order from YAML
-  const taskGroups = new Map()
-  for (const page of taskPages) {
-    const sectionId = page.section
-    if (!taskGroups.has(sectionId)) {
-      taskGroups.set(sectionId, [])
-    }
-    taskGroups.get(sectionId).push(page)
-  }
-
-  const orderedTaskIds = [...taskGroups.keys()]
-  const orderedTaskPages = orderedTaskIds.map((id) => taskGroups.get(id))
-
-  const items = orderedTaskIds.map((sectionId, index) => {
-    const taskTitle = taskMap.get(sectionId) ?? ''
-    const pages = orderedTaskPages[index]
-    const status = getTaskStatus(sectionId, orderedTaskIds, orderedTaskPages, state, formModel)
-
-    // For inProgress, link to last page so forms-engine-plugin redirects to first unanswered question
-    // For notStarted or completed, link to first page
-    const firstPage = pages[0]
-    const lastPage = pages[pages.length - 1]
-    const hrefPage = status === TASK_STATUS.inProgress ? lastPage : firstPage
-    const hrefPath = hrefPage ? resolveTaskPagePath(hrefPage, state, formModel) : undefined
-    const href = hrefPath ? `${basePath}${hrefPath}` : undefined
-
-    const taskItem = createTaskItemBase(taskTitle)
-
-    if (status === TASK_STATUS.completed) {
-      taskItem.href = href
-      taskItem.status = createStatusTag(TASK_STATUS_CONFIG.completed, statuses.completed)
-    } else if (status === TASK_STATUS.inProgress) {
-      taskItem.href = href
-      taskItem.status = createStatusTag(TASK_STATUS_CONFIG.inProgress, statuses.inProgress)
-    } else if (status === TASK_STATUS.cannotStart) {
-      taskItem.status = createStatusTag(TASK_STATUS_CONFIG.cannotStart, statuses.cannotStart)
-    } else if (status === TASK_STATUS.cannotContinue) {
-      taskItem.status = createStatusTag(TASK_STATUS_CONFIG.cannotContinue, statuses.cannotContinue)
-    } else {
-      taskItem.href = href
-      taskItem.status = createStatusTag(TASK_STATUS_CONFIG.notStarted, statuses.notStarted)
+export function getTaskProgress(definition, model, state, config = getTaskListConfig(model.def)) {
+  const { visible, exits, invalid } = getVisiblePages(definition, model, state, config)
+  const tasks = new Map()
+  for (const page of getTaskPages(definition)) {
+    if (!tasks.has(page.section)) {
+      const section = definition.sections?.find(({ id, name }) => (id ?? name) === page.section)
+      tasks.set(page.section, {
+        title: section?.title ?? '',
+        anyOrder: taskAllowsAnyOrder(config, page.section),
+        pages: []
+      })
     }
 
-    return taskItem
-  })
-
-  return [{ title: '', items }]
-}
-
-/**
- * Builds the task list data structure for the GOV.UK Task List component
- * @param {object} model - The form model
- * @param {FormModel} formModel - The form model from the session store, used to build task links
- * @param {object} state - The current form state
- * @returns {Task[]} Array of tasks with their task pages
- */
-export function buildTaskListData(model, formModel, state) {
-  const { showQuestions = true } =
-    /** @type {{ tasklist?: { showQuestions?: boolean } }} */ (formModel.def.metadata).tasklist ?? {}
-
-  if (!showQuestions) {
-    return buildTaskListDataHideQuestions(model, formModel, state)
-  }
-
-  const taskPages = getTaskPages(model)
-  const taskMap = getTaskMap(model)
-  const basePath = model.serviceUrl
-  const metadata = formModel.def.metadata
-
-  // Group pages by task, maintaining order from YAML
-  const taskGroups = new Map()
-
-  for (const page of taskPages) {
-    const sectionId = page.section
-    if (!taskGroups.has(sectionId)) {
-      taskGroups.set(sectionId, [])
-    }
-    taskGroups.get(sectionId).push(page)
-  }
-
-  // Build the task list
-  const tasks = []
-
-  for (const [sectionId, pages] of taskGroups) {
-    const taskTitle = taskMap.get(sectionId) ?? ''
-
-    const items = pages
-      .map((page) => ({
-        ...createTaskItem(page, state, taskPages, metadata, basePath, formModel)
-      }))
-      .filter((p) => p.status)
-
-    tasks.push({
-      title: taskTitle,
-      items
+    tasks.get(page.section).pages.push({
+      page,
+      visible: visible.has(page),
+      exits: exits.has(page),
+      started: invalid.has(page),
+      anyOrder: pageAllowsAnyOrder(config, page),
+      completed: visible.has(page) ? !invalid.has(page) && isTaskPageCompleted(page, state, model, config) : null
     })
   }
 
-  return tasks
+  for (const task of tasks.values()) {
+    setAvailability(task.pages)
+    task.visible = task.pages.some((page) => page.visible)
+    task.exits = task.pages.some((page) => page.exits)
+    task.completed = task.pages.every((page) => page.completed !== false)
+    task.started = task.pages.some((page) => page.started || page.completed === true)
+  }
+  setAvailability(tasks.values())
+  return {
+    config,
+    tasks,
+    visible,
+    pages: [...tasks.values()].flatMap((task) => task.pages),
+    pageIndexes: new Map(definition.pages.map((page, index) => [page, index]))
+  }
+}
+
+function createTaskItem(title, status, href, config) {
+  const item = {
+    title: { text: title },
+    status: createStatusTag(TASK_STATUS_CONFIG[status], config.statuses?.[status])
+  }
+  if (href) {
+    item.href = href
+  }
+  return item
+}
+
+function getStatus(completed, started, available) {
+  if (!available) {
+    return completed || started ? TASK_STATUS.cannotContinue : TASK_STATUS.cannotStart
+  }
+  if (completed) {
+    return TASK_STATUS.completed
+  }
+  return started ? TASK_STATUS.inProgress : TASK_STATUS.notStarted
 }
 
 /**
- * Calculates completion statistics for the task list
- * @param {object} model - The form model
- * @param {FormModel} formModel - The form model from the session store
- * @param {object} state - The current form state
- * @returns {{ completed: number, total: number, isComplete: boolean }} Completion stats
+ * Builds GOV.UK Task List items in the configured display mode.
+ * @returns {Task[]}
  */
-export function getCompletionStats(model, formModel, state) {
-  const taskPages = getTaskPages(model)
+export function buildTaskListData(
+  model,
+  formModel,
+  state,
+  progress = getTaskProgress(model.page.def, formModel, state)
+) {
+  const { config } = progress
+  const hasRules = hasTaskListRules(config)
+  const pageAnyOrderHint = getPageAnyOrderHint(config)
+  const taskList = [...progress.tasks.values()].filter((task) => task.visible)
+  const hrefFor = (page) => `${model.serviceUrl}${resolveTaskPagePath(page, state, formModel)}`
 
-  const applicablePages = taskPages.filter((page) => isTaskPageCompleted(page, state, formModel) !== null)
-  const completed = applicablePages.filter((page) => isTaskPageCompleted(page, state, formModel) === true).length
-  const total = applicablePages.length
+  if (config.showQuestions === false) {
+    const items = taskList.map((task) => {
+      const firstPage = task.pages.find((page) => page.visible)
+      const firstIncomplete = task.pages.find((page) => page.completed === false)
+      const destination = task.started && !task.completed ? firstIncomplete : firstPage
+      const available = task.available && (!hasRules || canAccessTaskPage(progress, destination.page))
+      const status = getStatus(task.completed, task.started, available)
+      const href = available ? hrefFor(destination.page) : undefined
+      return {
+        ...createTaskItem(task.title, status, href, config),
+        ...(task.anyOrder && { orderGroup: task.group, canComplete: available && !task.completed })
+      }
+    })
+    return [{ title: '', items }]
+  }
 
+  return taskList
+    .map((task) => {
+      const items = []
+      let availableQuestions = 0
+      for (const entry of task.pages.filter((page) => page.completed !== null)) {
+        const { page, completed, available, started } = entry
+        const canOpen =
+          (task.available && available && (!hasRules || canAccessTaskPage(progress, page))) || (completed && !hasRules)
+        if (canOpen && !completed) {
+          availableQuestions++
+        }
+        items.push(
+          createTaskItem(
+            getTaskTitle(page, formModel),
+            getStatus(completed, started, canOpen),
+            canOpen ? hrefFor(page) : undefined,
+            config
+          )
+        )
+      }
+      return {
+        title: task.title,
+        items,
+        ...(task.anyOrder && { orderGroup: task.group, canComplete: availableQuestions > 0 }),
+        ...(pageAnyOrderHint && availableQuestions > 1 && { pageAnyOrderHint })
+      }
+    })
+    .filter(({ items }) => items.length)
+}
+
+/**
+ * Groups adjacent task lists or task rows under a shared instruction.
+ * @param {Task[]} tasks
+ */
+export function groupTaskListData(tasks, config) {
+  const hint = getAnyOrderHint(config)
+  const showQuestions = config.showQuestions !== false
+  const entries = showQuestions
+    ? tasks
+    : (tasks[0]?.items ?? []).map((item) => ({
+        title: '',
+        items: [item],
+        orderGroup: item.orderGroup,
+        canComplete: item.canComplete
+      }))
+  const availableCounts = new Map()
+  for (const { orderGroup, canComplete } of entries) {
+    if (canComplete) {
+      availableCounts.set(orderGroup, (availableCounts.get(orderGroup) ?? 0) + 1)
+    }
+  }
+
+  /** @type {{ hint?: string, lists: Task[] }[]} */
+  const groups = []
+  let previousGroup
+  /** @type {(typeof groups)[number] | undefined} */
+  let group
+
+  for (const entry of entries) {
+    const groupId = hint && availableCounts.get(entry.orderGroup) > 1 ? entry.orderGroup : undefined
+
+    if (!group || previousGroup !== groupId) {
+      group = { hint: groupId !== undefined ? hint : undefined, lists: [] }
+      groups.push(group)
+    }
+    group.lists.push(entry)
+    previousGroup = groupId
+  }
+
+  return showQuestions
+    ? groups
+    : groups.map(({ hint, lists }) => ({ hint, lists: [{ title: '', items: lists.flatMap((list) => list.items) }] }))
+}
+
+/**
+ * Calculates completion statistics for the task list.
+ */
+export function getCompletionStats(
+  model,
+  formModel,
+  state,
+  progress = getTaskProgress(model.page.def, formModel, state)
+) {
+  const { pages } = progress
+  const completed = pages.filter((page) => page.completed === true).length
+  const total = pages.filter((page) => page.completed !== null).length
   return { completed, total, isComplete: completed === total }
 }
 
@@ -789,13 +729,19 @@ export function getNextTaskPath(model, currentPage) {
  * @returns {object|null} Back link object or null
  */
 export function getTaskPageBackLink(viewModel, currentPage, hasReturnUrl = false) {
-  const allTaskPages = getTaskPages(viewModel)
+  const { def } = viewModel.page
+  const config = getTaskListConfig(def)
+  const { returnAfterSection = true } = config
+  const relevantPaths = viewModel.context?.paths
+  const allTaskPages = getTaskPages(def).filter((page) => !relevantPaths || relevantPaths.includes(page.path))
   const firstTaskPage = allTaskPages.find((page) => page.section === currentPage.section)
   const isFirstTaskPage = firstTaskPage?.path === currentPage.path
-  const { returnAfterSection = true } = viewModel.page.def.metadata.tasklist ?? {}
-  const parcelActionsTaskPages = findParcelActionsTaskPages(currentPage, viewModel.page.def.pages ?? [])
+  const parcelActionsTaskPages = findParcelActionsTaskPages(currentPage, def.pages ?? [])
+  const chooseFromTaskList =
+    (pageAllowsAnyOrder(config, currentPage) && isTaskListChoice(currentPage, viewModel.page.model, config)) ||
+    (isFirstTaskPage && (returnAfterSection || taskAllowsAnyOrder(config, currentPage.section)))
 
-  if (parcelActionsTaskPages || (isFirstTaskPage && returnAfterSection && !hasReturnUrl)) {
+  if (parcelActionsTaskPages || (chooseFromTaskList && !hasReturnUrl)) {
     const basePath = viewModel.serviceUrl
     const taskListPath = getTaskListPath(viewModel.page.model)
     if (!taskListPath) {
@@ -843,30 +789,85 @@ export function withTaskContext(Base) {
      * Override proceed to apply task-list redirect logic after a POST.
      */
     proceed(request, h, nextPath) {
+      const { model, pageDef } = this
+      if (request.method === 'post' && continuesWithinTask(model, pageDef, getTaskListConfig(model.def))) {
+        // The persistence service refreshes the request's stashed state after a save.
+        return this.getState(request).then((state) =>
+          super.proceed(request, h, getTaskPageNextPath(this, nextPath, state))
+        )
+      }
       return super.proceed(request, h, getTaskPageNextPath(this, nextPath))
     }
   }
+}
+
+function continuesWithinTask(model, pageDef, config) {
+  return (
+    model.engine === 'V2' &&
+    pageDef.section &&
+    config.showQuestions !== false &&
+    getTaskRule(config, pageDef.section)?.pageCompletionOrder === 'any'
+  )
 }
 
 /**
  * Applies task navigation to a controller's resolved next path.
  * @param {object} page - The page controller
  * @param {string} [nextPath] - The engine's next path
+ * @param {FormSubmissionState} [state] - State after saving the answer
  * @returns {string | undefined}
  */
-export function getTaskPageNextPath(page, nextPath) {
+export function getTaskPageNextPath(page, nextPath, state) {
   const { model, pageDef } = page
-  const { returnAfterSection = true } = model.def.metadata.tasklist ?? {}
+  const config = getTaskListConfig(model.def)
+  const { returnAfterSection = true } = config
 
-  if (!pageDef.section || !returnAfterSection) {
+  if (!pageDef.section) {
     return nextPath
   }
 
   const nextPagePath = nextPath?.split('?')[0]
   const nextPage = model.pages.find((p) => p.path === nextPagePath)
-  const leavesSection = !nextPage || (nextPage.section && nextPage.section !== page.section)
+  if (nextPage?.pageDef?.controller === 'TerminalPageController') {
+    return nextPath
+  }
 
-  return leavesSection ? (getTaskListPath(model) ?? nextPath) : nextPath
+  const leavesSection = !nextPage || (nextPage.section && nextPage.section !== page.section)
+  const nextSection = nextPage?.pageDef?.section
+  const sameSection = nextSection === pageDef.section
+
+  if (state && continuesWithinTask(model, pageDef, config)) {
+    // Keep intermediate pages that do not appear as task list rows, such as consent.
+    if (sameSection && !isTaskListChoice(nextPage.pageDef, model, config)) {
+      return nextPath
+    }
+
+    const progress = getTaskProgress(model.def, model, state, config)
+    const task = progress.tasks.get(pageDef.section)
+    const currentIndex = progress.pageIndexes.get(pageDef)
+    const next = task?.pages.find(
+      (entry) =>
+        progress.pageIndexes.get(entry.page) > currentIndex &&
+        entry.completed === false &&
+        canAccessTaskPage(progress, entry.page)
+    )
+    if (next) {
+      return next.page.path === nextPagePath ? nextPath : next.page.path
+    }
+    if (sameSection) {
+      return getTaskListPath(model) ?? nextPath
+    }
+  }
+
+  const chooseTask =
+    leavesSection &&
+    (returnAfterSection || taskAllowsAnyOrder(config, pageDef.section) || taskAllowsAnyOrder(config, nextSection))
+  const choosePage =
+    sameSection &&
+    (pageAllowsAnyOrder(config, pageDef) || pageAllowsAnyOrder(config, nextPage.pageDef)) &&
+    isTaskListChoice(nextPage.pageDef, model, config)
+
+  return chooseTask || choosePage ? (getTaskListPath(model) ?? nextPath) : nextPath
 }
 
 /**
@@ -877,7 +878,7 @@ export function getTaskPageNextPath(page, nextPath) {
  */
 export function applyTaskPageViewModel(viewModel, pageDef, hasReturnUrl = false) {
   const backLink = getTaskPageBackLink(viewModel, pageDef, hasReturnUrl)
-  const { returnAfterSection = true } = viewModel.page.def.metadata.tasklist ?? {}
+  const { returnAfterSection = true } = getTaskListConfig(viewModel.page.def)
 
   const basePath = viewModel.serviceUrl
   const taskListPath = getTaskListPath(viewModel.page.model)
