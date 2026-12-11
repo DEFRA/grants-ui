@@ -47,6 +47,30 @@ services:
     networks:
       - grants-ui-net
 
+  # Built from the journey tests co-located in grants-config-water-management, at the
+  # config release under test. WATER_MANAGEMENT_TAG is set by tools/docker-compose-smoke-test.sh.
+  grants-config-water-management-grants-ui-tests:
+    image: grants-config-water-management-grants-ui-tests
+    pull_policy: build
+    build:
+      context: https://github.com/DEFRA/grants-config-water-management.git#${WATER_MANAGEMENT_TAG:-main}
+      dockerfile: test/grants-ui/Dockerfile
+    environment:
+      MAX_INSTANCES: 3
+      NODE_EXTRA_CA_CERTS: /etc/ssl/certs/nginx.crt
+      BASE_URL: https://grants-ui-proxy:4000
+      BASE_BACKEND_URL: https://grants-ui-proxy:4001
+      GRANTS_UI_BACKEND_AUTH_TOKEN: ${GRANTS_UI_BACKEND_AUTH_TOKEN:-auth_token}
+      GRANTS_UI_BACKEND_ENCRYPTION_KEY: ${GRANTS_UI_BACKEND_ENCRYPTION_KEY:-encryption_key}
+      MOCKSERVER_HOST: mockserver
+      MOCKSERVER_PORT: 1080
+      MONGO_URI: mongodb://mongodb:27017/
+    volumes:
+      - ./nginx/certs:/etc/ssl/certs:ro
+    command: ['npm', 'run', 'test:ci']
+    networks:
+      - grants-ui-net
+
   # Built from the journey tests co-located in grants-config-woodland, at the
   # config release under test. WOODLAND_TAG is set by tools/docker-compose-smoke-test.sh.
   grants-config-woodland-grants-ui-tests:
