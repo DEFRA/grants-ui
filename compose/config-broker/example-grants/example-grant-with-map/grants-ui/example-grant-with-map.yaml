@@ -47,6 +47,9 @@ pages:
             <li>check your land, actions and payment</li>
             <li>submit your application</li>
           </ul>
+          <p class="govuk-body">
+            <a class="govuk-link" href="/example-grant-with-map/select-multiple-land-parcels">Try selecting multiple land parcels</a>
+          </p>
   - title: Select a land parcel
     id: a1b2c3d4-0001-0001-0001-000000000003
     path: /select-land-parcel
@@ -115,6 +118,38 @@ pages:
     controller: RemoveActionPageController
     config:
       returnPath: /confirm-land-and-actions
+
+  - title: Select land parcels
+    id: a1b2c3d4-0001-0001-0001-000000000015
+    path: /select-multiple-land-parcels
+    controller: MapSelectPageController
+    config:
+      multiSelect: true
+    next:
+      - path: /multiple-land-parcels-selected
+    components:
+      - name: selectedParcelsDisplay
+        id: a1b2c3d4-0001-0001-0001-000000000016
+        type: HiddenField
+        title: Land parcels
+        options:
+          required: false
+
+  - title: Land parcels selected
+    id: a1b2c3d4-0001-0001-0001-000000000017
+    path: /multiple-land-parcels-selected
+    controller: TerminalPageController
+    components:
+      - name: multiSelectComplete
+        id: a1b2c3d4-0001-0001-0001-000000000018
+        type: Html
+        content: |
+          <p class="govuk-body">
+            <a class="govuk-link" href="/example-grant-with-map/select-multiple-land-parcels">Change selected land parcels</a>
+          </p>
+          <p class="govuk-body">
+            <a class="govuk-link" href="/example-grant-with-map/start">Return to the example grant</a>
+          </p>
 
 sections: []
 lists: []

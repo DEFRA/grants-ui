@@ -20,7 +20,10 @@ export function restoreParcelViewSelection(mapEl) {
     const inputs = [...document.querySelectorAll('#land-parcels input')].map(
       (input) => /** @type {HTMLInputElement} */ (input)
     )
-    const selectedIds = inputs.filter((input) => ids.includes(input.value)).map((input) => input.value)
+    const selectedIds =
+      mapEl.getAttribute('multi-select') === 'true'
+        ? ids.filter((id) => typeof id === 'string')
+        : inputs.filter((input) => ids.includes(input.value)).map((input) => input.value)
     inputs.forEach((input) => {
       input.checked = selectedIds.includes(input.value)
     })
@@ -35,7 +38,7 @@ function syncParcelSelection(inputs, panels, ids) {
   inputs.forEach((input) => {
     input.checked = ids.includes(input.value)
     const describedBy = [`${input.id}-hint`]
-    if (input.checked) {
+    if (input.checked && document.getElementById(`${input.id}-details`)) {
       describedBy.push(`${input.id}-details`)
     }
     input.setAttribute('aria-describedby', describedBy.join(' '))
@@ -53,8 +56,9 @@ function syncParcelSelection(inputs, panels, ids) {
  * @param {(ids: string[]) => void} options.onListSelection
  * @param {() => void} options.onMapView
  * @param {() => string[]} options.getSelectedIds - The page's current selection, whichever view made it.
+ * @param {boolean} [options.multiSelect]
  */
-export function initParcelViewToggle({ onListSelection, onMapView, getSelectedIds }) {
+export function initParcelViewToggle({ onListSelection, onMapView, getSelectedIds, multiSelect = false }) {
   const list = document.getElementById('land-parcels')
   const map = document.getElementById('parcel-map-view')
   const link = document.getElementById('parcel-view-toggle')
@@ -88,9 +92,12 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     document.getElementById('parcel-map-details-view')?.toggleAttribute('hidden', !isMap)
     inputs.forEach((input) => {
       input.disabled = isMap
+      if (multiSelect) {
+        input.removeAttribute('name')
+      }
     })
     document.querySelectorAll('#selected-parcels-inputs input').forEach((input) => {
-      ;/** @type {HTMLInputElement} */ (input).disabled = !isMap
+      ;/** @type {HTMLInputElement} */ (input).disabled = !isMap && !multiSelect
     })
     link.textContent = isMap ? 'View parcels as a list' : 'View parcels on a map'
     errorLinks.forEach((errorLink) => errorLink.setAttribute('href', isMap ? '#parcel-map' : '#land-parcels'))
@@ -99,8 +106,14 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     }
   }
 
-  list.addEventListener('change', () => {
-    const ids = inputs.filter((input) => input.checked).map((input) => input.value)
+  list.addEventListener('change', (event) => {
+    const input = event.target
+    const ids =
+      multiSelect && input instanceof HTMLInputElement
+        ? getSelectedIds()
+            .filter((id) => id !== input.value)
+            .concat(input.checked ? [input.value] : [])
+        : inputs.filter((input) => input.checked).map((input) => input.value)
     syncSelection(ids)
     onListSelection(ids)
   })

@@ -105,6 +105,48 @@
                     style="display:block;width:100%;position:relative"
                   >
                   </parcel-map>
+                  {% if multiSelect %}
+                    <section
+                      id="parcel-map-choice"
+                      class="parcel-map-choice"
+                      aria-labelledby="parcel-map-choice-heading"
+                      hidden
+                    >
+                      <div class="parcel-map-choice__header">
+                        <h2
+                          id="parcel-map-choice-heading"
+                          class="govuk-heading-s govuk-!-margin-bottom-0"
+                          tabindex="-1"
+                        >
+                          Selected parcel
+                        </h2>
+                        <button
+                          type="button"
+                          class="parcel-map-choice__close"
+                          id="parcel-map-choice-close"
+                          aria-label="Close"
+                        >
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      </div>
+                      <dl class="govuk-body-s govuk-!-margin-bottom-2">
+                        <dt>Land parcel reference</dt>
+                        <dd
+                          id="parcel-map-choice-reference"
+                          class="govuk-!-font-weight-bold govuk-!-margin-left-0"
+                        ></dd>
+                        <dt class="govuk-!-margin-top-2">Total size</dt>
+                        <dd id="parcel-map-choice-area" class="govuk-!-font-weight-bold govuk-!-margin-left-0"></dd>
+                      </dl>
+                      <button
+                        type="button"
+                        class="govuk-button parcel-map-choice__action"
+                        id="parcel-map-choice-action"
+                      >
+                        Add parcel
+                      </button>
+                    </section>
+                  {% endif %}
                 </div>
               </div>
 
@@ -140,64 +182,81 @@
             </div>
           </div>
 
-          <div class="govuk-grid-row" id="parcel-map-details-view" hidden>
-            <div
-              id="selected-parcel-details"
-              class="govuk-grid-column-three-quarters-from-desktop"
-              tabindex="-1"
-              hidden
-            >
-              <h2 class="govuk-heading-m">Selected land parcel</h2>
+          {% if multiSelect %}
+            <section id="parcel-selection-summary" aria-label="Selected land parcels" hidden>
+              <div class="parcel-selection-summary__heading">
+                <output
+                  id="parcel-selection-count"
+                  class="govuk-body govuk-!-font-weight-bold govuk-!-margin-bottom-0"
+                ></output>
+                <button type="button" class="govuk-link parcel-selection-summary__clear" id="parcel-selection-clear">
+                  Clear all
+                </button>
+              </div>
+              <ul id="parcel-selection-items" class="govuk-list parcel-selection-summary__items"></ul>
+            </section>
+          {% endif %}
 
-              <dl class="govuk-summary-list" id="selected-parcel-summary-list">
-                <div class="govuk-summary-list__row">
-                  <dt class="govuk-summary-list__key">Parcel reference</dt>
-                  <dd class="govuk-summary-list__value" id="selected-parcel-reference"></dd>
-                  <dd class="govuk-summary-list__actions">
-                    <a class="govuk-link govuk-link--no-visited-state" href="#parcel-map" id="selected-parcel-change"
-                      >Change<span class="govuk-visually-hidden"> selected land parcel</span></a
-                    >
-                  </dd>
-                </div>
-                <div class="govuk-summary-list__row govuk-summary-list__row--no-actions">
-                  <dt class="govuk-summary-list__key">Total area</dt>
-                  <dd class="govuk-summary-list__value" id="selected-parcel-area"></dd>
-                </div>
-                <div
-                  class="govuk-summary-list__row govuk-summary-list__row--no-actions"
-                  id="selected-parcel-actions-row"
-                  hidden
-                >
-                  <dt class="govuk-summary-list__key">Available actions</dt>
-                  <dd class="govuk-summary-list__value" id="selected-parcel-actions"></dd>
-                </div>
-                <div
-                  class="govuk-summary-list__row govuk-summary-list__row--no-actions"
-                  id="selected-parcel-requirements-row"
-                  hidden
-                >
-                  <dt class="govuk-summary-list__key">Requirements</dt>
-                  <dd class="govuk-summary-list__value" id="selected-parcel-requirements">
-                    <p class="govuk-body govuk-!-margin-bottom-1" id="selected-parcel-requirements-intro"></p>
-                    <ul
-                      class="govuk-list govuk-list--bullet govuk-!-margin-bottom-0"
-                      id="selected-parcel-requirements-list"
-                    ></ul>
-                  </dd>
-                </div>
-              </dl>
-              {# Outside the row above, so the asynchronous requirement text is
+          {% if not multiSelect %}
+            <div class="govuk-grid-row" id="parcel-map-details-view" hidden>
+              <div
+                id="selected-parcel-details"
+                class="govuk-grid-column-three-quarters-from-desktop"
+                tabindex="-1"
+                hidden
+              >
+                <h2 class="govuk-heading-m">Selected land parcel</h2>
+
+                <dl class="govuk-summary-list" id="selected-parcel-summary-list">
+                  <div class="govuk-summary-list__row">
+                    <dt class="govuk-summary-list__key">Parcel reference</dt>
+                    <dd class="govuk-summary-list__value" id="selected-parcel-reference"></dd>
+                    <dd class="govuk-summary-list__actions">
+                      <a class="govuk-link govuk-link--no-visited-state" href="#parcel-map" id="selected-parcel-change"
+                        >Change<span class="govuk-visually-hidden"> selected land parcel</span></a
+                      >
+                    </dd>
+                  </div>
+                  <div class="govuk-summary-list__row govuk-summary-list__row--no-actions">
+                    <dt class="govuk-summary-list__key">Total area</dt>
+                    <dd class="govuk-summary-list__value" id="selected-parcel-area"></dd>
+                  </div>
+                  <div
+                    class="govuk-summary-list__row govuk-summary-list__row--no-actions"
+                    id="selected-parcel-actions-row"
+                    hidden
+                  >
+                    <dt class="govuk-summary-list__key">Available actions</dt>
+                    <dd class="govuk-summary-list__value" id="selected-parcel-actions"></dd>
+                  </div>
+                  <div
+                    class="govuk-summary-list__row govuk-summary-list__row--no-actions"
+                    id="selected-parcel-requirements-row"
+                    hidden
+                  >
+                    <dt class="govuk-summary-list__key">Requirements</dt>
+                    <dd class="govuk-summary-list__value" id="selected-parcel-requirements">
+                      <p class="govuk-body govuk-!-margin-bottom-1" id="selected-parcel-requirements-intro"></p>
+                      <ul
+                        class="govuk-list govuk-list--bullet govuk-!-margin-bottom-0"
+                        id="selected-parcel-requirements-list"
+                      ></ul>
+                    </dd>
+                  </div>
+                </dl>
+                {# Outside the row above, so the asynchronous requirement text is
             announced once it lands rather than as part of revealing the
             summary itself. <output> carries an implicit status role that is
             honoured more consistently than role="status" on a <span>. #}
-              <output id="selected-parcel-requirements-status" class="govuk-visually-hidden"></output>
-              <div id="summary-parcel-no-actions" class="govuk-inset-text" hidden>
-                <p class="govuk-body">
-                  There are no actions available for this land parcel. Select another land parcel to continue.
-                </p>
+                <output id="selected-parcel-requirements-status" class="govuk-visually-hidden"></output>
+                <div id="summary-parcel-no-actions" class="govuk-inset-text" hidden>
+                  <p class="govuk-body">
+                    There are no actions available for this land parcel. Select another land parcel to continue.
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
+          {% endif %}
           <div class="govuk-grid-row">
             <div class="govuk-grid-column-three-quarters-from-desktop">
               {{

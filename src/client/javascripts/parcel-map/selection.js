@@ -41,6 +41,7 @@ export function attachSelectionRelay({ host, mapInstance, ml, tooltip, cleanups,
   let nextSource = SELECTION_SOURCE_MAP
   /** @type {Set<string>} */
   let selectedIds = new Set()
+  let highlightControlled = false
 
   const onSelectionChange = (
     /** @type {{ selectedFeatures: Array<{ featureId: string | number, layerId?: unknown, idProperty?: unknown, properties?: Record<string, unknown>, geometry?: unknown }> }} */ {
@@ -60,7 +61,9 @@ export function attachSelectionRelay({ host, mapInstance, ml, tooltip, cleanups,
 
     const selectedParcels = selectedFeatures.map((f) => ({ id: String(f.featureId), ...f.properties }))
     selectedIds = new Set(selectedParcels.map((p) => p.id))
-    applyHighlight([...selectedIds])
+    if (!highlightControlled) {
+      applyHighlight([...selectedIds])
+    }
     if (selectedParcels.length === 0 && tooltip) {
       hideTooltip(tooltip)
     }
@@ -75,6 +78,11 @@ export function attachSelectionRelay({ host, mapInstance, ml, tooltip, cleanups,
   cleanups.push(() => mapInstance.off?.('interact:selectionchange', onSelectionChange))
 
   return {
+    /** @param {string[]} ids */
+    highlightSelection: (ids) => {
+      highlightControlled = true
+      applyHighlight(ids)
+    },
     // Used by the host element's public clearSelection() so a deliberate clear
     // (not a re-click) is allowed to actually clear.
     allowNextClear: () => {

@@ -7,8 +7,10 @@ import { isNoActionsMockEnabled } from '~/src/server/common/helpers/mock-overrid
 import { getLandGrantsUserContext } from '~/src/server/land-grants/services/land-grants-user-context.js'
 import { log, error, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
+import { fetchAuthorisedParcelIds } from '~/src/server/land-grants/services/parcel-cache.js'
 
 vi.mock('~/src/server/common/helpers/logging/upstream-error.js', () => ({ logUpstreamError: vi.fn() }))
+vi.mock('~/src/server/land-grants/services/parcel-cache.js', () => ({ fetchAuthorisedParcelIds: vi.fn() }))
 
 const PAGE_PATH = '/select-land-parcel'
 
@@ -47,6 +49,7 @@ vi.mock('~/src/server/land-grants/services/land-grants-user-context.js', () => (
 function makeController(config = {}, metadata = {}) {
   const controller = new MapSelectPageController(makeModel(config, metadata), makePageDef())
   setupControllerMocks(controller)
+  controller.pageDef = makePageDef()
   controller.getViewModel = vi.fn().mockReturnValue({ pageTitle: 'Select a land parcel' })
   controller.getHref = vi.fn((path) => path)
   return controller
@@ -83,6 +86,7 @@ describe('MapSelectPageController', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     fetchParcels.mockResolvedValue([{ sheetId: 'SD7148', parcelId: '9160', area: { value: 1.5 }, actions: [] }])
+    fetchAuthorisedParcelIds.mockResolvedValue(['SD7148-9160', 'SD7148-9161'])
     isNoActionsMockEnabled.mockReturnValue(false)
   })
   afterEach(() => vi.restoreAllMocks())
@@ -117,8 +121,32 @@ describe('MapSelectPageController', () => {
   describe('handleGet', () => {
     it('requests only basic parcel data before a parcel is selected', async () => {
       const h = makeH()
-      await makeController().handleGet(makeRequest(), makeContext(), h)
+      await makeController().handleGet(
+        makeRequest(),
+        makeContext({
+          selectedParcelIds: ['SD7148-9160'],
+          multiSelectParcelIdsByPage: { [PAGE_PATH]: ['SD7148-9160'] }
+        }),
+        h
+      )
       expect(fetchParcels).toHaveBeenCalledWith(expect.any(Object), expect.any(Object))
+    })
+
+    it('restores saved multi-select answers for this page and skips unavailable parcels', async () => {
+      const h = makeH()
+      const context = makeContext({
+        selectedParcelIds: ['SD7148-9161'],
+        multiSelectParcelIdsByPage: { [PAGE_PATH]: ['SD7148-9160', 'SD7148-9999'] }
+      })
+
+      await makeController({ multiSelect: true }).handleGet(makeRequest(), context, h)
+
+      expect(h.view).toHaveBeenCalledWith(
+        'map-select-parcel',
+        expect.objectContaining({
+          selectedParcelIds: ['SD7148-9160']
+        })
+      )
     })
 
     it('loads the list and totals on the server using the parcel service', async () => {
@@ -606,6 +634,7 @@ describe('MapSelectPageController', () => {
         expect.anything(),
         expect.objectContaining({
           selectedParcelIds: ['SD7148-9160', 'SD7148-9161'],
+          multiSelectParcelIdsByPage: { [PAGE_PATH]: ['SD7148-9160', 'SD7148-9161'] },
           selectedParcelsDisplay: 'SD7148-9160, SD7148-9161'
         })
       )
@@ -631,6 +660,22 @@ describe('MapSelectPageController', () => {
         expect.objectContaining({ selectedParcelIds: ['SD7148-9160', 'SD7148-9161'] })
       )
     })
+  })
+
+  it('keeps available selections and rejects an unavailable parcel before saving', async () => {
+    const controller = makeController({ multiSelect: true })
+    const h = makeH()
+
+    await controller.handlePost(makeRequest({ landParcels: ['SD7148-9160', 'SD7148-9999'] }), makeContext(), h)
+
+    expect(controller.setState).not.toHaveBeenCalled()
+    expect(h.view).toHaveBeenCalledWith(
+      'map-select-parcel',
+      expect.objectContaining({
+        selectedParcelIds: ['SD7148-9160'],
+        errors: [{ text: 'Select land parcels available to your business.', href: '#land-parcels' }]
+      })
+    )
   })
 
   // These wrappers override base-class stubs that return a canned view/redirect,

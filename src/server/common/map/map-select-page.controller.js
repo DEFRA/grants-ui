@@ -2,6 +2,7 @@ import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/Q
 import { withTaskContext } from '~/src/server/task-list/task-list.helper.js'
 import { getParcelIdsFromPayload } from '~/src/server/land-grants/utils/parcel-request.utils.js'
 import { fetchActionsForParcel, fetchParcels } from '~/src/server/land-grants/services/land-grants.service.js'
+import { fetchAuthorisedParcelIds } from '~/src/server/land-grants/services/parcel-cache.js'
 import { buildParcelList } from './parcel-list.view-model.js'
 import { attempt } from '~/src/server/common/helpers/attempt.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
@@ -102,7 +103,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @param {FormResponseToolkit} h
    * @param {Record<string, unknown>} [extra]
    */
-  async renderSelection(request, context, h, extra = {}) {
+  async renderSelection(request, context, h, extra) {
     const result = await attempt(() => fetchParcels(request, getLandGrantsUserContext(request)))
     if (!result.ok) {
       const err = /** @type {Error & { code?: unknown, status?: unknown }} */ (result.error)
@@ -117,6 +118,24 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       )
     }
     const { parcels, totalArea } = buildParcelList(result.ok ? result.value : [], context.state)
+    if (!extra && this.multiSelect) {
+      const { multiSelectParcelIdsByPage, selectedParcelIds, selectedParcelId } = context.state
+      // Older multi-select submissions used the shared array. A single-select
+      // submission always writes the same ID to both shared fields.
+      const legacyIds =
+        Array.isArray(selectedParcelIds) && (selectedParcelIds.length > 1 || selectedParcelIds[0] !== selectedParcelId)
+          ? selectedParcelIds
+          : []
+      const byPage = /** @type {Record<string, unknown> | undefined} */ (multiSelectParcelIdsByPage)
+      const savedIds = byPage ? byPage[this.pageDef.path] : legacyIds
+      const availableIds = new Set(parcels.map(({ id }) => id))
+      extra = {
+        selectedParcelIds: Array.isArray(savedIds)
+          ? savedIds.filter((id) => typeof id === 'string' && (!result.ok || availableIds.has(id)))
+          : []
+      }
+    }
+    extra ??= {}
     // Keep any POST validation errors alongside a failure to load the list.
     const errors = [.../** @type {Array<Record<string, unknown>>} */ (extra.errors ?? [])]
     if (!result.ok) {
@@ -230,7 +249,8 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    */
   async handlePost(request, context, h) {
     const { state } = context
-    const selectedParcelIds = getParcelIdsFromPayload(request)
+    const submittedIds = [...new Set(getParcelIdsFromPayload(request).filter(Boolean))]
+    const selectedParcelIds = this.multiSelect ? submittedIds : submittedIds.slice(0, 1)
 
     if (selectedParcelIds.length === 0) {
       const errorText = this.multiSelect
@@ -239,6 +259,25 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       return this.renderSelection(request, context, h, {
         errors: [{ text: errorText, href: '#land-parcels' }]
       })
+    }
+
+    if (this.multiSelect) {
+      const authorisedIds = await fetchAuthorisedParcelIds(request)
+      if (!authorisedIds || selectedParcelIds.some((id) => !authorisedIds.includes(id))) {
+        return this.renderSelection(request, context, h, {
+          errors: [
+            {
+              text: authorisedIds
+                ? 'Select land parcels available to your business.'
+                : 'Unable to check your selected land parcels. Try again later.',
+              href: '#land-parcels'
+            }
+          ],
+          selectedParcelIds: authorisedIds
+            ? selectedParcelIds.filter((id) => authorisedIds.includes(id))
+            : selectedParcelIds
+        })
+      }
     }
 
     const parcelsWithNoActions = await this.findParcelsWithNoActions(request, selectedParcelIds)
@@ -258,9 +297,15 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
 
     // In single-parcel-submission mode, selecting a parcel clears any previously selected parcel and its actions.
     const clearedParcels = this.singleParcelSubmission ? { landParcels: {} } : {}
+    const selectionsByPage = /** @type {Record<string, unknown> | undefined} */ (state.multiSelectParcelIdsByPage)
 
     const newState = this.multiSelect
-      ? { ...state, selectedParcelIds, selectedParcelsDisplay, ...clearedParcels }
+      ? {
+          ...state,
+          selectedParcelIds,
+          selectedParcelsDisplay,
+          multiSelectParcelIdsByPage: { ...selectionsByPage, [this.pageDef.path]: selectedParcelIds }
+        }
       : {
           ...state,
           selectedParcelId: selectedParcelIds[0],

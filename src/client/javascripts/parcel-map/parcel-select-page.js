@@ -15,6 +15,7 @@ import {
 import { formatParcelReference } from '../../../shared/format-parcel.js'
 import { initParcelViewToggle, restoreParcelViewSelection } from './parcel-view-toggle.js'
 import { createParcelListDetailsRenderer, renderRequirementItems, requirementsText } from './parcel-list-details.js'
+import { initMultiParcelSelection } from './multi-parcel-selection.js'
 
 // DOM ids this script expects map-select-parcel.html to provide.
 const DOM_ID_PARCEL_MAP = 'parcel-map'
@@ -116,8 +117,8 @@ const renderSelectedParcelDetails = (selectedParcels, metaIndex = {}) => {
   details.hidden = false
 }
 
-/** @param {string[]} selectedIds */
-const writeHiddenInputs = (selectedIds) => {
+/** @param {string[]} selectedIds @param {boolean} [multiSelect] */
+const writeHiddenInputs = (selectedIds, multiSelect = false) => {
   const container = document.getElementById(DOM_ID_SELECTED_PARCELS_INPUTS)
   if (!container) {
     return
@@ -128,7 +129,7 @@ const writeHiddenInputs = (selectedIds) => {
     input.type = 'hidden'
     input.name = 'landParcels'
     input.value = id
-    input.disabled = document.getElementById('land-parcels')?.hidden === false
+    input.disabled = !multiSelect && document.getElementById('land-parcels')?.hidden === false
     container.appendChild(input)
   })
 }
@@ -428,12 +429,23 @@ export function initParcelSelectPage(mapEl) {
 
   restoreParcelViewSelection(mapEl)
   const serverSelectedIds = (mapEl.dataset[DATASET_SELECTED_PARCELS] ?? '').split(',').filter(Boolean)
+  const mapWithSelection = /** @type {ParcelMapElement} */ (mapEl)
+  if (
+    mapEl.getAttribute('multi-select') === 'true' &&
+    initMultiParcelSelection(
+      mapWithSelection,
+      serverSelectedIds,
+      (ids) => writeHiddenInputs(ids, true),
+      updateMapFromReadyDetail
+    )
+  ) {
+    return
+  }
   writeHiddenInputs(serverSelectedIds)
   let selectedIds = serverSelectedIds
   /** @type {string | undefined} */
   let selectedParcelId = serverSelectedIds[0]
 
-  const mapWithSelection = /** @type {ParcelMapElement} */ (mapEl)
   const mapSelection = createMapSelectionSync(mapWithSelection)
   const updateSelectedParcelDetails = createSelectedParcelDetailsUpdater(mapEl)
 
@@ -501,7 +513,9 @@ initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))
  *   clearSelection?: () => void,
  *   selectParcels?: (ids: string[]) => void,
  *   focusParcels?: () => void,
- *   resize?: () => void
+ *   resize?: () => void,
+ *   highlightSelection?: (ids: string[]) => void,
+ *   getLastEvent?: (type: string) => CustomEvent | null
  * }} ParcelMapElement
  */
 

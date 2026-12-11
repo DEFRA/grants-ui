@@ -61,6 +61,82 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
   }
 }
 
+.parcel-selection-summary__heading,
+.parcel-selection-summary__items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: govuk-spacing(2);
+}
+
+.parcel-map-view:has(.parcel-map-choice) {
+  position: relative;
+  isolation: isolate;
+}
+
+.parcel-map-choice {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: govuk-spacing(2);
+  inset-inline-start: govuk-spacing(2);
+  box-sizing: border-box;
+  width: 220px;
+  max-width: calc(100% - 2 * #{govuk-spacing(2)});
+  padding: govuk-spacing(2);
+  background: govuk-colour('white');
+  box-shadow: 0 1px 4px rgb(govuk-colour('black'), 0.3);
+}
+
+.parcel-map-choice__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: govuk-spacing(1);
+}
+
+.parcel-map-choice__close {
+  @include govuk-font(24);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  color: govuk-colour('black');
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include govuk-focused-text;
+  }
+}
+
+.parcel-map-choice__action {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.parcel-selection-summary__clear,
+.parcel-selection-summary__remove {
+  @include govuk-font(16);
+  cursor: pointer;
+
+  &:focus-visible {
+    @include govuk-focused-text;
+  }
+}
+
+.parcel-selection-summary__clear {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.parcel-selection-summary__remove {
+  padding: govuk-spacing(1) govuk-spacing(2);
+  border: 1px solid govuk-colour('mid-grey');
+  color: govuk-colour('black');
+  background: govuk-colour('light-grey');
+}
+
 // The inline bootstrap applies the preference before the page modules load.
 // Keep the native list as the no-JavaScript fallback and reserve the map space.
 .map-select-parcel--map .parcel-list {
