@@ -10,6 +10,7 @@ import { mockHapiRequest, mockHapiResponseToolkit } from '~/src/__mocks__/hapi-m
 import { debug, LogCodes } from '../../common/helpers/logging/log.js'
 import { MOCK_SINGLE_PAGE_DEFINITION } from '~/src/__test-fixtures__/mock-forms-cache.js'
 import { MOCK_DEMO_DATA } from '../__test-fixtures__/mock-demo-data.js'
+import { createPageRenderer } from '~/src/server/common/test-helpers/component-helpers.js'
 import { HTML_INJECTION } from '~/src/__mocks__/escape-mocks.js'
 
 vi.mock('../../common/helpers/print-application-service/print-application-service.js')
@@ -128,8 +129,10 @@ describe('demo-print-application.handler', () => {
       LogCodes.PRINT_APPLICATION.ERROR,
       expect.objectContaining({ slug: 'test-form', userId: 'demo' })
     )
-    expect(mockH.response).toHaveBeenCalledWith(expect.stringContaining('Something broke'))
-    expect(mockH.type).toHaveBeenCalledWith('text/html')
+    expect(mockH.view).toHaveBeenCalledWith(
+      'dev-tools/error',
+      expect.objectContaining({ errorDetail: 'Something broke' })
+    )
   })
 
   test('should escape the error message in the fallback HTML response', async () => {
@@ -137,7 +140,12 @@ describe('demo-print-application.handler', () => {
 
     await demoPrintApplicationHandler(mockRequest, mockH)
 
-    expect(mockH.response.mock.calls[0][0]).toBeEscaped()
+    const [template, viewModel] = mockH.view.mock.calls[0]
+    const render = createPageRenderer(import.meta.url, `${template}.njk`, {}, ['src/server/views'])
+    const $ = render(viewModel)
+
+    expect($('main p').first().text()).toBe(HTML_INJECTION)
+    expect($('main script')).toHaveLength(0)
   })
 
   test('should pass submittedAt as ISO string', async () => {

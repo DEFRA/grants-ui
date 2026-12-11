@@ -4,6 +4,7 @@ import path from 'node:path'
 import { config } from '~/src/config/config.js'
 import { buildNavigation } from '~/src/config/nunjucks/context/build-navigation.js'
 import { buildCookieBannerConfig } from '~/src/config/nunjucks/context/build-cookie-banner-config.js'
+import { buildEnvironmentBannerConfig } from '~/src/config/nunjucks/context/build-environment-banner-config.js'
 import { buildNotificationBannerConfig } from '~/src/config/nunjucks/context/build-notification-banner-config.js'
 import { buildServiceBranding } from '~/src/config/nunjucks/context/build-service-branding.js'
 import { pageSubmitButtonText } from '~/src/config/nunjucks/page-config.js'
@@ -86,6 +87,7 @@ const createAssetPathGetter = (asset) => {
  * @returns {Record<string, unknown>} Common configuration object
  */
 const buildCommonConfig = (serviceName, cookiePolicyUrl, cookieConsentExpiryDays, request) => {
+  const cdpEnvironment = config.get('cdpEnvironment')
   const cookieConsentName = config.get('cookieConsent.cookieName')
   const gaTrackingId = config.get('googleAnalytics.trackingId')
   const sessionCookieTtl = config.get('session.cookie.ttl')
@@ -106,7 +108,8 @@ const buildCommonConfig = (serviceName, cookiePolicyUrl, cookieConsentExpiryDays
     defraAssetPath: `${assetPath}/assets/defra`,
     serviceName,
     serviceUrl: '/',
-    cdpEnvironment: config.get('cdpEnvironment'),
+    cdpEnvironment,
+    environmentBanner: buildEnvironmentBannerConfig(cdpEnvironment),
     gaTrackingId,
     userRoleAnalytics: request?.auth?.isAuthenticated ? request.app.userRoleAnalytics : undefined,
     cookiePolicyUrl: cookiePolicyUrlWithReturn,

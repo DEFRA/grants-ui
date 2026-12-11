@@ -73,6 +73,9 @@
   "author": "Defra DDTS",
   "license": "OGL-UK-3.0",
   "overrides": {
+    "@defra/forms-engine-plugin@5.0.0": {
+      "chokidar": "4.0.3"
+    },
     "terser@5": "5.51.3",
     "open@>=10 <11": "11.0.4",
     "serialize-javascript": "7.1.3",

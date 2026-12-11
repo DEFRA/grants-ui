@@ -4,13 +4,7 @@ import { expect } from '@playwright/test'
 const IGNORED_VIOLATIONS = [
   {
     description: 'Ensure all page content is contained by landmarks',
-    ignoredTargets: [
-      '.govuk-back-link',
-      '.govuk-skip-link',
-      '.govuk-width-container:nth-child(6)',
-      '.govuk-width-container:nth-child(7)',
-      '.govuk-width-container:nth-child(8)'
-    ]
+    ignoredTargets: ['.govuk-back-link', '.govuk-skip-link']
   }
 ]
 

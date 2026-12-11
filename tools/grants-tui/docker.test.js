@@ -10,6 +10,8 @@ import {
   getAllServices,
   getRunningComposeFiles,
   getRunningServices,
+  getUiBuildRoot,
+  runCompose,
   tailscaleComposeArgs,
   journeyBaseUrl
 } from './docker.js'
@@ -23,6 +25,40 @@ const composePsArgs = ['compose', '-f', 'compose.infra.yml', '-f', 'compose.gran
 const result = (stdout = '', status = 0) => ({ stdout, status, stderr: '', pid: 1, signal: null, output: [] })
 
 beforeEach(() => vi.mocked(spawnSync).mockReset())
+
+test('passes the selected source directory to Compose while keeping the same project directory', () => {
+  const worktree = '/checkouts/feature branch'
+  vi.mocked(spawnSync).mockReturnValueOnce(result())
+  expect(runCompose(['up', '--build'], false, worktree)).toBe(0)
+  expect(spawnSync).toHaveBeenCalledWith(
+    'docker',
+    ['compose', 'up', '--build'],
+    expect.objectContaining({
+      cwd: ROOT,
+      env: expect.objectContaining({ GRANTS_UI_BUILD_ROOT: worktree })
+    })
+  )
+  const { services } = parse(readFileSync(new URL('../../compose.grants-ui.yml', import.meta.url), 'utf8'))
+  const ui = services['grants-ui']
+  expect(services['grants-config-broker'].volumes).toContainEqual(
+    expect.objectContaining({ source: `${ui.build.context}/compose/config-broker-local`, target: '/home/node/config' })
+  )
+  expect(ui.build.context).toBe(`\${GRANTS_UI_BUILD_ROOT:-.}`)
+  expect(ui.volumes).toContainEqual(
+    expect.objectContaining({ source: `${ui.build.context}/src`, target: '/home/node/src' })
+  )
+  expect(ui.volumes).not.toContain('/home/node/node_modules')
+})
+
+test.each([
+  ['/my worktree', '/my worktree'],
+  ['', ROOT]
+])('reads the active checkout label %j for live reconfiguration', (label, expected) => {
+  vi.mocked(spawnSync)
+    .mockReturnValueOnce(result('ui-id\n'))
+    .mockReturnValueOnce(result(label + '\n'))
+  expect(getUiBuildRoot()).toBe(expected)
+})
 
 test.each([
   [[], 'Running'],

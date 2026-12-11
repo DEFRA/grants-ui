@@ -103,7 +103,7 @@ export function tailscaleComposeArgs(runningFiles, enabled, localServices = []) 
   return files.flatMap((f) => ['-f', f])
 }
 
-export function runCompose(args, dryRun = false) {
+export function runCompose(args, dryRun = false, buildRoot = ROOT) {
   const fullArgs = ['compose', ...args]
   const displayArgs = fullArgs.map((a) => {
     if (typeof a !== 'string') return a
@@ -113,7 +113,12 @@ export function runCompose(args, dryRun = false) {
   })
   console.log(`\n  ${DIM}▶${RESET_COLOR}  docker ${displayArgs.join(' ')}\n`)
   if (dryRun) return 0
-  const result = spawnSync('docker', fullArgs, { cwd: ROOT, stdio: 'inherit', encoding: 'utf8' })
+  const result = spawnSync('docker', fullArgs, {
+    cwd: ROOT,
+    env: { ...process.env, GRANTS_UI_BUILD_ROOT: buildRoot },
+    stdio: 'inherit',
+    encoding: 'utf8'
+  })
   return result.status ?? 1
 }
 
@@ -207,22 +212,41 @@ export function getRunningComposeFiles() {
     .map((f) => f.trim())
 }
 
-/** Read only the public URL from the running UI, without exposing other environment values. */
-export function getRunningAppBaseUrl() {
-  const ps = composePs(['--status', 'running', '--quiet', 'grants-ui'])
+function inspectService(service, format, statusArgs) {
+  const ps = composePs([...statusArgs, '--quiet', service])
   const id = ps.stdout?.trim().split('\n')[0]
   if (ps.status !== 0 || !id) return null
-  const result = spawnSync(
-    'docker',
-    [
-      'inspect',
-      id,
-      '--format',
-      '{{range .Config.Env}}{{if eq (index (split . "=") 0) "APP_BASE_URL"}}{{println .}}{{end}}{{end}}'
-    ],
-    { encoding: 'utf8' }
+  const result = spawnSync('docker', ['inspect', id, '--format', format], { encoding: 'utf8' })
+  return result.status === 0 ? result.stdout.trim() : null
+}
+
+function serviceBuildRoot(service, statusArgs = ['--all']) {
+  const root = inspectService(service, '{{ index .Config.Labels "uk.gov.defra.grants-ui.build-root" }}', statusArgs)
+  return root === null ? null : resolve(ROOT, root || '.')
+}
+
+export function getBrokerBuildRoot() {
+  return serviceBuildRoot('grants-config-broker') ?? ROOT
+}
+
+/**
+ * @template {string | null} [Fallback=string]
+ * @param {{ runningOnly?: boolean, fallback?: Fallback }} [options]
+ * @returns {string | Fallback}
+ */
+export function getUiBuildRoot({ runningOnly = false, fallback } = {}) {
+  const root = serviceBuildRoot('grants-ui', runningOnly ? ['--status', 'running'] : undefined)
+  return root ?? (fallback === undefined ? ROOT : fallback)
+}
+
+/** Read only the public URL from the running UI, without exposing other environment values. */
+export function getRunningAppBaseUrl() {
+  const value = inspectService(
+    'grants-ui',
+    '{{range .Config.Env}}{{if eq (index (split . "=") 0) "APP_BASE_URL"}}{{println .}}{{end}}{{end}}',
+    ['--status', 'running']
   )
-  return result.status === 0 ? result.stdout.trim().replace(/^APP_BASE_URL=/, '') || null : null
+  return value?.replace(/^APP_BASE_URL=/, '') || null
 }
 
 /**
