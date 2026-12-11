@@ -29,7 +29,7 @@ function renderAnswerValue(field, itemState) {
   }
 
   if (field instanceof EastingNorthingField || field instanceof LatLongField) {
-    return renderMultilineAnswer(field.getContextValueFromState(itemState))
+    return renderMultilineAnswer(field.getDisplayStringFromState(itemState))
   }
 
   const text = field.getDisplayStringFromState(itemState)

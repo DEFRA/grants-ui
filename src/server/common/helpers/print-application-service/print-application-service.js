@@ -1,6 +1,7 @@
 import { formatAnswer } from './utils/format-answer.js'
 import { COMPONENT_TYPES } from './constants.js'
 import { shouldDisplayAnswer } from '../answer-components.js'
+import { getPageDisplayTitle } from '../page-display-title.js'
 import { buildConfirmLandAndActionsViewModel } from '~/src/server/land-grants/view-models/confirm-land-and-actions.view-model.js'
 import { renderConfigurableHtml } from '../render-configurable-html.js'
 import { findPageByPath, normalisePagePath, resolveAdditionalAnswerSections } from '../additional-answers.js'
@@ -26,7 +27,7 @@ export const COMPOSITE_FIELD_PARTS = {
 /**
  * @typedef {{ text: string, value: string | number | boolean }} ListItem
  * @typedef {{ type: string, name: string, title: string, options?: Record<string, unknown> & { format?: string, required?: boolean, showApproximateLocation?: boolean }, shortDescription?: string, list?: string, items?: ListItem[] }} FormComponent
- * @typedef {{ title: string, path?: string, section?: string, controller?: string, components?: FormComponent[], repeat?: { options: { name: string, title: string } } }} FormPage
+ * @typedef {{ title?: string, path?: string, section?: string, controller?: string, components?: FormComponent[], repeat?: { options: { name: string, title: string } } }} FormPage
  * @typedef {{ label: string, answer: string, locationHint?: string, repeatItems?: { title: string, questions: Question[] }[] }} Question
  * @typedef {{
  *   pages?: FormPage[],
@@ -138,11 +139,12 @@ function extractQuestions(components, answers, includeUnanswered, numberInputs) 
 /**
  * Reads repeat fields exclusively from each saved item, never top-level state.
  * @param {FormPage} page
+ * @param {string} pageTitle
  * @param {Answers} answers
  * @param {Answers} savedState
  * @returns {Question[]}
  */
-function extractRepeatQuestions(page, answers, savedState) {
+function extractRepeatQuestions(page, pageTitle, answers, savedState) {
   const { name, title } = page.repeat?.options ?? {}
   const values = name && answers[name]
   if (!Array.isArray(values)) {
@@ -152,12 +154,12 @@ function extractRepeatQuestions(page, answers, savedState) {
   const repeatItems = values
     .filter((item) => item !== null && typeof item === 'object' && !Array.isArray(item))
     .map((item, index) => ({
-      title: `${title || page.title} ${index + 1}`,
+      title: `${title || pageTitle} ${index + 1}`,
       questions: extractQuestions(page.components, item, true, getNumberFieldInputs(savedState, name, item.itemId))
     }))
     .filter((item) => item.questions.length > 0)
 
-  return repeatItems.length ? [{ label: title || page.title, answer: '', repeatItems }] : []
+  return repeatItems.length ? [{ label: title || pageTitle, answer: '', repeatItems }] : []
 }
 
 /**
@@ -172,16 +174,17 @@ function extractRepeatQuestions(page, answers, savedState) {
 function buildSections(pages, answers, hasParcelCards, additionalQuestions, savedState) {
   return (pages || [])
     .map((page) => {
+      const title = getPageDisplayTitle(page)
       const components =
         hasParcelCards && page.controller === 'MapSelectPageController'
           ? []
           : page.components?.filter((component) => !hasParcelCards || component.name !== 'landParcels')
 
       return {
-        title: page.title,
+        title,
         questions: [
           ...(page.controller === 'RepeatPageController'
-            ? extractRepeatQuestions(page, answers, savedState)
+            ? extractRepeatQuestions(page, title, answers, savedState)
             : extractQuestions(components, answers, false, getNumberFieldInputs(savedState))),
           ...(additionalQuestions.get(normalisePagePath(page.path)) ?? [])
         ]

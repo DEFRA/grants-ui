@@ -17,6 +17,7 @@ import { TagClasses } from '../common/constants/tag-classes.js'
  */
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
 import { hasAnyItemWithNonEmptyKey } from '~/src/server/common/utils/objects.js'
+import { getPageDisplayTitle } from '../common/helpers/page-display-title.js'
 
 const MAP_SELECT_PAGE_CONTROLLER = 'MapSelectPageController'
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'
@@ -308,10 +309,7 @@ function triggersExitPage(pageDef, state, formModel) {
 function getTaskTitle(pageDef, formModel) {
   const fields = formModel.pageMap.get(pageDef.path).collection.fields
 
-  if (fields.length === 1) {
-    return fields[0].label ?? pageDef.title
-  }
-  return pageDef.title
+  return (fields.length === 1 ? fields[0].label : undefined) ?? getPageDisplayTitle(pageDef)
 }
 
 /**

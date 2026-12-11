@@ -63,6 +63,7 @@ const EMPTY_FEATURE_COLLECTION = { type: 'FeatureCollection', features: [] }
 
 // Same PARCEL_ID_PROPERTY the interact plugin matches on, so label/colour/
 // highlight logic can't disagree with what's selected.
+/** @type {['get', string]} */
 export const COMPOUND_ID_EXPR = ['get', PARCEL_ID_PROPERTY]
 
 /**

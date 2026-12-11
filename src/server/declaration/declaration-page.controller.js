@@ -1,5 +1,7 @@
 import nunjucks from 'nunjucks'
+import Joi from 'joi'
 import { SummaryPageController } from '@defra/forms-engine-plugin/controllers/SummaryPageController.js'
+import { ComponentType } from '@defra/forms-model'
 import { formatSummaryNumberAnswers } from '~/src/server/common/controllers/summary-page.controller.js'
 import {
   getClaimConfirmationPath,
@@ -120,6 +122,43 @@ export default class DeclarationPageController extends SummaryPageController {
     if (pageDef.section) {
       this.section = model.getSection(pageDef.section)
     }
+
+    const hiddenSchema = Object.fromEntries(
+      Object.entries(this.#hiddenFields ?? {}).map(([name, value]) => [name, Joi.valid(String(value)).required()])
+    )
+
+    // The summary collection replaces the question collection, including its
+    // POST schema. Validate components without retaining transport fields.
+    this.collection.formSchema = this.collection.formSchema
+      .keys({ ...hiddenSchema, crumb: Joi.any().strip(), action: Joi.any().strip() })
+      .prefs({ stripUnknown: true })
+  }
+
+  getFormParams() {
+    // An engine action such as "send" skips component validation. A custom
+    // Declaration POST always validates before submitting to GAS.
+    return {}
+  }
+
+  /**
+   * @param {FormContextRequest | undefined} request
+   * @param {FormContext['state']} state
+   */
+  getFormDataFromState(request, state) {
+    const payload = super.getFormDataFromState(request, state)
+    if (request?.method === 'post') {
+      for (const { name, type } of this.collection.fields) {
+        if (type === ComponentType.DeclarationField) {
+          // Match the form's unchecked input instead of reusing a saved confirmation.
+          payload[name] = 'unchecked'
+        }
+      }
+    }
+    return payload
+  }
+
+  get #hiddenFields() {
+    return /** @type {DeclarationContent['hiddenFields']} */ (this.getPageConfig()?.hiddenFields)
   }
 
   /**
@@ -507,6 +546,11 @@ export default class DeclarationPageController extends SummaryPageController {
         return h.view(this.viewName, { ...this.getSummaryViewModel(request, context), errors })
       }
 
+      const hiddenFields = this.#hiddenFields
+      if (hiddenFields && context.errors?.some(({ name }) => Object.hasOwn(hiddenFields, name))) {
+        return this.proceed(request, h, this.path)
+      }
+
       const cacheService = getFormsCacheService(request.server)
       log(
         LogCodes.SUBMISSION.SUBMISSION_PROCESSING,
@@ -545,7 +589,7 @@ export default class DeclarationPageController extends SummaryPageController {
  * @property {boolean} [showOptionalConsent] - Show the optional contact-consent checkbox
  * @property {boolean} [showDataProtection] - Show the Defra data controller footer
  * @property {boolean} [showSupportDetails] - Show the RPA support details panel
- * @property {Record<string, string>} [hiddenFields] - Hidden inputs posted with the form
+ * @property {Record<string, string | boolean>} [hiddenFields] - Hidden inputs posted with the form
  */
 
 /**

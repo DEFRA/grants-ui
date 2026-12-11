@@ -19,7 +19,6 @@ import semver from 'semver'
  */
 const BLOCKED = [
   { name: 'eslint', target: '10.0.0', upstream: 'neostandard', field: 'peerDependencies.eslint' },
-  { name: 'joi', target: '18.0.0', upstream: '@defra/forms-engine-plugin', field: 'dependencies.joi' },
   {
     name: 'govuk-frontend',
     target: '6.0.0',
