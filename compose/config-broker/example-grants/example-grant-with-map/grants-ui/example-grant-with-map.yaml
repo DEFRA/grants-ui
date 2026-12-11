@@ -45,25 +45,16 @@ pages:
             <li>select a land parcel on an interactive map</li>
             <li>select actions for that land parcel</li>
             <li>check your land, actions and payment</li>
+            <li>try selecting multiple land parcels</li>
             <li>submit your application</li>
           </ul>
-          <p class="govuk-body">
-            <a class="govuk-link" href="/example-grant-with-map/select-multiple-land-parcels">Try selecting multiple land parcels</a>
-          </p>
   - title: Select a land parcel
     id: a1b2c3d4-0001-0001-0001-000000000003
     path: /select-land-parcel
     controller: MapSelectPageController
     config:
       devMode: true
-    components:
-      - name: selectedParcelsDisplay
-        id: a1b2c3d4-0001-0001-0001-000000000010
-        type: HiddenField
-        title: Land parcel
-        shortDescription: Land parcel
-        options:
-          required: false
+    components: []
 
   - title: Select actions for land parcel
     id: a1b2c3d4-0001-0001-0001-000000000004
@@ -82,8 +73,22 @@ pages:
     controller: ConfirmLandAndActionsPageController
     config:
       redirects:
-        next: /summary
         addAnotherLandParcel: /select-land-parcel
+
+  - title: Select land parcels
+    id: a1b2c3d4-0001-0001-0001-000000000015
+    path: /select-multiple-land-parcels
+    controller: MapSelectPageController
+    config:
+      multiSelect: true
+    components:
+      - name: selectedParcelsDisplay
+        id: a1b2c3d4-0001-0001-0001-000000000010
+        type: HiddenField
+        title: Land parcels
+        shortDescription: Land parcels
+        options:
+          required: false
 
   - title: Check your answers
     id: a1b2c3d4-0001-0001-0001-000000000011
@@ -118,38 +123,6 @@ pages:
     controller: RemoveActionPageController
     config:
       returnPath: /confirm-land-and-actions
-
-  - title: Select land parcels
-    id: a1b2c3d4-0001-0001-0001-000000000015
-    path: /select-multiple-land-parcels
-    controller: MapSelectPageController
-    config:
-      multiSelect: true
-    next:
-      - path: /multiple-land-parcels-selected
-    components:
-      - name: selectedParcelsDisplay
-        id: a1b2c3d4-0001-0001-0001-000000000016
-        type: HiddenField
-        title: Land parcels
-        options:
-          required: false
-
-  - title: Land parcels selected
-    id: a1b2c3d4-0001-0001-0001-000000000017
-    path: /multiple-land-parcels-selected
-    controller: TerminalPageController
-    components:
-      - name: multiSelectComplete
-        id: a1b2c3d4-0001-0001-0001-000000000018
-        type: Html
-        content: |
-          <p class="govuk-body">
-            <a class="govuk-link" href="/example-grant-with-map/select-multiple-land-parcels">Change selected land parcels</a>
-          </p>
-          <p class="govuk-body">
-            <a class="govuk-link" href="/example-grant-with-map/start">Return to the example grant</a>
-          </p>
 
 sections: []
 lists: []

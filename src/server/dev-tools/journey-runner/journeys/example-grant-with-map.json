@@ -16,5 +16,10 @@
     "name": "Your land and actions",
     "type": "submitOnly"
   },
+  {
+    "slug": "select-multiple-land-parcels",
+    "name": "Select multiple land parcels",
+    "type": "mapParcel"
+  },
   { "slug": "summary", "name": "Check your answers", "type": "submitOnly" }
 ]
