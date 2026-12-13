@@ -27,6 +27,7 @@ import { pulse } from '~/src/server/common/helpers/pulse.js'
 import { updateVisitedSections } from '~/src/server/common/helpers/visited-sections-guard.js'
 import { requestTracing } from '~/src/server/common/helpers/request-tracing.js'
 import { setupOutboundRequestTracing } from '~/src/server/common/helpers/tracing/outbound-request-tracing.js'
+import { setupOutboundCallMetrics } from '~/src/server/common/helpers/metrics/outbound-call-metrics.js'
 import { secureContext } from '~/src/server/common/helpers/secure-context/index.js'
 import { getCacheEngine } from '~/src/server/common/helpers/session-cache/cache-engine.js'
 import { sessionCache } from '~/src/server/common/helpers/session-cache/session-cache.js'
@@ -77,11 +78,14 @@ import ScoreResultsController from '~/src/server/non-land-grants/water-managemen
 import ScoreResultsTaskPageController from '~/src/server/non-land-grants/water-management/controllers/score-results-task-page.controller.js'
 import TotalEstimatedCostController from '~/src/server/non-land-grants/water-management/controllers/total-estimated-cost.controller.js'
 import TotalEstimatedCostTaskPageController from '~/src/server/non-land-grants/water-management/controllers/total-estimated-cost-task-page.controller.js'
+import ApiInvocationController from '~/src/server/common/controllers/api-invocation/api-invocation.controller.js'
+import ApiInvocationTaskPageController from '~/src/server/common/controllers/api-invocation/api-invocation-task-page.controller.js'
 import permissions from '../plugins/permissions.js'
 import { formsRequestPipeline } from './common/request-pipeline/forms-request-pipeline.js'
 import { serviceRootRedirect } from './common/request-pipeline/redirects/service-root-redirect.js'
 import { auditPublisher } from '~/src/server/common/helpers/audit/audit.js'
 import { bindRequestContext } from './common/helpers/state/state-with-definition-context.js'
+import { Metrics } from '@defra/cdp-metrics'
 
 const SESSION_CACHE_NAME = 'session.cache.name'
 
@@ -196,7 +200,9 @@ const registerFormsPlugin = async (server, prefix = '') => {
         ScoreResultsController,
         ScoreResultsTaskPageController,
         TotalEstimatedCostController,
-        TotalEstimatedCostTaskPageController
+        TotalEstimatedCostTaskPageController,
+        ApiInvocationController,
+        ApiInvocationTaskPageController
       }
     }
   })
@@ -246,7 +252,7 @@ const registerPlugins = async (server) => {
 }
 
 export async function createServer() {
-  const { log, LogCodes } = await import('~/src/server/common/helpers/logging/log.js')
+  const { log, LogCodes, logger } = await import('~/src/server/common/helpers/logging/log.js')
 
   log(LogCodes.SYSTEM.STARTUP_PHASE, {
     phase: 'server_creation',
@@ -264,6 +270,14 @@ export async function createServer() {
     phase: 'outbound_request_tracing',
     status: 'complete'
   })
+
+  if (config.get('isMetricsEnabled')) {
+    setupOutboundCallMetrics(new Metrics(logger))
+    log(LogCodes.SYSTEM.STARTUP_PHASE, {
+      phase: 'outbound_call_metrics',
+      status: 'complete'
+    })
+  }
 
   const server = createHapiServer()
   log(LogCodes.SYSTEM.STARTUP_PHASE, {

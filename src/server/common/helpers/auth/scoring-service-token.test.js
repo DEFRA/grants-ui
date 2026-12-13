@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { config } from '~/src/config/config.js'
-import { getWebIdentityTokenProvider, getServiceToken } from './service-token.js'
-import { clearCachedScoringServiceToken, getScoringServiceToken } from './scoring-service-token.js'
+import { getCachedWebIdentityTokenProvider, getServiceToken } from './service-token.js'
+import { getScoringServiceToken } from './scoring-service-token.js'
 
 vi.mock('~/src/config/config.js', () => ({
   config: {
@@ -10,42 +10,29 @@ vi.mock('~/src/config/config.js', () => ({
 }))
 
 vi.mock('./service-token.js', () => ({
-  getWebIdentityTokenProvider: vi.fn(),
+  getCachedWebIdentityTokenProvider: vi.fn(),
   getServiceToken: vi.fn()
 }))
 
 describe('scoring-service-token', () => {
   beforeEach(() => {
-    clearCachedScoringServiceToken()
     config.get.mockReturnValue('grants-scoring-api')
-    getWebIdentityTokenProvider.mockClear()
+    getCachedWebIdentityTokenProvider.mockClear()
     getServiceToken.mockClear()
   })
 
   describe('getScoringServiceToken', () => {
-    test('creates the provider with the configured audience and an early-refresh window covering a request', async () => {
+    test('uses the cached provider for the configured audience', async () => {
       const mockProvider = { getCredentials: vi.fn() }
-      getWebIdentityTokenProvider.mockReturnValue(mockProvider)
+      getCachedWebIdentityTokenProvider.mockReturnValue(mockProvider)
       getServiceToken.mockResolvedValue('a-token')
 
       const token = await getScoringServiceToken()
 
       expect(token).toBe('a-token')
       expect(config.get).toHaveBeenCalledWith('scoring.serviceAuth.audience')
-      expect(getWebIdentityTokenProvider).toHaveBeenCalledWith('grants-scoring-api', 20_000)
+      expect(getCachedWebIdentityTokenProvider).toHaveBeenCalledWith('grants-scoring-api')
       expect(getServiceToken).toHaveBeenCalledWith(mockProvider, 'grants-scoring-api', 'grants-scoring-api')
-    })
-
-    test('reuses the same provider instance across calls', async () => {
-      const mockProvider = { getCredentials: vi.fn() }
-      getWebIdentityTokenProvider.mockReturnValue(mockProvider)
-      getServiceToken.mockResolvedValue('a-token')
-
-      await getScoringServiceToken()
-      await getScoringServiceToken()
-
-      expect(getWebIdentityTokenProvider).toHaveBeenCalledTimes(1)
-      expect(getServiceToken).toHaveBeenCalledTimes(2)
     })
   })
 })

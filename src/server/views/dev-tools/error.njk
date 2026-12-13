@@ -1,0 +1,7 @@
+{% extends "layouts/page.njk" %}
+
+{% block content %}
+  <h1 class="govuk-heading-l">{{ errorHeading }}</h1>
+  <p class="govuk-body">{{ errorDetail }}</p>
+  <p class="govuk-body"><a class="govuk-link" href="{{ backLink }}">{{ backLinkText }}</a></p>
+{% endblock %}

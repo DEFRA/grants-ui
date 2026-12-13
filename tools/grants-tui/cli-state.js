@@ -23,6 +23,7 @@ export const STATE_VERSION = 1
  * @property {string[]} addons
  * @property {number | null} scale
  * @property {string[]} localServices
+ * @property {string | null} [publishedBrokerRoot]  Set only after broker publication and override reconciliation succeed
  * @property {string[]} [localFormDefSelections]  Unset only while a legacy `localFormDefs` flag awaits migration
  * @property {string[]} [tailscaleShareIds]  
  * @property {InspectorSelection} [stateInspector]  
@@ -90,6 +91,11 @@ function writeState(patch) {
     fs.rmSync(tmpFile, { force: true })
     throw error
   }
+}
+
+/** @param {string | null} root */
+export function savePublishedBrokerRoot(root) {
+  writeState({ publishedBrokerRoot: root })
 }
 
 export function saveState(addons, scale, localServices = [], localFormDefSelections = []) {

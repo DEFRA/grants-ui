@@ -4,8 +4,8 @@
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/error-message/macro.njk" import govukErrorMessage %}
 
-{% block bodyStart %}
-  {# Apply the layout before any visible content, independently of the deferred modules. #}
+{% block beforeCookieConsent %}
+  {# Apply the map layout before the form content and independently of the deferred modules. #}
   <script nonce="{{ cspNonce }}">
     ;(function () {
       var isMap = true
@@ -23,7 +23,6 @@
       })
     })()
   </script>
-  {{ super() }}
 {% endblock %}
 
 {% block content %}

@@ -89,6 +89,9 @@ describe('config', () => {
     } else {
       process.env.NODE_ENV = nodeEnv
     }
+    if (nodeEnv === 'production') {
+      process.env.ENVIRONMENT = 'prod'
+    }
 
     // Clear module cache to ensure fresh import
     vi.resetModules()
@@ -103,6 +106,7 @@ describe('config', () => {
     [
       'production',
       {
+        ENVIRONMENT: 'prod',
         LOG_FORMAT: 'pino-pretty',
         ENABLE_SECURE_CONTEXT: 'false',
         SESSION_CACHE_ENGINE: 'memory'
@@ -139,6 +143,13 @@ describe('config', () => {
     Object.entries(expected).forEach(([key, value]) => {
       expect(config.get(key)).toEqual(value)
     })
+  })
+
+  test('refuses to start a production build when ENVIRONMENT is not set', async () => {
+    process.env.NODE_ENV = 'production'
+    delete process.env.ENVIRONMENT
+
+    await expect(import('./config.js')).rejects.toThrow('ENVIRONMENT must be set when NODE_ENV=production')
   })
 
   test('has correct default values for non-environment dependent settings', async () => {

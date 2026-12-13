@@ -21,6 +21,18 @@
 
 `package.json` also registers a second `gtx` bin entry pointing at the same script. It's a fallback alias: `gt` is a common command name (notably the [Graphite](https://graphite.dev/) `gt` CLI), so if `gt` clashes with another tool already on your `PATH`, run `gtx` instead — it's the exact same command.
 
+Run `npm link` in the checkout that owns your local stack. From any directory inside one of its Git worktrees, `gt up` builds `grants-ui` from that worktree, mounts its `src` for live edits, and prepares and mounts its `compose/config-broker-local` for the config broker. The linked checkout still supplies the Compose project, addons and saved settings. From outside the repository, the linked checkout is also the build target. Use `gt up --dry-run` to see the target path.
+
+To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. The switch publishes that worktree’s grant configs, including changed local allowlists, and reapplies the saved form-definition selection without deleting applications. If publication fails, rerun the same command; a running broker alone does not mean the switch finished. `gt refresh-examples` still publishes only examples. In the TUI, choose **worktree**, then **up** or **restart → grants-ui**. The picker applies for that TUI session.
+
+The runtime status line shows `Worktree: <directory>` for the running `grants-ui` container. Picking another worktree does not change that label until the UI runs from it.
+
+**Checks** (including **format**) use the selected worktree immediately; restarting the UI is not necessary. **Journey** uses the worktree behind the running UI for its journey list, sign-in options, steps and Playwright driver. To run a journey added in another worktree, restart `grants-ui` from that worktree first.
+
+In a fresh worktree, run `npm ci --prefix acceptance` there before starting a journey. `gt journey` can install Chromium, but it needs that worktree’s Playwright package to launch the driver.
+
+If an older version started a separate Compose project in a worktree, bring that project down from its original checkout before the first shared `gt up`. Both projects use the same host ports.
+
 ### Interactive mode
 
 Running `gt` with no arguments opens a menu-driven interface where you can toggle addon services (Land Grants, GAS, Scoring, HA proxy, Tailscale), set a replica scale, choose which `defradigital/*` images to replace with a locally-built `<service>:local` image, and toggle [local form-definition overrides](#local-form-definition-overrides). Selections are persisted in `.grants-ui-cli-state.json` (git-ignored) so the next run pre-selects the same options.
@@ -186,9 +198,9 @@ Edit and test a grant's **form definition** locally before pushing it to the con
 - **In-repo folder** — drop the definition into `compose/config-broker/local-form-definitions/`, mirroring the config-repo layout `<grant>/<service>/<file>` (e.g. `woodland/grants-ui/woodland.yaml`). Listed with source `local-form-definitions`.
 - **Sibling config repos** — check out a `grants-config-*` repo **next to** grants-ui (e.g. `../grants-config-grasslands`); its `configurations/<grant>/grants-ui/<file>.yaml` is picked up automatically and listed with source `grants-config-<name>`. Edit "the real form definition" in that repo — with full git diffs/history — and pull it straight into grants-ui without copying anything. Point `GRANTS_UI_SIBLING_CONFIG_DIR` elsewhere if your checkouts don't sit beside grants-ui.
 
-Each override is a separate row (`form-def: <grant>` · `<source> → <bumped-version>`); tick the ones you want active. A grant can only have one active source at a time — if both a folder and a sibling override exist for it and you tick both, the folder one wins and the other is skipped with a warning.
+Each override is a separate row showing its grant, source and base version. A grant can only have one active source at a time — if both a folder and a sibling override exist for it and you tick both, the folder one wins and the other is skipped with a warning.
 
-- **Version bump** — each selected override is published to grants-ui-backend as one patch above the repo version (e.g. repo `1.2.3` -> override `1.2.4`), so it becomes the highest/active version the frontend serves.
+- **Version bump** — a changed override gets a new local patch version rather than replacing a version used by saved applications.
 - **Enable** — clones the current active `config__form_definitions` document for the grant, overlays your definition, bumps the version and upserts it. Works both before `up` (applied automatically once the stack is healthy) and while the stack is running (applied immediately). The injected definition's `name` is stamped with a ` (local override active)` suffix so an overridden form is obviously distinguishable from the real repo version wherever the name is surfaced.
 - **Disable** — un-ticking a grant deletes its bumped document and purges the dependent `state__grant_application_state`, `state__grant_application_locks` and submissions for that version, so the frontend cleanly reverts to the repo version with no orphaned drafts.
 - **Refresh** — while any override is active, a `↳ refresh overrides` item appears directly below `local` in the main menu (styled in purple, matching the override status messages). Selecting it re-publishes the selected YAML (folder **or** sibling repo) into Mongo on demand, so while you're actively editing you can pull in the latest changes without toggling anything off and on again. It's disabled with a hint when the containers aren't running (Mongo must be up to refresh), and reports a purple success or red failure status line. It runs the same applier as **Enable** (`runApplyFormDefs('enable')`).

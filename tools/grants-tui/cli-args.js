@@ -22,6 +22,7 @@ export function validateArgs(argv) {
     'journey',
     'state'
   ])
+  const restartInvoked = argv.find((arg) => !arg.startsWith('-')) === 'restart'
   knownCmds.add('tailscale')
   knownCmds.add('share')
   knownCmds.add('setup')
@@ -90,6 +91,7 @@ export function validateArgs(argv) {
   const unknownCmd = argv.find(
     (a, i) =>
       !a.startsWith('-') &&
+      !restartInvoked &&
       !knownCmds.has(a) &&
       !testTargetKeys.has(a) &&
       !valueFlagIdxs.has(i) &&

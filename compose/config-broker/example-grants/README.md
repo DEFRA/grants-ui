@@ -36,6 +36,9 @@ It starts at `3.27.1`, retains a version for unchanged content, and automaticall
 increments the highest known patch version when a bundle changes. Effective
 local allowlists participate in that content check. The local version/content
 record is `.example-grants.json` inside the generated tree.
+The shared local stack also records the digest after ingestion. If another
+worktree has used the same version for different content, or the stack has
+no digest for that version, refresh publishes a new patch instead.
 When an example is removed, preparation removes only its recorded generated
 bundle; cached versions from external config repos remain untouched.
 

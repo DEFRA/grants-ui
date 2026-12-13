@@ -1,10 +1,15 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { captureAction, actionStatus } from './actions.js'
+import { captureAction, actionStatus, getLastRun, runInteractiveAction } from './actions.js'
+
+vi.mock('./tui.js', () => ({
+  showBusyMenu: () => Object.assign(() => {}, { update: () => {} })
+}))
 
 let directory
 beforeEach(async () => {
@@ -131,6 +136,57 @@ describe('background action capture', () => {
     } finally {
       cancel()
       await running
+    }
+  })
+
+  test('runs the selected checkout worker with both the working directory and Compose build root selected', async () => {
+    const root = join(directory, 'selected checkout')
+    const workerDir = join(root, 'tools/grants-tui')
+    await mkdir(workerDir, { recursive: true })
+    await writeFile(join(root, 'checkout-marker'), 'Selected checkout')
+    await writeFile(
+      join(workerDir, 'action-worker.js'),
+      `const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+console.log(readFileSync('checkout-marker', 'utf8'))
+console.log(readFileSync(join(process.env.GRANTS_UI_BUILD_ROOT, 'checkout-marker'), 'utf8'))
+`
+    )
+
+    vi.stubEnv('GRANTS_UI_BUILD_ROOT', directory)
+    try {
+      const status = await runInteractiveAction('lint', [true], 'Running lint checks', { root })
+      expect(status).toBe(0)
+      const logPath = getLastRun()?.logPath
+      assert(logPath)
+      expect(await readFile(logPath, 'utf8')).toBe('Selected checkout\nSelected checkout\n')
+    } finally {
+      vi.unstubAllEnvs()
+      const logPath = getLastRun()?.logPath
+      if (logPath) {
+        await rm(logPath, { force: true })
+      }
+    }
+  })
+
+  test.each([
+    { action: 'sonar', args: [{ dryRun: true }], output: 'sonar-scanner' },
+    { action: 'check', args: [true], output: 'pre-pr check summary' }
+  ])('runs $action without relying on the selected checkout worker', async ({ action, args, output }) => {
+    const root = join(directory, 'selected checkout')
+    const workerDir = join(root, 'tools/grants-tui')
+    await mkdir(workerDir, { recursive: true })
+    await writeFile(join(workerDir, 'action-worker.js'), 'process.exitCode = 42\n')
+
+    vi.stubEnv('TMPDIR', directory)
+    vi.stubEnv('TEMP', directory)
+    try {
+      expect(await runInteractiveAction(action, args, 'Running check', { root })).toBe(0)
+      const logPath = getLastRun()?.logPath
+      assert(logPath)
+      expect(await readFile(logPath, 'utf8')).toContain(output)
+    } finally {
+      vi.unstubAllEnvs()
     }
   })
 

@@ -1,0 +1,5 @@
+{% macro appEnvironmentBanner(params) %}
+  {%- if params -%}
+    {%- include "./template.njk" -%}
+  {%- endif -%}
+{% endmacro %}

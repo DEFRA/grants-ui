@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import { config } from '~/src/config/config.js'
 import { SummaryPageController } from '@defra/forms-engine-plugin/controllers/SummaryPageController.js'
 import CheckResponsesPageController from '~/src/server/check-responses/check-responses.controller.js'
 import {
@@ -8,6 +9,7 @@ import {
 } from '~/src/__mocks__/hapi-mocks.js'
 import { getTaskPageBackLink } from '../task-list/task-list.helper.js'
 import { withDerivedState } from '../common/helpers/state/with-derived-state.js'
+import ApiInvocationController from '../common/controllers/api-invocation/api-invocation.controller.js'
 
 const mockContext = (overrides = {}) => createMockContext({ relevantPages: [], ...overrides })
 
@@ -159,6 +161,72 @@ describe('CheckResponsesPageController', () => {
       expect(h.redirect).toHaveBeenCalledWith('/test-form/score-results?returnUrl=%2Ftest-form%2Fcheck-answers')
       expect(scoringPage.getCalculatedAnswers).not.toHaveBeenCalled()
     })
+
+    it.each([
+      ['get', 'makeGetRouteHandler'],
+      ['post', 'makePostRouteHandler']
+    ])(
+      'checks an ApiInvocationController page on %s by its inputs, calling the API only from the result page',
+      async (method, factory) => {
+        const fetchMock = vi.fn(async () => new Response(JSON.stringify({ score: 50 }), { status: 200 }))
+        vi.stubGlobal('fetch', fetchMock)
+        const originalGet = config.get.bind(config)
+        const configGet = vi
+          .spyOn(config, 'get')
+          .mockImplementation((key) =>
+            key === 'apiInvocation.localCdpServiceUrl' ? 'http://mockserver:1080' : originalGet(key)
+          )
+        const resultPageDef = { path: '/score-results', title: 'Score results' }
+        const resultModel = {
+          def: {
+            metadata: {
+              pageConfig: {
+                [resultPageDef.path]: {
+                  derivedState: { stateKeys: ['score'], calculationInputs: ['county'], requiresAcknowledgement: true },
+                  apiInvocation: {
+                    method: 'GET',
+                    service: { cdpService: 'grants-scoring-api' },
+                    path: '/scoring/example',
+                    auth: { strategy: 'none' },
+                    query: { county: 'county' },
+                    response: { score: 'score' }
+                  }
+                }
+              }
+            }
+          }
+        }
+        const scoringPage = /** @type {any} */ (new ApiInvocationController(resultModel, resultPageDef))
+        scoringPage.path = resultPageDef.path
+        scoringPage.setState = vi.fn(async (_request, state) => JSON.parse(JSON.stringify(state)))
+        const request = mockSimpleRequest({ method })
+        context = mockContext({ state: { county: 'CHESHIRE' }, relevantPages: [scoringPage] })
+        context.state = await scoringPage.refreshState(request, context)
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        fetchMock.mockClear()
+        controller.derivedStatePages = [scoringPage.path]
+        controller.getNextPath = vi.fn().mockReturnValue('/declaration')
+        controller.proceed = vi.fn()
+
+        try {
+          await controller[factory]()(request, context, h)
+          expect(h.redirect).not.toHaveBeenCalled()
+          expect(fetchMock).not.toHaveBeenCalled()
+
+          context.state = { ...context.state, county: 'BERKSHIRE' }
+          await controller[factory]()(request, context, h)
+          expect(h.redirect).toHaveBeenCalledWith('/test-form/score-results?returnUrl=%2Ftest-form%2Fcheck-answers')
+          expect(fetchMock).not.toHaveBeenCalled()
+
+          await scoringPage.makeGetRouteHandler()(mockSimpleRequest(), context, h)
+          expect(fetchMock).toHaveBeenCalledTimes(1)
+          expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('county')).toBe('BERKSHIRE')
+        } finally {
+          vi.unstubAllGlobals()
+          configGet.mockRestore()
+        }
+      }
+    )
 
     it.each([
       ['get', 'makeGetRouteHandler', 302],

@@ -6,6 +6,8 @@ afterEach(() => vi.restoreAllMocks())
 
 test.each([
   ['up', '--tailscale'],
+  ['restart', 'grants-ui', '--dry-run'],
+  ['--dry-run', 'restart', 'grants-ui'],
   ['refresh-examples', '--dry-run'],
   ['refresh-examples', '--reset-applications'],
   ['up', '--scoring'],

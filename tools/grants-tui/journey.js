@@ -3,31 +3,30 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, readSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-import {
-  ACCEPTANCE_DIR,
-  BOLD,
-  CYAN,
-  DIM,
-  JOURNEY_CLI_SCRIPT,
-  JOURNEYS_DIR,
-  RED,
-  RESET_COLOR,
-  YELLOW
-} from './constants.js'
-import { defaultCrn, wontCompleteReason } from '../../src/server/dev-tools/journey-runner/journey-meta.js'
+import { BOLD, CYAN, DIM, RED, RESET_COLOR, YELLOW } from './constants.js'
 
 const SLUG_PATTERN = /^[a-z0-9-]+$/
+const RUNNER_DIR = 'src/server/dev-tools/journey-runner'
+
+/**
+ * @param {string} buildRoot
+ * @returns {Promise<Pick<typeof import('../../src/server/dev-tools/journey-runner/journey-meta.js'), 'defaultCrn' | 'journeyCrnOptions' | 'wontCompleteReason'>>}
+ */
+export function loadJourneyMetadata(buildRoot) {
+  return import(pathToFileURL(resolve(buildRoot, RUNNER_DIR, 'journey-meta.js')).href)
+}
 
 /**
  * Print why a known-blocked journey won't complete and wait for Enter. No-op for a
  * dry run or non-TTY stdin. Reads fd 0 synchronously because stdin has already
  * left raw mode on the plain `gt journey <slug>` path.
+ * @param {string[] | null} reason
  * @param {string} slug
  * @param {boolean} dryRun
  */
-function acknowledgeIfWontComplete(slug, dryRun) {
-  const reason = wontCompleteReason(slug)
+function acknowledgeIfWontComplete(reason, slug, dryRun) {
   if (!reason || dryRun || !process.stdin.isTTY) return
   console.log(`\n  ${YELLOW}⚠  '${slug}' will NOT complete.${RESET_COLOR}`)
   for (const line of reason) console.log(`     ${line}`)
@@ -42,11 +41,12 @@ function acknowledgeIfWontComplete(slug, dryRun) {
 
 /**
  * Slugs that have a journey definition file.
+ * @param {string} buildRoot
  * @returns {string[]}
  */
-export function listJourneys() {
+export function listJourneys(buildRoot) {
   try {
-    return readdirSync(JOURNEYS_DIR)
+    return readdirSync(resolve(buildRoot, RUNNER_DIR, 'journeys'))
       .filter((f) => f.endsWith('.json'))
       .map((f) => f.replace(/\.json$/, ''))
       .sort()
@@ -57,12 +57,13 @@ export function listJourneys() {
 
 /**
  * Parse a journey's step file; [] if missing or unparseable.
+ * @param {string} buildRoot
  * @param {string} slug
  * @returns {{name?: string, slug: string, type?: string, overrideKey?: string}[]}
  */
-function loadJourney(slug) {
+function loadJourney(buildRoot, slug) {
   try {
-    const steps = JSON.parse(readFileSync(resolve(JOURNEYS_DIR, `${slug}.json`), 'utf8'))
+    const steps = JSON.parse(readFileSync(resolve(buildRoot, RUNNER_DIR, 'journeys', `${slug}.json`), 'utf8'))
     return Array.isArray(steps) ? steps : []
   } catch {
     return []
@@ -70,22 +71,13 @@ function loadJourney(slug) {
 }
 
 /**
- * First step's page slug — not every grant starts at `/start` (farm-payments
- * begins at /confirm-farm-details). Null if unreadable.
- * @param {string} slug
- * @returns {string | null}
- */
-export function firstStepSlug(slug) {
-  return loadJourney(slug)[0]?.slug ?? null
-}
-
-/**
  * Ordered steps for the "stop at page" picker; 1-based position is what `--stop` expects.
+ * @param {string} buildRoot
  * @param {string} slug
  * @returns {{name: string, slug: string, type?: string, overrideKey?: string}[]}
  */
-export function journeySteps(slug) {
-  return loadJourney(slug).map((s) => ({
+export function journeySteps(buildRoot, slug) {
+  return loadJourney(buildRoot, slug).map((s) => ({
     name: s.name ?? s.slug,
     slug: s.slug,
     type: s.type,
@@ -98,37 +90,47 @@ export function journeySteps(slug) {
  * (`acceptance/journey-cli.js`). Streams the driver's output and returns its
  * exit code (0 = journey completed).
  * @param {string} slug  grant URL slug with a matching journeys/<slug>.json
- * @param {{crn?: string, stop?: string, parcel?: string, commonLand?: string, mockNoActions?: boolean, mockWindowClosed?: boolean, headed?: boolean, clear?: boolean, acknowledged?: boolean, baseUrl?: string, skipInstall?: boolean}} [opts]
+ * @param {{buildRoot: string, crn?: string, stop?: string, parcel?: string, commonLand?: string, mockNoActions?: boolean, mockWindowClosed?: boolean, headed?: boolean, clear?: boolean, acknowledged?: boolean, baseUrl?: string, skipInstall?: boolean}} opts
  * @param {boolean} [dryRun]  print the command without running it
- * @returns {number}  child exit code
+ * @returns {Promise<number>} child exit code
  */
-export function cmdJourney(slug, opts = {}, dryRun = false) {
-  if (!slug || !SLUG_PATTERN.test(slug) || !existsSync(resolve(JOURNEYS_DIR, `${slug}.json`))) {
-    const available = listJourneys()
+export async function cmdJourney(slug, opts, dryRun = false) {
+  const { buildRoot } = opts
+  const journeysDir = resolve(buildRoot, RUNNER_DIR, 'journeys')
+  if (!slug || !SLUG_PATTERN.test(slug) || !existsSync(resolve(journeysDir, `${slug}.json`))) {
+    const available = listJourneys(buildRoot)
     console.error(`\n  ${RED}✖${RESET_COLOR}  Unknown journey: '${slug ?? ''}'.`)
     if (available.length) {
       console.error(`  ${DIM}Available:${RESET_COLOR} ${available.join(', ')}\n`)
     } else {
-      console.error(`  ${DIM}No journey definitions found in ${JOURNEYS_DIR}${RESET_COLOR}\n`)
+      console.error(`  ${DIM}No journey definitions found in ${journeysDir}${RESET_COLOR}\n`)
     }
     return 1
   }
 
-  // Warn (and block for acknowledgement) if this journey is known not to finish.
-  // Skipped when the caller (the interactive menu) already got acknowledgement.
-  if (!opts.acknowledged) acknowledgeIfWontComplete(slug, dryRun)
+  const acceptanceDir = resolve(buildRoot, 'acceptance')
+  if (!dryRun && !existsSync(resolve(acceptanceDir, 'node_modules/@playwright/test/package.json'))) {
+    console.error(
+      `\n  ${RED}✖${RESET_COLOR}  @playwright/test is not installed in ${acceptanceDir}.\n` +
+        "  Run 'npm ci' in that directory and try again.\n"
+    )
+    return 1
+  }
+
+  const { defaultCrn, wontCompleteReason } = await loadJourneyMetadata(buildRoot)
+  if (!opts.acknowledged) acknowledgeIfWontComplete(wontCompleteReason(slug), slug, dryRun)
 
   // chromium is installed on demand (idempotent — mirrors acceptance/run-local.sh).
   if (!opts.skipInstall) {
     console.log(`\n  ${DIM}▶${RESET_COLOR}  npx playwright install chromium  ${DIM}(acceptance/)${RESET_COLOR}\n`)
     if (!dryRun) {
       const install = spawnSync('npx', ['playwright', 'install', 'chromium'], {
-        cwd: ACCEPTANCE_DIR,
+        cwd: acceptanceDir,
         stdio: 'inherit',
         encoding: 'utf8'
       })
       if (install.status !== 0) {
-        console.error(`\n  ${RED}✖${RESET_COLOR}  Could not install chromium — is the acceptance package installed?\n`)
+        console.error(`\n  ${RED}✖${RESET_COLOR}  Could not install Chromium.\n`)
         return install.status ?? 1
       }
     }
@@ -136,13 +138,13 @@ export function cmdJourney(slug, opts = {}, dryRun = false) {
 
   // The runner enters at the journey's first step, not always a `/start` page
   // (e.g. farm-payments begins at /confirm-farm-details).
-  const startPage = firstStepSlug(slug)
+  const startPage = loadJourney(buildRoot, slug)[0]?.slug
 
   // Use the journey's known-good CRN unless the caller picked one — the global
   // default only works for allowAll grants (e.g. woodland needs its own CRN).
   const crn = opts.crn || defaultCrn(slug)
 
-  const driverArgs = [JOURNEY_CLI_SCRIPT, slug]
+  const driverArgs = [resolve(acceptanceDir, 'journey-cli.js'), slug]
   if (startPage && startPage !== 'start') driverArgs.push('--start', startPage)
   driverArgs.push('--crn', crn)
   if (opts.stop) driverArgs.push('--stop', opts.stop)
@@ -163,7 +165,7 @@ export function cmdJourney(slug, opts = {}, dryRun = false) {
   // Default the stub password to the same value acceptance/run-local.sh uses.
   const env = { ...process.env, DEFRA_ID_USER_PASSWORD: process.env.DEFRA_ID_USER_PASSWORD ?? 'x' }
   const result = spawnSync(process.execPath, driverArgs, {
-    cwd: ACCEPTANCE_DIR,
+    cwd: acceptanceDir,
     stdio: 'inherit',
     encoding: 'utf8',
     env

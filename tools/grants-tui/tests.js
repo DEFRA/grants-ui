@@ -22,9 +22,10 @@ export function testLogPath(targetKey) {
  * streams straight to the terminal. Returns the child exit code (0 = pass).
  * @param {string} targetKey  one of TEST_TARGETS[].key
  * @param {boolean} [dryRun]  print the command without running it
+ * @param {string} [buildRoot]
  * @returns {number}  child exit code (0 = pass, 1 = fail/unknown target)
  */
-export function cmdTest(targetKey, dryRun = false) {
+export function cmdTest(targetKey, dryRun = false, buildRoot = ROOT) {
   const target = TEST_TARGETS.find((t) => t.key === targetKey)
   if (!target) {
     console.error(`\n  ${RED}✖${RESET_COLOR}  Unknown test target: '${targetKey}'\n`)
@@ -32,15 +33,22 @@ export function cmdTest(targetKey, dryRun = false) {
   }
   console.log(`\n  ${DIM}▶${RESET_COLOR}  npm run ${target.script}  ${DIM}(${target.description})${RESET_COLOR}\n`)
   if (dryRun) return 0
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, ...target.env }
+  if (target.needsDocker) env.GRANTS_UI_BUILD_ROOT = buildRoot
 
   if (process.platform === 'win32') {
-    const result = spawnSync('npm.cmd', ['run', target.script], { cwd: ROOT, stdio: 'inherit', encoding: 'utf8', env })
+    const result = spawnSync('npm.cmd', ['run', target.script], {
+      cwd: buildRoot,
+      stdio: 'inherit',
+      encoding: 'utf8',
+      env
+    })
     return result.status ?? 1
   }
   const logFile = testLogPath(targetKey)
   const result = spawnSync('bash', ['-c', `set -o pipefail; npm run ${target.script} 2>&1 | tee "${logFile}"`], {
-    cwd: ROOT,
+    cwd: buildRoot,
     stdio: 'inherit',
     encoding: 'utf8',
     env

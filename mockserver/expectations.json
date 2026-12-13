@@ -449,5 +449,44 @@
         "planningAbstractionScore": 5
       }
     }
+  },
+  {
+    "id": "example-grant-with-api-invocation-score-one-200",
+    "priority": 0,
+    "httpRequest": {
+      "method": "GET",
+      "path": "/example-grant-with-api-invocation/score",
+      "queryStringParameters": { "businessesUsingWater": ["ONE"] }
+    },
+    "httpResponse": {
+      "statusCode": 200,
+      "body": { "totalScore": 20 }
+    }
+  },
+  {
+    "id": "example-grant-with-api-invocation-score-two-to-four-200",
+    "priority": 0,
+    "httpRequest": {
+      "method": "GET",
+      "path": "/example-grant-with-api-invocation/score",
+      "queryStringParameters": { "businessesUsingWater": ["TWO_TO_FOUR"] }
+    },
+    "httpResponse": {
+      "statusCode": 200,
+      "body": { "totalScore": 50 }
+    }
+  },
+  {
+    "id": "example-grant-with-api-invocation-score-five-or-more-200",
+    "priority": 0,
+    "httpRequest": {
+      "method": "GET",
+      "path": "/example-grant-with-api-invocation/score",
+      "queryStringParameters": { "businessesUsingWater": ["FIVE_OR_MORE"] }
+    },
+    "httpResponse": {
+      "statusCode": 200,
+      "body": { "totalScore": 80 }
+    }
   }
 ]

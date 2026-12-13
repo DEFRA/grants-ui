@@ -118,6 +118,8 @@ To mimic the application running in `production` mode locally run:
 npm start
 ```
 
+A production build refuses to start without `ENVIRONMENT`, so set `ENVIRONMENT=local` in your `.env` first.
+
 ### Environment Variables
 
 Below is a list of required environment variables to configure and run the Grants UI application locally or in an environment (e.g., Dev, Test, Perf Test, Prod).
@@ -203,7 +205,7 @@ which is formatted as a GUID string.
 | Variable                                     | Description                                                                                                     | Default                                      |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | `SERVICE_VERSION`                            | Service version (injected in CDP environments)                                                                  | null                                         |
-| `ENVIRONMENT`                                | CDP environment name                                                                                            | `local`                                      |
+| `ENVIRONMENT`                                | CDP environment name. Required when `NODE_ENV=production`; use `local` for a local production build             | `local`                                      |
 | `SERVICE_NAME`                               | Application service name                                                                                        | `Farm and Land Service`                      |
 | `STATIC_CACHE_TIMEOUT`                       | Static asset cache timeout in milliseconds                                                                      | `604800000` (1 week)                         |
 | `ASSET_PATH`                                 | Path to static assets                                                                                           | `/public`                                    |

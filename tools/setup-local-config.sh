@@ -306,6 +306,12 @@ for config_repo in "${CONFIG_REPOS[@]}"; do
     # the cached copy instead of re-downloading; only fetch what is missing (an
     # empty cache, or a new/changed version whose folder does not exist yet).
     cached_file="$CONFIG_BROKER_LOCAL/$grant_name@$repo_version/$grant_subpath"
+    # Keep the unmodified allowlist so removing a local override also works offline.
+    upstream_allowlist=''
+    if [[ "$grant_subpath" =~ ^[^/]+/allowlist\.yaml$ ]]; then
+      upstream_allowlist="$CONFIG_BROKER_LOCAL_STAGING/.upstream-allowlists/$grant_name@$repo_version/$grant_subpath"
+      cached_file="$CONFIG_BROKER_LOCAL/.upstream-allowlists/$grant_name@$repo_version/$grant_subpath"
+    fi
 
     mkdir -p "$(dirname "$target_file")"
     if [ -f "$cached_file" ]; then
@@ -317,6 +323,10 @@ for config_repo in "${CONFIG_REPOS[@]}"; do
         fall_back_to_cache_or_fail "Failed to download $config_file_path from $config_repo."
       fi
     fi
+    if [ -n "$upstream_allowlist" ]; then
+      mkdir -p "$(dirname "$upstream_allowlist")"
+      cp "$target_file" "$upstream_allowlist"
+    fi
   done <<< "$config_file_paths"
 done
 
@@ -324,6 +334,10 @@ node "$PROJECT_ROOT/tools/prepare-example-grants.js" "$CONFIG_BROKER_LOCAL_STAGI
 
 if ! apply_local_allowlists "$CONFIG_BROKER_LOCAL_STAGING"; then
   fall_back_to_cache_or_fail "Failed to apply local allowlists."
+fi
+
+if [ -f "$CONFIG_BROKER_LOCAL/.real-grants.json" ]; then
+  cp "$CONFIG_BROKER_LOCAL/.real-grants.json" "$CONFIG_BROKER_LOCAL_STAGING/"
 fi
 
 # Full rebuild succeeded: refresh the live folder's contents without replacing

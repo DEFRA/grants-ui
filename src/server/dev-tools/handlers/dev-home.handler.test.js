@@ -1,5 +1,7 @@
 import { vi } from 'vitest'
-import { devHomeHandler, buildToolsConfig, generateToolsSection } from './dev-home.handler.js'
+import { devHomeHandler, buildToolsConfig } from './dev-home.handler.js'
+import { createPageRenderer } from '~/src/server/common/test-helpers/component-helpers.js'
+import { buildEnvironmentBannerConfig } from '~/src/config/nunjucks/context/build-environment-banner-config.js'
 import { mockHapiRequest, mockHapiResponseToolkit } from '~/src/__mocks__/hapi-mocks.js'
 
 vi.mock('~/src/server/common/helpers/logging/log.js', () => ({
@@ -35,45 +37,26 @@ describe('dev-home.handler', () => {
     })
   })
 
-  describe('generateToolsSection', () => {
-    test('should render tool without examples but keep its pattern hint', () => {
-      const tools = [{ name: 'Test Tool', description: 'Test description', pattern: '/dev/test/{slug}' }]
-
-      const result = generateToolsSection(tools)
-
-      expect(result).toContain('Test Tool')
-      expect(result).toContain('Test description')
-      expect(result).toContain('/dev/test/{slug}')
-      expect(result).not.toContain('Example forms:')
-    })
-  })
-
-  describe('devHomeHandler', () => {
-    test('should return HTML response with development tools page', async () => {
-      await devHomeHandler(mockRequest, mockH)
-
-      expect(mockH.response).toHaveBeenCalledWith(expect.stringContaining('<html>'))
-      expect(mockH.type).toHaveBeenCalledWith('text/html')
-    })
-
-    test('should include the demo tool patterns', async () => {
-      await devHomeHandler(mockRequest, mockH)
-
-      const htmlContent = mockH.response.mock.calls[0][0]
-      expect(htmlContent).toContain('Available Tools')
-      expect(htmlContent).toContain('/dev/demo-confirmation/{slug}')
-      expect(htmlContent).toContain('/dev/demo-details/{slug}')
-      expect(htmlContent).toContain('/dev/demo-print-application/{slug}')
-    })
-  })
-
-  test('should include error pages section in the response', async () => {
+  test('renders the local banner and the available development tools', async () => {
     await devHomeHandler(mockRequest, mockH)
 
-    const htmlContent = mockH.response.mock.calls[0][0]
-    expect(htmlContent).toContain('Test Error Pages')
-    expect(htmlContent).toContain('/dev/test-400')
-    expect(htmlContent).toContain('/dev/test-429')
-    expect(htmlContent).toContain('/dev/test-500')
+    const [template, viewModel] = mockH.view.mock.calls[0]
+    expect(template).toBe('dev-tools/home')
+
+    const render = createPageRenderer(import.meta.url, `${template}.njk`, {}, ['src/server/views'])
+    const $ = render({
+      ...viewModel,
+      cdpEnvironment: 'local',
+      environmentBanner: buildEnvironmentBannerConfig('local')
+    })
+
+    expect($('[data-testid="environment-banner"]')).toHaveLength(1)
+    expect($('[data-testid="environment-banner"]').prev().is('.govuk-skip-link')).toBe(true)
+    expect($('main').text()).toContain('Available Tools')
+    expect($('main').text()).toContain('/dev/demo-confirmation/{slug}')
+    expect($('main').text()).toContain('/dev/demo-details/{slug}')
+    expect($('main').text()).toContain('/dev/demo-print-application/{slug}')
+    expect($('main').text()).toContain('Test Error Pages')
+    expect($('main a[href="/dev/test-500"]')).toHaveLength(1)
   })
 })

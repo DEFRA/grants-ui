@@ -1,0 +1,10 @@
+<div
+  class="app-environment-banner app-environment-banner--{{ params.environment | escape }}"
+  role="region"
+  aria-label="Environment"
+  data-testid="environment-banner"
+  data-environment="{{ params.environment | escape }}"
+>
+  <strong class="app-environment-banner__label">{{ params.label | escape }}</strong>
+  <p class="app-environment-banner__message">{{ params.message | escape }}</p>
+</div>
