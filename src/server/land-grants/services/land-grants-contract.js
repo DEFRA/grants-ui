@@ -40,6 +40,14 @@ const pathTemplates = Object.keys(paths)
   .sort((a, b) => Number(a.isTemplated) - Number(b.isTemplated))
 
 /**
+ * @param {string} templateSegment
+ * @returns {boolean} Whether the segment is a path parameter, e.g. `{z}`
+ */
+function isParameterSegment(templateSegment) {
+  return templateSegment.startsWith('{') && templateSegment.endsWith('}')
+}
+
+/**
  * Matches request path segments against template segments, where a `{name}`
  * segment captures any non-empty value.
  * @param {string[]} templateSegments
@@ -54,13 +62,13 @@ function matchSegments(templateSegments, pathSegments) {
   const params = {}
   for (const [index, templateSegment] of templateSegments.entries()) {
     const pathSegment = pathSegments[index]
-    if (templateSegment.startsWith('{') && templateSegment.endsWith('}')) {
-      if (!pathSegment) {
-        return null
-      }
-      params[templateSegment.slice(1, -1)] = pathSegment
-    } else if (templateSegment !== pathSegment) {
+    const isParameter = isParameterSegment(templateSegment)
+    const matches = isParameter ? pathSegment !== '' : templateSegment === pathSegment
+    if (!matches) {
       return null
+    }
+    if (isParameter) {
+      params[templateSegment.slice(1, -1)] = pathSegment
     }
   }
   return params
