@@ -4,7 +4,6 @@ export default {
     type: 'suggestion',
     docs: {
       description: 'Include or exclude specific function calls inside try/catch blocks',
-      category: 'Best Practices',
       recommended: true
     },
     schema: [
