@@ -42,10 +42,14 @@ function createPersistenceError(reason, status) {
  *
  * @param {Record<string, unknown>} state - The state object to persist. Can include form/session data.
  * @param {string} key - The cache/session key to identify this state.
- * @param {{grantVersion?: unknown, lockToken?: string, failOnError?: boolean, createdAt?: string}} [options] - Optional grant version, lock token to identify who is locking the state, and the creation date to record if this save creates the document.
+ * @param {{grantVersion?: unknown, lockToken?: string, failOnError?: boolean, createdAt?: string, phaseApplication?: PhaseApplication | null}} [options] - Optional grant version, lock token to identify who is locking the state, the creation date to record if this save creates the document, and for a phase application the phase it is saved in and the application it continues.
  * @returns {Promise<boolean>} True only when the backend confirms a successful save; false for a handled failure.
  */
-export async function persistStateToApi(state, key, { lockToken, grantVersion, failOnError = false, createdAt } = {}) {
+export async function persistStateToApi(
+  state,
+  key,
+  { lockToken, grantVersion, failOnError = false, createdAt, phaseApplication } = {}
+) {
   if (!GRANTS_UI_BACKEND_ENDPOINT?.length) {
     if (failOnError) {
       throw createPersistenceError('Backend endpoint is not configured', statusCodes.serviceUnavailable)
@@ -67,7 +71,10 @@ export async function persistStateToApi(state, key, { lockToken, grantVersion, f
     }
   })
 
-  const body = buildStateRequestBody({ sbi, grantCode, grantVersion, state, ...(createdAt && { createdAt }) }, key)
+  const body = buildStateRequestBody(
+    { sbi, grantCode, grantVersion, state, ...(createdAt && { createdAt }), ...phaseApplication },
+    key
+  )
 
   try {
     const response = await fetch(url.href, {
@@ -105,3 +112,7 @@ export async function persistStateToApi(state, key, { lockToken, grantVersion, f
     return false
   }
 }
+
+/**
+ * @import { PhaseApplication } from '../phases/phase-application.js'
+ */

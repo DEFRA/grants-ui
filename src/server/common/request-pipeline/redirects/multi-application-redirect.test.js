@@ -4,6 +4,7 @@ import { multiApplicationRedirect } from './multi-application-redirect.js'
 import { getStateWithDefinition } from '../../helpers/state/state-with-definition-context.js'
 import { listApplicationsFromApi } from '../../helpers/state/fetch-saved-state-helper.js'
 import { getGrantCode } from '../../helpers/grant-code.js'
+import { getPhaseApplication, getReferenceNumber } from '../../helpers/state/get-cache-key-helper.js'
 
 vi.mock('../../helpers/state/state-with-definition-context.js', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -76,6 +77,23 @@ describe('multiApplicationRedirect', () => {
       expect(listApplicationsFromApi).not.toHaveBeenCalled()
       expect(h.redirect).not.toHaveBeenCalled()
     })
+  })
+
+  describe('applications selector routes', () => {
+    it.each(['/test-grant/applications', '/test-grant/applications/REF-1/phase'])(
+      'leaves %s to resolve the application itself, without reading state',
+      async (path) => {
+        getStateWithDefinition.mockResolvedValue(multiGrant())
+        listApplicationsFromApi.mockResolvedValue([{ applicationRef: 'A' }, { applicationRef: 'B' }])
+        const request = makeRequest({ path, method: 'post', routePath: '/{slug}/applications/{referenceNumber}/phase' })
+
+        const result = await multiApplicationRedirect(request, h)
+
+        expect(result).toBe(h.continue)
+        expect(getStateWithDefinition).not.toHaveBeenCalled()
+        expect(h.redirect).not.toHaveBeenCalled()
+      }
+    )
   })
 
   describe('multi-application grant, with a ref', () => {
@@ -190,6 +208,87 @@ describe('multiApplicationRedirect', () => {
 
         await expect(multiApplicationRedirect(request, h)).rejects.toMatchObject({ output: { statusCode: 404 } })
         expect(request.sendAuditEventInBackground).toHaveBeenCalledExactlyOnceWith(unknownReferenceAudit('REF-OLDER'))
+      })
+    })
+
+    describe('a phase application reference', () => {
+      const claimPhaseApplication = { phaseCode: 'claim', originalApplicationRef: 'REF-1' }
+      const defaultApplication = { applicationRef: 'REF-1', previousReferenceNumber: null, phaseCode: null }
+      const claimApplication = { applicationRef: 'CLM-1', previousReferenceNumber: null, ...claimPhaseApplication }
+      const createSession = () => {
+        const session = new Map()
+        return { get: (key) => session.get(key), set: (key, value) => session.set(key, value) }
+      }
+      const makeSessionRequest = (yar, options) => ({ ...makeRequest(options), yar })
+
+      beforeEach(() => {
+        // The backend keeps each phase's state apart: the default phase holds none for a phase application's ref.
+        getStateWithDefinition.mockImplementation(async (request) =>
+          multiGrant(getPhaseApplication(request)?.phaseCode === 'claim' ? { state: { foo: 'bar' } } : null)
+        )
+        listApplicationsFromApi.mockResolvedValue([defaultApplication, claimApplication])
+      })
+
+      it('opens it in its own phase, found among the business applications, without redirecting', async () => {
+        const request = makeSessionRequest(createSession(), {
+          query: { ref: 'CLM-1' },
+          routePath: SUB_PAGE,
+          path: '/test-grant/summary'
+        })
+
+        const result = await multiApplicationRedirect(request, h)
+
+        expect(result).toBe(h.continue)
+        expect(getReferenceNumber(request)).toBe('CLM-1')
+        expect(getPhaseApplication(request)).toEqual(claimPhaseApplication)
+        expect(h.redirect).not.toHaveBeenCalled()
+        expect(request.sendAuditEventInBackground).not.toHaveBeenCalled()
+      })
+
+      it('remembers its phase for the session, so a later request reads that phase without looking it up', async () => {
+        const yar = createSession()
+        await multiApplicationRedirect(makeSessionRequest(yar, { query: { ref: 'CLM-1' } }), h)
+        vi.clearAllMocks()
+        const request = makeSessionRequest(yar, { query: { ref: 'CLM-1' }, routePath: SUB_PAGE, method: 'post' })
+
+        const result = await multiApplicationRedirect(request, h)
+
+        expect(result).toBe(h.continue)
+        expect(getPhaseApplication(request)).toEqual(claimPhaseApplication)
+        expect(getStateWithDefinition).toHaveBeenCalledTimes(1)
+        expect(listApplicationsFromApi).not.toHaveBeenCalled()
+      })
+
+      it('opens the current reference of a phase application returned for amendments in the same phase', async () => {
+        const yar = createSession()
+        await multiApplicationRedirect(makeSessionRequest(yar, { query: { ref: 'CLM-1' } }), h)
+        listApplicationsFromApi.mockResolvedValue([
+          defaultApplication,
+          { ...claimApplication, applicationRef: 'CLM-2', previousReferenceNumber: 'CLM-1' }
+        ])
+        getStateWithDefinition.mockImplementation(async (request) =>
+          multiGrant(getReferenceNumber(request) === 'CLM-2' && getPhaseApplication(request) ? { state: {} } : null)
+        )
+        const request = makeSessionRequest(yar, { query: { ref: 'CLM-1' }, routePath: SUB_PAGE, method: 'post' })
+
+        const result = await multiApplicationRedirect(request, h)
+
+        expect(result).toBe(h.continue)
+        expect(getReferenceNumber(request)).toBe('CLM-2')
+        expect(getPhaseApplication(request)).toEqual(claimPhaseApplication)
+      })
+
+      it('opens a default-phase application in no phase', async () => {
+        getStateWithDefinition.mockImplementation(async (request) =>
+          multiGrant(getPhaseApplication(request) ? null : { state: { foo: 'bar' } })
+        )
+        const request = makeSessionRequest(createSession(), { query: { ref: 'REF-1' } })
+
+        const result = await multiApplicationRedirect(request, h)
+
+        expect(result).toBe(h.continue)
+        expect(getPhaseApplication(request)).toBeNull()
+        expect(listApplicationsFromApi).not.toHaveBeenCalled()
       })
     })
   })

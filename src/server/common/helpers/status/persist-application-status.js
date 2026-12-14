@@ -2,7 +2,13 @@ import { ApplicationStatus } from '../../constants/application-status.js'
 import { getFormsCacheService } from '../forms-cache/forms-cache.js'
 import { updateApplicationStatus } from './update-application-status-helper.js'
 import { mintLockToken } from '../lock/lock-token.js'
-import { getReferenceNumber, getCacheKey, buildSessionKey, setReferenceNumber } from '../state/get-cache-key-helper.js'
+import {
+  getReferenceNumber,
+  getCacheKey,
+  buildSessionKey,
+  getPhaseApplication,
+  setReferenceNumber
+} from '../state/get-cache-key-helper.js'
 import { generateUniqueReference } from '@defra/forms-engine-plugin/engine/referenceNumbers.js'
 import { getGrantVersion } from '../grant-version.js'
 import { getStateWithDefinition, isStoredByReference } from '../state/state-with-definition-context.js'
@@ -49,11 +55,11 @@ export async function persistStatus(request, newStatus, previousStatus, existing
     grantVersion
   })
 
-  await updateApplicationStatus(
-    newStatus,
-    buildSessionKey(cacheKey),
-    /** @type {{ lockToken?: string, grantVersion?: string }} */ ({ lockToken, grantVersion })
-  )
+  await updateApplicationStatus(newStatus, buildSessionKey(cacheKey), {
+    lockToken,
+    grantVersion: /** @type {string} */ (grantVersion),
+    phaseCode: getPhaseApplication(request)?.phaseCode
+  })
 }
 
 /**
@@ -98,7 +104,8 @@ function storedReferenceNumber(request, existingState) {
  * REOPENED. Single-application: keep the answers, drop `$$__referenceNumber`
  * so the forms engine mints a new one on the next load. Multi-application:
  * mint it here, save under the new ref, delete the old document and re-scope
- * the request to the new ref.
+ * the request to the new ref. A phase application stays in its phase, under
+ * the default-phase application it was started from.
  *
  * @param {AnyFormRequest} request
  * @param {FormSubmissionState} existingState
@@ -124,8 +131,9 @@ async function persistReopened(request, existingState) {
     /** @type {string | undefined} */ (request.app.model?.def?.metadata?.referenceNumberPrefix) ?? ''
   )
   const newReferenceNumber = generateUniqueReference(prefix)
-  // The replacement is a new document; it keeps the start date of the one it supersedes.
+  // The replacement is a new document in the same phase; it keeps the start date of the one it supersedes.
   const createdAt = /** @type {string | undefined} */ ((await getStateWithDefinition(request))?.state?.createdAt)
+  const phaseApplication = getPhaseApplication(request)
 
   await cacheService.setState(
     request,
@@ -134,12 +142,12 @@ async function persistReopened(request, existingState) {
     ),
     { createdAt }
   )
-  setReferenceNumber(request, newReferenceNumber)
+  setReferenceNumber(request, newReferenceNumber, phaseApplication)
 
   // Saves only log their failures, so read the new document back before deleting the old one.
   const saved = await cacheService.getState(request)
   if (saved?.$$__referenceNumber !== newReferenceNumber) {
-    setReferenceNumber(request, previousReferenceNumber)
+    setReferenceNumber(request, previousReferenceNumber, phaseApplication)
     throw new ExternalApiError({
       message: 'Reopened application was not saved; keeping the submitted one',
       source: 'persistReopened',
@@ -152,7 +160,7 @@ async function persistReopened(request, existingState) {
   } catch (err) {
     // Both documents are live: undo the reopen so the business keeps its one submitted application.
     await cacheService.clearApplicationState(request, newReferenceNumber)
-    setReferenceNumber(request, previousReferenceNumber)
+    setReferenceNumber(request, previousReferenceNumber, phaseApplication)
     throw err
   }
 }

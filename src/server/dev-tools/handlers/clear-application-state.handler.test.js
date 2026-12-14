@@ -243,6 +243,18 @@ describe('clearApplicationStateHandler', () => {
       expect(clearSavedStateFromApiByContext).toHaveBeenCalledWith(expect.objectContaining({ applicationRef: 'REF-A' }))
     })
 
+    it("deletes a phase application's state in the phase the session remembers for its reference", async () => {
+      const context = { grantCode: 'farm-payments', grantVersion: '2.0.0', applicationRef: 'CLM-1' }
+      const rememberedPhases = { 'CLM-1': { phaseCode: 'claim', originalApplicationRef: 'REF-1' } }
+      mockRequest.yar.get.mockImplementation((key) => (key === YarKeys.PHASE_APPLICATIONS ? rememberedPhases : context))
+
+      await clearApplicationStateHandler(mockRequest, mockH)
+
+      expect(clearSavedStateFromApiByContext).toHaveBeenCalledWith(
+        expect.objectContaining({ applicationRef: 'CLM-1', phaseCode: 'claim' })
+      )
+    })
+
     it('should clear GRANT_APPLICATION_CONTEXT from yar after successful clear', async () => {
       await clearApplicationStateHandler(mockRequest, mockH)
 

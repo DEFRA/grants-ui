@@ -186,6 +186,22 @@ describe('persistStateToApi', () => {
       expect(JSON.parse(fetch.mock.calls[1][1].body)).not.toHaveProperty('createdAt')
     })
 
+    it('saves a phase application in its phase, under the application it continues, and a default-phase one in no phase', async () => {
+      fetch.mockResolvedValue(createMockFetchResponse())
+
+      await persistStateToApi(testState, key, {
+        phaseApplication: { phaseCode: 'claim', originalApplicationRef: 'APP-1' }
+      })
+      await persistStateToApi(testState, key, { phaseApplication: null })
+
+      expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
+        phaseCode: 'claim',
+        originalApplicationRef: 'APP-1'
+      })
+      expect(JSON.parse(fetch.mock.calls[1][1].body)).not.toHaveProperty('phaseCode')
+      expect(JSON.parse(fetch.mock.calls[1][1].body)).not.toHaveProperty('originalApplicationRef')
+    })
+
     it('passes the lockToken to createApiHeadersForGrantsUiBackend', async () => {
       const lockToken = 'LOCK-TOKEN-123'
       fetch.mockResolvedValue({ ok: true, status: 200 })

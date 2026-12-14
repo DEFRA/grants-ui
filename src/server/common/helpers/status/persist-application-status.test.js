@@ -3,7 +3,7 @@ import { updateApplicationStatus } from './update-application-status-helper.js'
 import { ApplicationStatus } from '../../constants/application-status.js'
 import { persistStatus } from './persist-application-status.js'
 import { setupRedirectTest } from '../../request-pipeline/redirects/forms-status-redirect.test-helpers.js'
-import { getCacheKey } from '../state/get-cache-key-helper.js'
+import { getCacheKey, getPhaseApplication } from '../state/get-cache-key-helper.js'
 import { generateUniqueReference } from '@defra/forms-engine-plugin/engine/referenceNumbers.js'
 import { getStateWithDefinition, isStoredByReference } from '../state/state-with-definition-context.js'
 import { mintLockToken } from '../lock/lock-token.js'
@@ -181,6 +181,26 @@ describe('persistStatus', () => {
       await persistStatus(request, REOPENED, SUBMITTED, existingState())
 
       expect(mockCacheService.setState).toHaveBeenCalledWith(request, expect.anything(), { createdAt: undefined })
+    })
+
+    it('REOPENED keeps a phase application in its phase, under the application it continues', async () => {
+      const claimPhaseApplication = { phaseCode: 'claim', originalApplicationRef: 'APP-1' }
+      request.app.phaseApplication = claimPhaseApplication
+      const clearedInPhase = []
+      mockCacheService.clearApplicationState.mockImplementation(async (req, referenceNumber) => {
+        clearedInPhase.push([referenceNumber, getPhaseApplication(req)])
+      })
+
+      await persistStatus(request, REOPENED, SUBMITTED, existingState())
+
+      expect(request.app.referenceNumber).toBe('GLD-NEW-REF')
+      expect(getPhaseApplication(request)).toEqual(claimPhaseApplication)
+      expect(clearedInPhase).toEqual([['GLD-OLD-REF', claimPhaseApplication]])
+      expect(updateApplicationStatus).toHaveBeenCalledWith(
+        REOPENED,
+        '12345:grant-a:GLD-NEW-REF',
+        expect.objectContaining({ phaseCode: 'claim' })
+      )
     })
 
     it('REOPENED refuses to proceed when neither the stored state nor the request carries a reference', async () => {

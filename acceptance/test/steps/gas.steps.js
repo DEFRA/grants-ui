@@ -75,6 +75,18 @@ Then(
   }
 )
 
+Then(
+  'the phase application {string} should be submitted to GAS as part of application {string}',
+  async function (phaseReference, applicationReference) {
+    const request = await Gas.getPhaseApplicationSubmission(transformStepArgument(phaseReference).trim())
+    expect(request).toBeDefined()
+    expect(request.body.json.metadata.clientRef).toEqual(
+      transformStepArgument(applicationReference).trim().toLowerCase()
+    )
+    expect(request.body.json.metadata).not.toHaveProperty('previousClientRef')
+  }
+)
+
 Then('the GAS submission should contain applicant business address', async function (dataTable) {
   if (!referenceNumbers.current) {
     throw new Error('No reference number stored by earlier step')

@@ -7,22 +7,55 @@ export function getPermissionConfig(request) {
 }
 
 /**
- * Finds the page access rule whose `paths` include the current request path.
+ * Finds the page access rule whose `paths` include the given page path.
  *
  * A single form definition can mix journeys (e.g. the application journey and
  * the claims journey) whose pages are governed by different resources, so the
  * matched rule is the anchor for resolving both the required permission and the
- * resource for the current page.
+ * resource for a page.
  *
- * @param {PipelineRequest} request
+ * @param {PermissionConfig | undefined} permissionConfig
+ * @param {string | undefined} pagePath - The page path as the forms engine routes it (`request.params.path`)
  * @returns {PageAccessRule | undefined}
  */
-function getMatchedRule(request) {
-  const permissionConfig = getPermissionConfig(request)
+function findPageAccessRule(permissionConfig, pagePath) {
+  return pagePath === undefined
+    ? undefined
+    : permissionConfig?.pageAccess?.rules?.find((/** @type {PageAccessRule} */ rule) => rule.paths.includes(pagePath))
+}
 
-  return permissionConfig?.pageAccess?.rules?.find((/** @type {PageAccessRule} */ rule) =>
-    rule.paths.includes(request.params.path)
-  )
+/**
+ * The permission a page requires: its matched rule's, else `pageAccess.default`.
+ *
+ * @param {PermissionConfig | undefined} permissionConfig
+ * @param {string | undefined} pagePath
+ * @returns {string | undefined}
+ */
+export function requiredPermissionFor(permissionConfig, pagePath) {
+  return findPageAccessRule(permissionConfig, pagePath)?.permission ?? permissionConfig?.pageAccess?.default
+}
+
+/**
+ * The resource enforced for a page: its matched rule's (so claims journey pages can enforce `csAgreements` while
+ * the rest of the grant enforces `csApplications`), else the top-level `resource`, the grant-wide default.
+ *
+ * @param {PermissionConfig | undefined} permissionConfig
+ * @param {string | undefined} pagePath
+ * @param {string | undefined} slug - The grant, for the error message
+ * @returns {string}
+ */
+export function permissionResourceFor(permissionConfig, pagePath, slug) {
+  if (!permissionConfig) {
+    throw new Error('Permission config missing')
+  }
+
+  const resource = findPageAccessRule(permissionConfig, pagePath)?.resource ?? permissionConfig.resource
+
+  if (!resource) {
+    throw new Error(`Permission enforcement enabled but no resource configured for grant ${slug}`)
+  }
+
+  return resource
 }
 
 /**
@@ -30,36 +63,17 @@ function getMatchedRule(request) {
  * @returns {string | undefined}
  */
 export function getRequiredPermission(request) {
-  const permissionConfig = getPermissionConfig(request)
-
-  return getMatchedRule(request)?.permission ?? permissionConfig?.pageAccess?.default
+  return requiredPermissionFor(getPermissionConfig(request), request.params?.path)
 }
 
 /**
  * Resolves the resource enforced for the current page.
  *
- * The resource is taken from the matched page access rule when present (so
- * claims journey pages can enforce `csAgreements` while the rest of the grant
- * enforces `csApplications`), otherwise it falls back to the top-level
- * `resource`, which acts as the grant-wide default.
- *
  * @param {PipelineRequest} request
  * @returns {string}
  */
 export function getPermissionResource(request) {
-  const permissionConfig = getPermissionConfig(request)
-
-  if (!permissionConfig) {
-    throw new Error('Permission config missing')
-  }
-
-  const resource = getMatchedRule(request)?.resource ?? permissionConfig.resource
-
-  if (!resource) {
-    throw new Error(`Permission enforcement enabled but no resource configured for grant ${request.params.slug}`)
-  }
-
-  return resource
+  return permissionResourceFor(getPermissionConfig(request), request.params?.path, request.params?.slug)
 }
 
 /**
@@ -82,6 +96,7 @@ export function getPermissionResource(request) {
  * @typedef {object} PermissionConfig
  * @property {PageAccess} [pageAccess]
  * @property {string} [resource]
+ * @property {boolean} [enforce] - `false` turns page permission enforcement off
  */
 
 /**

@@ -4,6 +4,7 @@ import { statusCodes } from '../../constants/status-codes.js'
 import { getApplicationStatus } from '../../services/grant-application/grant-application.service.js'
 import { log, LogCodes } from '../../helpers/logging/log.js'
 import {
+  getPhaseApplication,
   getReferenceNumber,
   getCacheKey,
   setReferenceNumber,
@@ -41,8 +42,9 @@ const POST_SUBMISSION_PAGE_STATE_GUARDS = [
  * @typedef {Object} RedirectRule
  * @property {string} fromGrantsStatus - Grants UI status or comma-separated statuses or 'default'
  * @property {string} gasStatus - GAS status or 'default'
- * @property {string} toGrantsStatus - Grants UI status to update to
- * @property {string} toPath - URL path to redirect the user to
+ * @property {string} [toGrantsStatus] - Grants UI status to update to; a `toPhase` rule has none
+ * @property {string} [toPath] - URL path to redirect the user to
+ * @property {string} [toPhase] - Instead of `toPath`, in the default phase's post-submission rules only: the phase a submitted application moves on to. The user is sent to the applications selector, which starts it (or continues the one in progress); the application's status is left unchanged.
  * @property {PreSubmissionRequirement} [requiresAnyItemWithNonEmptyKey] - Pre-submission gate: only redirect to `toPath` when at least one item in the configured collection has a non-empty value at the configured key; otherwise use `incompleteToPath`.
  * @property {string} [incompleteToPath] - Pre-submission fallback destination used when `requiresAnyItemWithNonEmptyKey` is not satisfied. When omitted the pipeline continues without redirecting.
  */
@@ -226,7 +228,8 @@ export function resolvePreSubmissionDestination(rule, state) {
   if (requirement && !hasAnyItemWithNonEmptyKey(getStateValue(state, requirement.collection), requirement.key)) {
     return rule.incompleteToPath ?? null
   }
-  return rule.toPath
+  // Pre-submission rules never start a phase, so they always name a path.
+  return /** @type {string} */ (rule.toPath)
 }
 
 /**
@@ -414,24 +417,27 @@ export function buildRedirectUrl(grantId, path) {
 
 /**
  * Context the agreements service (and the clear-state tool) act on after the
- * user leaves the journey; `applicationRef` scopes a later clear.
+ * user leaves the journey; `applicationRef`, with a phase application's
+ * `phaseCode`, scopes a later clear.
  *
  * @param {AnyFormRequest} request
  * @param {string} grantCode
  * @param {string | number | undefined} grantVersion
  * @param {string} clientRef
- * @returns {{ grantCode: string, grantVersion: string | number | undefined, clientRef: string, sbi: string, applicationRef?: string }}
+ * @returns {{ grantCode: string, grantVersion: string | number | undefined, clientRef: string, sbi: string, applicationRef?: string, phaseCode?: string }}
  */
 function buildGrantApplicationContext(request, grantCode, grantVersion, clientRef) {
   const { sbi } = getCacheKey(request)
   const applicationRef = getReferenceNumber(request)
+  const phaseCode = getPhaseApplication(request)?.phaseCode
 
   return {
     grantCode,
     grantVersion,
     clientRef: clientRef.toLowerCase(),
     sbi,
-    ...(applicationRef && { applicationRef })
+    ...(applicationRef && { applicationRef }),
+    ...(phaseCode && { phaseCode })
   }
 }
 
@@ -440,7 +446,7 @@ function buildGrantApplicationContext(request, grantCode, grantVersion, clientRe
  * selector and the status redirect both decide a withdrawal through this, so they agree on every application.
  *
  * @param {string | undefined} applicationStatus - The application's Grants UI status
- * @param {{ toGrantsStatus: string } | undefined} rule - The post-submission rule matched for its GAS status
+ * @param {{ toGrantsStatus?: string } | undefined} rule - The post-submission rule matched for its GAS status
  * @returns {boolean}
  */
 export function isWithdrawal(applicationStatus, rule) {
@@ -448,8 +454,9 @@ export function isWithdrawal(applicationStatus, rule) {
 }
 
 /**
- * Sends the business to its applications. A withdrawn application of a grant allowing multiple applications is
- * kept and listed as withdrawn, never opened: nothing is persisted and the ref is dropped from the URL.
+ * Sends the business to its applications, persisting nothing and dropping the ref from the URL: a withdrawn
+ * application of a grant allowing multiple applications is kept and listed as withdrawn, never opened, and the
+ * selector starts (or continues) the phase a submitted application's rule moves it on to.
  *
  * @param {AnyFormRequest} request
  * @param {ResponseToolkit} h
@@ -478,7 +485,7 @@ async function excludedPageWithdrawalRedirect(request, h, context, redirectConte
     return h.continue
   }
 
-  const clientRef = resolveClientReference(previousStatus, context)
+  const clientRef = resolveGasClientReference(request, previousStatus, context)
   const gasStatus = await readGasApplicationStatus(request, grantCode, clientRef)
   const rule =
     gasStatus === undefined
@@ -489,7 +496,7 @@ async function excludedPageWithdrawalRedirect(request, h, context, redirectConte
 }
 
 /**
- * @typedef {{ clientRef: string, rule: { toGrantsStatus: string, toPath: string } }} ResolvedPostSubmissionRule
+ * @typedef {{ clientRef: string, rule: RedirectRule }} ResolvedPostSubmissionRule
  */
 
 /**
@@ -506,7 +513,7 @@ async function excludedPageWithdrawalRedirect(request, h, context, redirectConte
  * @throws {Error} If GAS returns an unexpected response or no redirect rule matches.
  */
 async function resolvePostSubmissionRule(request, context, previousStatus, grantCode, grantRedirectRules) {
-  const clientRef = resolveClientReference(previousStatus, context)
+  const clientRef = resolveGasClientReference(request, previousStatus, context)
   const response = await getApplicationStatus(grantCode, clientRef.toLowerCase(), request)
   const { status: gasStatus } = await response.json()
   const postSubmissionRules = grantRedirectRules?.postSubmission ?? []
@@ -565,13 +572,21 @@ async function handlePostSubmission(request, h, context, redirectContext, { clie
     return redirectToApplications(request, h, grantId)
   }
 
+  // A rule moving a submitted application on to a phase changes nothing here: the selector starts the phase, or
+  // continues the one in progress.
+  if (rule.toPhase) {
+    return redirectToApplications(request, h, grantId)
+  }
+
+  // Every other post-submission rule names a status and a path.
+  const { toGrantsStatus, toPath } = /** @type {{ toGrantsStatus: string, toPath: string }} */ (rule)
   const refBefore = getReferenceNumber(request)
-  await persistStatus(request, rule.toGrantsStatus, previousStatus, context.state)
+  await persistStatus(request, toGrantsStatus, previousStatus, context.state)
   // A reopen or withdrawal changes the ref; the URL must change with it even if the path does not.
   const refChanged = getReferenceNumber(request) !== refBefore
 
-  const isAgreementsRedirect = rule.toPath === agreements.get('baseUrl')
-  const redirectUrl = isAgreementsRedirect ? rule.toPath : buildRedirectUrl(grantId, rule.toPath)
+  const isAgreementsRedirect = toPath === agreements.get('baseUrl')
+  const redirectUrl = isAgreementsRedirect ? toPath : buildRedirectUrl(grantId, toPath)
 
   request.yar.set(
     YarKeys.GRANT_APPLICATION_CONTEXT,
@@ -588,7 +603,7 @@ async function handlePostSubmission(request, h, context, redirectContext, { clie
   // rules (e.g. REOPENED -> REOPENED) and bounce the user off the page the status change sent them to.
   // The marker is consumed on the next request; a later return to the service (a fresh evaluation with
   // no marker) then correctly applies the steady-state rule.
-  const isStatusChange = rule.toGrantsStatus !== previousStatus
+  const isStatusChange = toGrantsStatus !== previousStatus
   if (isStatusChange) {
     request.yar.set(YarKeys.STATUS_CHANGE_REDIRECT, statusChangeMarker(request, redirectUrl))
   }
@@ -629,8 +644,9 @@ function handlePostSubmissionError(err, request, h, context, grantId, grantCode,
     request
   )
 
+  // Only a SUBMITTED application's rule may start a phase, so the default fallback always names a path.
   const fallbackRule = mapStatusToUrl('default', 'default', grantRedirectRules?.postSubmission ?? [])
-  const fallbackUrl = buildRedirectUrl(grantId, fallbackRule.toPath)
+  const fallbackUrl = buildRedirectUrl(grantId, /** @type {string} */ (fallbackRule.toPath))
 
   return request.path === fallbackUrl ? h.continue : h.redirect(fallbackUrl).takeover()
 }
@@ -825,15 +841,19 @@ async function handleReturningClaimWindow(request, h, context, redirectContext) 
   const { grantId, grantCode, grantRedirectRules } = redirectContext
   const postSubmissionRules = grantRedirectRules?.postSubmission ?? []
 
-  const clientRef = resolveClientReference(ApplicationStatus.CLAIM_SUBMITTED, context)
+  const clientRef = resolveGasClientReference(request, ApplicationStatus.CLAIM_SUBMITTED, context)
   const gasStatus = await readGasApplicationStatus(request, grantCode, clientRef)
   if (gasStatus === undefined) {
     return undefined
   }
 
+  /** @type {{ toGrantsStatus: string, toPath: string }} */
   let rule
   try {
-    rule = mapStatusToUrl(ApplicationStatus.CLAIM_SUBMITTED, gasStatus, postSubmissionRules)
+    // Claim rules never start a phase (only a SUBMITTED application's rule may), so they name a status and a path.
+    rule = /** @type {{ toGrantsStatus: string, toPath: string }} */ (
+      mapStatusToUrl(ApplicationStatus.CLAIM_SUBMITTED, gasStatus, postSubmissionRules)
+    )
   } catch {
     return undefined
   }
@@ -891,7 +911,8 @@ function navigateClaimJourney(request, h, redirectContext, previousStatus, postS
     return h.continue
   }
 
-  const startPath = startRule.toPath
+  // Claim rules never start a phase (only a SUBMITTED application's rule may), so they name a path.
+  const startPath = /** @type {string} */ (startRule.toPath)
 
   if (isAtOrAfterJourneyStartPage(request, grantId, startPath)) {
     return h.continue
@@ -1043,6 +1064,20 @@ export function resolveClientReference(previousStatus, context) {
   }
 
   return context.referenceNumber
+}
+
+/**
+ * The client reference GAS knows the request's application by. A phase application is part of its default-phase
+ * application in GAS, so GAS is read by that application's reference; any other application by the reference
+ * {@link resolveClientReference} gives.
+ *
+ * @param {AnyRequest} request - The Hapi request object.
+ * @param {string} previousStatus - The last known Grants UI application status.
+ * @param {FormContext} context - The request context containing reference information.
+ * @returns {string}
+ */
+function resolveGasClientReference(request, previousStatus, context) {
+  return getPhaseApplication(request)?.originalApplicationRef ?? resolveClientReference(previousStatus, context)
 }
 
 /**

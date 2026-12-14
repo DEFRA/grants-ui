@@ -11,13 +11,17 @@ const GRANTS_UI_BACKEND_ENDPOINT = config.get('session.cache.apiEndpoint')
  *
  * @param {string} applicationStatus - The new application status to persist.
  * @param {string} key - The session key in `sbi:grantCode` or `sbi:grantCode:referenceNumber` form.
- * @param {{ lockToken?: string, grantVersion?: string | number }} options - Lock token and grant version.
+ * @param {{ lockToken?: string, grantVersion?: string | number, phaseCode?: string }} options - Lock token, grant version and, for a phase application, its phase.
  * @returns {Promise<void>} Resolves once the update request completes.
  */
 export async function updateApplicationStatus(
   applicationStatus,
   key,
-  { lockToken, grantVersion } = /** @type {{ lockToken?: string, grantVersion?: string | number }} */ ({})
+  {
+    lockToken,
+    grantVersion,
+    phaseCode
+  } = /** @type {{ lockToken?: string, grantVersion?: string | number, phaseCode?: string }} */ ({})
 ) {
   if (!GRANTS_UI_BACKEND_ENDPOINT?.length) {
     return
@@ -30,6 +34,9 @@ export async function updateApplicationStatus(
   const { sbi, grantCode, referenceNumber } = parseSessionKey(key)
 
   const url = new URL(`/state/${sbi}/${grantCode}/${grantVersion}`, GRANTS_UI_BACKEND_ENDPOINT)
+  if (phaseCode) {
+    url.searchParams.set('phaseCode', phaseCode)
+  }
 
   log(LogCodes.SYSTEM.EXTERNAL_API_CALL_DEBUG, {
     method: 'PATCH',

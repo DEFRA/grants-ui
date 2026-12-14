@@ -29,9 +29,10 @@ function logApiError(logCode = LogCodes.SYSTEM.EXTERNAL_API_ERROR) {
  * Constructs the endpoint URL for the state API based on the session key
  * @param {string} key - The session key (`sbi:grantCode` or `sbi:grantCode:referenceNumber`)
  * @param {string | number} grantVersion - The grant definition version
+ * @param {string} [phaseCode] - The phase whose state to address; the default phase's when omitted
  * @returns {string}
  */
-function getEndpoint(key, grantVersion) {
+function getEndpoint(key, grantVersion, phaseCode) {
   const { sbi, grantCode, referenceNumber } = parseSessionKey(key)
   const url = new URL('/state/', GRANTS_UI_BACKEND_ENDPOINT)
   url.searchParams.set('sbi', sbi)
@@ -39,6 +40,9 @@ function getEndpoint(key, grantVersion) {
   url.searchParams.set('grantVersion', /** @type {string} */ (grantVersion))
   if (referenceNumber) {
     url.searchParams.set('applicationRef', referenceNumber)
+  }
+  if (phaseCode) {
+    url.searchParams.set('phaseCode', phaseCode)
   }
   return url.href
 }
@@ -48,10 +52,10 @@ function getEndpoint(key, grantVersion) {
  * @param {string} key - The session key
  * @param {string} method - HTTP method (GET or DELETE)
  * @param {AnyRequest} request - The request object
- * @param {{lockToken?: string, grantVersion?: string | number}} [options]
+ * @param {{lockToken?: string, grantVersion?: string | number, phaseCode?: string}} [options]
  * @returns {Promise<Record<string, unknown>|null>} The response JSON or null
  */
-async function callStateApi(key, method, request, { lockToken, grantVersion } = {}) {
+async function callStateApi(key, method, request, { lockToken, grantVersion, phaseCode } = {}) {
   const logDebug = logApiError(LogCodes.SYSTEM.EXTERNAL_API_CALL_DEBUG)
   const logError = logApiError()
   // Prefer an explicitly resolved version (e.g. the backend-resolved active
@@ -62,7 +66,7 @@ async function callStateApi(key, method, request, { lockToken, grantVersion } = 
   }
 
   let response
-  const endpoint = getEndpoint(key, resolvedVersion)
+  const endpoint = getEndpoint(key, resolvedVersion, phaseCode)
 
   logDebug(request, {
     method,
@@ -107,14 +111,20 @@ async function callStateApi(key, method, request, { lockToken, grantVersion } = 
  * via `POST /state/with-definition`.
  *
  * The backend resolves the active grant version itself, so this read does not
- * need a `grantVersion` (the lock token is minted without one).
+ * need a `grantVersion` (the lock token is minted without one). A read that
+ * only wants the saved state leaves the definition out (`includeDefinition: false`).
+ * A phase application's state, and its phase's definition, are read by its `phaseCode`.
  *
  * @param {string} key - The session key (`sbi:grantCode` or `sbi:grantCode:referenceNumber`)
  * @param {AnyRequest} request - The request object
- * @param {{lockToken?: string}} [options]
+ * @param {{lockToken?: string, includeDefinition?: boolean, phaseCode?: string}} [options]
  * @returns {Promise<StateWithDefinitionEnvelope | null>} The envelope, or `null` on 404 / unconfigured backend
  */
-export async function fetchStateWithDefinitionFromApi(key, request, { lockToken } = {}) {
+export async function fetchStateWithDefinitionFromApi(
+  key,
+  request,
+  { lockToken, includeDefinition = true, phaseCode } = {}
+) {
   if (!GRANTS_UI_BACKEND_ENDPOINT?.length) {
     return null
   }
@@ -123,7 +133,11 @@ export async function fetchStateWithDefinitionFromApi(key, request, { lockToken 
   const logError = logApiError()
   const { sbi, grantCode, referenceNumber } = parseSessionKey(key)
   const method = 'POST'
-  const endpoint = new URL('/state/with-definition', GRANTS_UI_BACKEND_ENDPOINT).href
+  const url = new URL('/state/with-definition', GRANTS_UI_BACKEND_ENDPOINT)
+  if (phaseCode) {
+    url.searchParams.set('phaseCode', phaseCode)
+  }
+  const endpoint = url.href
 
   logDebug(request, { method, endpoint, identity: key })
 
@@ -135,7 +149,7 @@ export async function fetchStateWithDefinitionFromApi(key, request, { lockToken 
       body: JSON.stringify({
         sbi,
         grantCode,
-        includeDefinition: true,
+        includeDefinition,
         applicationRef: referenceNumber
       })
     })
@@ -169,10 +183,10 @@ export async function fetchStateWithDefinitionFromApi(key, request, { lockToken 
 /**
  * @param {string} key - The session key (`sbi:grantCode` or `sbi:grantCode:referenceNumber`)
  * @param {AnyRequest} request
- * @param {{lockToken?: string, grantVersion?: string | number}} [options]
+ * @param {{lockToken?: string, grantVersion?: string | number, phaseCode?: string}} [options]
  */
-export async function clearSavedStateFromApi(key, request, { lockToken, grantVersion } = {}) {
-  return callStateApi(key, 'DELETE', request, { lockToken, grantVersion })
+export async function clearSavedStateFromApi(key, request, { lockToken, grantVersion, phaseCode } = {}) {
+  return callStateApi(key, 'DELETE', request, { lockToken, grantVersion, phaseCode })
 }
 
 /**
@@ -185,7 +199,7 @@ export async function clearSavedStateFromApi(key, request, { lockToken, grantVer
  * `allowlist.client.js`) and rejects a caller-supplied `sbi` with a 400.
  *
  * @param {{ crn: string, sbi: string, grantCode: string }} params
- * @returns {Promise<{ applicationRef: string, grantVersion: string, createdAt: string, updatedAt: string, applicationStatus: string | null, submittedAt: string | null, previousReferenceNumber: string | null, pinnedMajor?: number | null }[]>}
+ * @returns {Promise<ApplicationSummary[]>}
  *   An empty array when the backend is unconfigured or returns no applications.
  */
 export async function listApplicationsFromApi({ crn, sbi, grantCode }) {
@@ -211,21 +225,26 @@ export async function listApplicationsFromApi({ crn, sbi, grantCode }) {
   }
 
   const json = await response.json()
-  return /** @type {{ applications: { applicationRef: string, grantVersion: string, createdAt: string, updatedAt: string, applicationStatus: string | null, submittedAt: string | null, previousReferenceNumber: string | null, pinnedMajor?: number | null }[] }} */ (
-    json
-  ).applications
+  return /** @type {{ applications: ApplicationSummary[] }} */ (json).applications
 }
 
 /**
  * Deletes the state document for a specific grant by sbi, grantCode and grantVersion.
  * Used when the request has no form model (e.g. clearing state from the agreements proxy page).
  *
- * `applicationRef` scopes the delete to one application.
+ * `applicationRef` scopes the delete to one application, and `phaseCode` to the phase it belongs to.
  *
- * @param {{ sbi: string, grantCode: string, grantVersion: string | number, lockToken: string, applicationRef?: string }} params
+ * @param {{ sbi: string, grantCode: string, grantVersion: string | number, lockToken: string, applicationRef?: string, phaseCode?: string }} params
  * @returns {Promise<void>}
  */
-export async function clearSavedStateFromApiByContext({ sbi, grantCode, grantVersion, lockToken, applicationRef }) {
+export async function clearSavedStateFromApiByContext({
+  sbi,
+  grantCode,
+  grantVersion,
+  lockToken,
+  applicationRef,
+  phaseCode
+}) {
   if (!GRANTS_UI_BACKEND_ENDPOINT?.length) {
     return
   }
@@ -236,6 +255,9 @@ export async function clearSavedStateFromApiByContext({ sbi, grantCode, grantVer
   url.searchParams.set('grantVersion', String(grantVersion))
   if (applicationRef) {
     url.searchParams.set('applicationRef', applicationRef)
+  }
+  if (phaseCode) {
+    url.searchParams.set('phaseCode', phaseCode)
   }
 
   const response = await fetch(url.href, {
@@ -255,6 +277,22 @@ export async function clearSavedStateFromApiByContext({ sbi, grantCode, grantVer
  */
 
 /**
+ * An application the business holds for a grant, as `GET /applications` lists it.
+ *
+ * @typedef {object} ApplicationSummary
+ * @property {string} applicationRef
+ * @property {string} grantVersion
+ * @property {string} createdAt
+ * @property {string} updatedAt
+ * @property {string | null} applicationStatus
+ * @property {string | null} submittedAt
+ * @property {string | null} previousReferenceNumber
+ * @property {number | null} [pinnedMajor]
+ * @property {string | null} [phaseCode] - The phase the application belongs to; null for the default phase
+ * @property {string | null} [originalApplicationRef] - For a phase application, the application it continues
+ */
+
+/**
  * The saved-state document as persisted in grants-ui-backend (Mongo).
  *
  * This is the *full* document, not the bare form state: the actual form
@@ -270,6 +308,8 @@ export async function clearSavedStateFromApiByContext({ sbi, grantCode, grantVer
  * @property {string} [applicationRef] - The application's reference (stamped on every document)
  * @property {string} [createdAt] - When the document was created: the application's start date
  * @property {boolean} [allowMultipleApplications] - Whether the backend keys this document by `applicationRef` rather than version
+ * @property {string | null} [phaseCode] - The phase the application belongs to; absent for the default phase
+ * @property {string | null} [originalApplicationRef] - For a phase application, the application it continues
  * @property {Record<string, unknown>} [state] - The actual saved form state
  */
 
@@ -285,6 +325,7 @@ export async function clearSavedStateFromApiByContext({ sbi, grantCode, grantVer
  * @typedef {object} DefinitionDocument
  * @property {string} [grantCode]
  * @property {boolean} [allowMultipleApplications] - Hoisted by the backend from the definition's metadata
+ * @property {string | null} [phaseCode] - The phase this definition serves; absent for the default phase
  * @property {number} [major]
  * @property {number} [minor]
  * @property {number} [patch]
@@ -311,16 +352,20 @@ export async function clearSavedStateFromApiByContext({ sbi, grantCode, grantVer
 
 /**
  * Read the latest active definition without application state or a lock-owner token:
- * the grant's latest overall, or the latest within `major` when given.
+ * the grant's latest overall, or the latest within `major` when given. `phaseCode` reads
+ * that phase's definition instead of the default phase's.
  * @param {string} grantCode
- * @param {{ major?: number }} [options]
+ * @param {{ major?: number, phaseCode?: string }} [options]
  * @returns {Promise<StateWithDefinitionEnvelope['definition']|null>}
  */
-export async function fetchLatestDefinitionFromApi(grantCode, { major } = {}) {
+export async function fetchLatestDefinitionFromApi(grantCode, { major, phaseCode } = {}) {
   if (!GRANTS_UI_BACKEND_ENDPOINT?.length) {
     return null
   }
-  const url = new URL(`/definitions/${encodeURIComponent(grantCode)}`, GRANTS_UI_BACKEND_ENDPOINT)
+  const path = phaseCode
+    ? `/definitions/${encodeURIComponent(grantCode)}/${encodeURIComponent(phaseCode)}`
+    : `/definitions/${encodeURIComponent(grantCode)}`
+  const url = new URL(path, GRANTS_UI_BACKEND_ENDPOINT)
   if (major !== undefined) {
     url.searchParams.set('major', String(major))
   }

@@ -84,6 +84,31 @@ describe('agreements user context JWT - real signing', () => {
     })
   })
 
+  test('a ?ref= naming a phase application gives the agreements service the application it continues, as GAS knows it', async () => {
+    listApplicationsFromApi.mockResolvedValue([
+      { applicationRef: 'GLD-ABC-123', grantVersion: '1.0.0', phaseCode: null, originalApplicationRef: null },
+      {
+        applicationRef: 'CLM-ABC-123',
+        grantVersion: '1.0.0',
+        phaseCode: 'claim',
+        originalApplicationRef: 'GLD-ABC-123'
+      }
+    ])
+    mockRequest.query = { ref: 'CLM-ABC-123' }
+
+    const payload = jwt.decode(await signedToken())
+
+    expect(payload.clientRef).toBe('gld-abc-123')
+    expect(mockRequest.yar.set).toHaveBeenCalledWith('grantApplicationContext', {
+      grantCode: 'farm-payments',
+      grantVersion: '1.0.0',
+      clientRef: 'gld-abc-123',
+      sbi: SBI,
+      applicationRef: 'CLM-ABC-123',
+      phaseCode: 'claim'
+    })
+  })
+
   test('a ?grant= with the ref names the grant the application is looked up under', async () => {
     mockRequest.query = { grant: 'woodland', ref: 'GLD-ABC-123' }
 

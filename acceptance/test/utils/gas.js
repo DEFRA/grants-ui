@@ -14,6 +14,14 @@ class Gas {
     return requests.find((r) => r.body.json.metadata.clientRef === referenceNumber.toLowerCase())
   }
 
+  async getPhaseApplicationSubmission(phaseReferenceNumber) {
+    const client = mockServerClient(process.env.MOCKSERVER_HOST, process.env.MOCKSERVER_PORT)
+    const requests = await client.retrieveRecordedRequests({
+      path: '/grants/[^/]+/applications'
+    })
+    return requests.find((r) => r.body.json.metadata.clientPhaseRef === phaseReferenceNumber.toLowerCase())
+  }
+
   async getClaimSubmission(referenceNumber, claimNumber) {
     const client = mockServerClient(process.env.MOCKSERVER_HOST, process.env.MOCKSERVER_PORT)
     const requests = await client.retrieveRecordedRequests({

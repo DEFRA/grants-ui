@@ -108,8 +108,9 @@ Then('(the user )should see the following applications', async function (dataTab
     trs.map((tr) => {
       const reference = tr.querySelector('th').textContent.trim()
       const status = tr.querySelector('.govuk-tag').textContent.trim()
-      // Only a withdrawn application offers no action; every other row must link.
-      const action = status === 'Withdrawn' ? '' : tr.querySelector('a').textContent.replace(reference, '').trim()
+      // Only a withdrawn application offers no action; every other row links, or offers a button to start a phase.
+      const control = tr.querySelector('a, button')
+      const action = status === 'Withdrawn' ? '' : control.textContent.replace(reference, '').trim()
       return { reference: reference.toUpperCase(), status, action }
     })
   )

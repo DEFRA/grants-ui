@@ -55,12 +55,14 @@ export const REFERENCE_NUMBER_PATTERN = /^[A-Z0-9-]+$/i
 
 /**
  * Re-scopes the request to another application (or none): updates the stash,
- * drops `ref` from the query and forgets the memoised state envelope.
+ * drops `ref` from the query, records the phase application it is (none for a
+ * default-phase application) and forgets the memoised state envelope.
  *
  * @param {{ app?: unknown, query?: unknown }} request
  * @param {string} [ref]
+ * @param {PhaseApplication | null} [phaseApplication]
  */
-export function setReferenceNumber(request, ref) {
+export function setReferenceNumber(request, ref, phaseApplication = null) {
   const mutableRequest = /** @type {{ query?: Record<string, unknown>, app: Record<string, unknown> }} */ (
     /** @type {unknown} */ (request)
   )
@@ -72,12 +74,30 @@ export function setReferenceNumber(request, ref) {
     delete mutableRequest.app.referenceNumber
   }
 
+  if (ref && phaseApplication) {
+    mutableRequest.app.phaseApplication = phaseApplication
+  } else {
+    delete mutableRequest.app.phaseApplication
+  }
+
   if (mutableRequest.query && 'ref' in mutableRequest.query) {
     mutableRequest.query = { ...mutableRequest.query }
     delete mutableRequest.query.ref
   }
 
   delete mutableRequest.app.stateWithDefinition
+}
+
+/**
+ * The phase application the request is scoped to (see {@link setReferenceNumber}); null for a default-phase
+ * application. The backend keeps each phase's state apart, so every read and write of the application's state
+ * names its phase.
+ *
+ * @param {{ app?: unknown }} request
+ * @returns {PhaseApplication | null}
+ */
+export function getPhaseApplication(request) {
+  return /** @type {{ phaseApplication?: PhaseApplication } | undefined} */ (request.app)?.phaseApplication ?? null
 }
 
 /**
@@ -157,3 +177,7 @@ export function parseSessionKey(sessionKey) {
 
   return referenceNumber ? { sbi, grantCode, referenceNumber } : { sbi, grantCode }
 }
+
+/**
+ * @import { PhaseApplication } from '../phases/phase-application.js'
+ */

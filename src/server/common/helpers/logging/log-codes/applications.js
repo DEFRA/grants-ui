@@ -12,5 +12,15 @@ export const APPLICATIONS = {
     level: 'info',
     messageFunc: (details) =>
       `Applications listed without a pinned grant major; read under the latest definition's rules: grantCode=${details.grantCode}, applications=${details.applicationRefs}`
+  },
+  PHASE_STARTED: {
+    level: 'info',
+    messageFunc: (details) =>
+      `Phase application started: grantCode=${details.grantCode}, phaseCode=${details.phaseCode}, originalApplicationRef=${details.originalApplicationRef}, referenceNumber=${details.referenceNumber}`
+  },
+  PHASE_DEFINITION_UNAVAILABLE: {
+    level: 'warn',
+    messageFunc: (details) =>
+      `No readable definition for a phase on the applications page; showing the phase code instead: grantCode=${details.grantCode}, phaseCode=${details.phaseCode}, reason=${details.errorMessage}`
   }
 }

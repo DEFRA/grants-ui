@@ -1,6 +1,6 @@
 import { rememberMultipleApplications } from '../definition/multiple-applications-cache.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { getCacheKey, buildSessionKey } from './get-cache-key-helper.js'
+import { getCacheKey, buildSessionKey, getPhaseApplication } from './get-cache-key-helper.js'
 import { fetchStateWithDefinitionFromApi } from './fetch-saved-state-helper.js'
 import { mintLockToken } from '../lock/lock-token.js'
 
@@ -111,7 +111,8 @@ function buildReadLockToken(request) {
  * Fetches the combined `{ definition, state, upgraded, ... }` envelope from the
  * backend exactly once per request, memoising the in-flight promise on
  * `request.app.stateWithDefinition`. Concurrent callers within the same request
- * (the definition-load path and `getState`) share the single network call.
+ * (the definition-load path and `getState`) share the single network call. A
+ * request scoped to a phase application reads that phase's state and definition.
  *
  * @param {AnyRequest} request
  * @returns {Promise<StateWithDefinitionEnvelope | null>}
@@ -124,7 +125,8 @@ export function getStateWithDefinition(request) {
     const key = buildSessionKey(cacheKey)
 
     app.stateWithDefinition = fetchStateWithDefinitionFromApi(key, request, {
-      lockToken: buildReadLockToken(request)
+      lockToken: buildReadLockToken(request),
+      phaseCode: getPhaseApplication(request)?.phaseCode
     }).then((envelope) => {
       rememberMultipleApplications(cacheKey.grantCode, envelope?.definition)
       return envelope

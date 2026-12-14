@@ -1,0 +1,91 @@
+engine: V2
+name: Example Grant With Multiple Applications claim
+metadata:
+  id: eec70991-9842-4e1c-9e87-719c790ce241
+  surveyLabel: Example grant with multiple applications claim
+  phase: public-beta
+  enabledInProd: false
+  allowMultipleApplications: true
+  # Names the phase on the applications page: "Start claim", "Continue claim", "View claim"
+  shortName: claim
+  referenceNumberPrefix: CLM
+  # A new claim is pre-populated from the submitted application it continues
+  phaseInitialisation:
+    mappings:
+      - from: { phase: default, answer: applicationName }
+        to: { answer: applicationName }
+  grantRedirectRules:
+    excludedPaths: ['print-submitted-application']
+    # GAS reports the status of the application a claim is part of, so a claim declares its own rules
+    postSubmission:
+      - fromGrantsStatus: default
+        gasStatus: default
+        toGrantsStatus: SUBMITTED
+        toPath: /confirmation
+  permissions:
+    enforce: false
+pages:
+  - title: Claim for your application
+    path: /start
+    components:
+      - name: claimInfo
+        title: Html
+        type: Html
+        content: <p class="govuk-body">This claim is the next phase of a submitted application. It has its own reference number and answers, and starts with answers copied from the application. It is sent to GAS as part of that application.</p>
+        id: 601ebc1e-f8eb-4a0d-85cd-0df7d5e458db
+      - name: applicationName
+        title: Application name
+        type: TextField
+        hint: Copied from the application this claim is for
+        options:
+          required: true
+          customValidationMessages:
+            string.empty: Enter a name for this application
+        schema:
+          max: 100
+        shortDescription: Application name
+        id: ffa9106c-fa02-44da-a2d3-5292874e0c5e
+      - name: claimAmount
+        title: Amount to claim
+        type: NumberField
+        hint: In pounds, for example 250
+        options:
+          required: true
+          prefix: '£'
+        schema:
+          min: 1
+          max: 100000
+        shortDescription: Amount to claim
+        id: 0a645399-b79b-4c3b-af62-fd2fad9b5371
+    id: 9ba488bf-b1c3-42ee-b0f4-c3727a4eaef5
+  - title: Check your answers
+    path: /summary
+    controller: CheckResponsesPageController
+    id: bc88f0c1-c7fb-4062-8bf5-66011a0c571d
+  - title: Confirm and send
+    path: /declaration
+    controller: DeclarationPageController
+    id: dfc9c712-9f7d-4863-883e-6204bebe561f
+  - title: Confirmation
+    path: /confirmation
+    controller: ConfirmationPageController
+    id: 1bfc48d8-6922-469b-bc9c-06d670c7ec3a
+    config:
+      panelTitle: 'Claim submitted'
+      panelText: 'Your reference number'
+    components:
+      - name: confirmationContent
+        id: 72810f41-a94c-4354-9725-49b781c1a7a9
+        type: Html
+        content: |
+          <p class="govuk-body">This is an example claim with no real next steps. Open the grant again without a reference to see the application this claim is for.</p>
+
+          <p class="govuk-body"><a class="govuk-link" href="/{{SLUG}}/print-submitted-application" target="_blank">View / Print submitted claim (opens in new tab)</a></p>
+  - title: PrintSubmittedApplication
+    path: /print-submitted-application
+    controller: PrintSubmittedApplicationController
+    id: 3d0f6a2c-1e4b-4c7d-9a8e-5f6b7c8d9e01
+sections: []
+lists: []
+conditions: []
+schema: 2

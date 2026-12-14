@@ -48,7 +48,23 @@
                   {{ govukTag({ text: application.statusText, classes: application.statusClasses }) }}
                 </td>
                 <td class="govuk-table__cell">
-                  {% if application.href %}
+                  {% if application.startPhaseAction %}
+                    {% set startPhaseLabel %}
+                      {{ application.actionText }}<span class="govuk-visually-hidden">
+                        {{ application.referenceNumber }}</span
+                      >
+                    {% endset %}
+                    <form method="post" action="{{ application.startPhaseAction }}" novalidate>
+                      <input type="hidden" name="crumb" value="{{ crumb }}" />
+                      {{
+                        govukButton({
+                          html: startPhaseLabel,
+                          classes: "govuk-button--secondary govuk-!-margin-bottom-0",
+                          preventDoubleClick: true
+                        })
+                      }}
+                    </form>
+                  {% elif application.href %}
                     <a class="govuk-link" href="{{ application.href }}"
                       >{{ application.actionText }}<span class="govuk-visually-hidden">
                         {{ application.referenceNumber }}</span

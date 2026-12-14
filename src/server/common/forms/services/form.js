@@ -12,6 +12,8 @@ import {
   resolveVersion
 } from '~/src/server/common/helpers/state/state-with-definition-context.js'
 import { validateNumberFormats } from '../validate-number-formats.js'
+import { validatePhaseConfig } from '../validate-phase-config.js'
+import { DEFAULT_PHASE } from '~/src/server/common/helpers/phases/phase-application.js'
 
 /** @type {Promise<SharedRedirectRules> | null} */
 let sharedRedirectRules = null
@@ -152,6 +154,7 @@ async function resolveBackendDefinition(slug, sharedRules) {
 
   hoistPageConfig(definition)
   configureFormDefinition(definition)
+  validatePhaseConfig(definition, body.definition?.phaseCode)
 
   const meta = /** @type {Record<string, unknown>} */ (definition.metadata ??= {})
   meta.grantRedirectRules = mergeGrantRedirectRules(
@@ -160,6 +163,22 @@ async function resolveBackendDefinition(slug, sharedRules) {
   )
 
   return definition
+}
+
+/**
+ * The id the forms engine caches the model it builds from a definition document under. The engine keys its model
+ * cache by this id (with the form state) and only rebuilds an entry when `updatedAt` changes, so every definition
+ * one slug serves - the default phase and each other phase, in each version - needs an id of its own: two
+ * definitions sharing one would be served for each other.
+ *
+ * @param {string} slug
+ * @param {DefinitionDocument | undefined} document
+ * @returns {string}
+ */
+function definitionModelId(slug, document) {
+  const phaseCode = document?.phaseCode ?? DEFAULT_PHASE
+  const version = [document?.major, document?.minor, document?.patch]
+  return version.every(Number.isInteger) ? `${slug}~${phaseCode}~${version.join('.')}` : `${slug}~${phaseCode}`
 }
 
 /**
@@ -192,7 +211,7 @@ function buildServiceInterface(sharedRules) {
 
       return {
         ...metadata,
-        id: slug,
+        id: definitionModelId(slug, definitionDoc),
         slug,
         title: definition.name ?? slug,
         metadata: { ...definition.metadata, version },
@@ -203,9 +222,9 @@ function buildServiceInterface(sharedRules) {
     },
 
     /**
-     * The engine calls this with the `id` it got from `getFormMetadata`, which
-     * is always the slug for backend-sourced forms — so the id is resolved
-     * directly, with no reverse lookup.
+     * The engine calls this with the `id` it got from `getFormMetadata`. The
+     * definition for that id is the one the request's combined backend read
+     * returned, so it is resolved from the request, with no lookup by id.
      * @param {string} id
      * @param {import('@defra/forms-engine-plugin/types').FormStatus} _state
      */
@@ -231,6 +250,7 @@ export const formsService = async () => {
 
 /**
  * @import { FormDefinition } from '@defra/forms-model'
+ * @import { DefinitionDocument } from '~/src/server/common/helpers/state/fetch-saved-state-helper.js'
  */
 
 /**

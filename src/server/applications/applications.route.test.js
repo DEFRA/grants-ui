@@ -1,4 +1,4 @@
-import { it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { listApplicationsRoute, startApplicationRoute } from './applications.route.js'
 import {
   fetchLatestDefinitionFromApi,
@@ -441,4 +441,159 @@ it('lists a submitted application GAS has withdrawn as withdrawn with no action,
     })
   )
   expect(cache.setState).not.toHaveBeenCalled()
+})
+
+describe('phases', () => {
+  const startsClaim = { fromGrantsStatus: 'SUBMITTED', gasStatus: 'AGREEMENT_ACCEPTED', toPhase: 'claim' }
+  const claimDefinition = {
+    phaseCode: 'claim',
+    major: 1,
+    definition: { name: 'Test grant claim', metadata: { shortName: 'Claim' } }
+  }
+  const submitted = {
+    applicationRef: 'REF-1',
+    applicationStatus: 'SUBMITTED',
+    pinnedMajor: 1,
+    submittedAt: '2026-03-01T12:00:00Z'
+  }
+  const claim = (applicationRef, applicationStatus, submittedAt = null) => ({
+    applicationRef,
+    applicationStatus,
+    submittedAt,
+    pinnedMajor: 3,
+    phaseCode: 'claim',
+    originalApplicationRef: 'REF-1'
+  })
+  const phaseDefinitionReads = () => fetchLatestDefinitionFromApi.mock.calls.filter(([, options]) => options?.phaseCode)
+  const rows = () => h.view.mock.calls[0][1].applications
+
+  beforeEach(() => {
+    getRoutingDefinition.mockResolvedValue({
+      definition: {
+        major: 1,
+        definition: {
+          ...definition,
+          metadata: {
+            ...definition.metadata,
+            grantRedirectRules: { postSubmission: [startsClaim, ...sharedRedirectRules.postSubmission] }
+          }
+        }
+      }
+    })
+    fetchLatestDefinitionFromApi.mockImplementation(async (_grantCode, { phaseCode } = {}) =>
+      phaseCode === 'claim' ? claimDefinition : null
+    )
+  })
+
+  it('lists default-phase applications only, and asks GAS and the post-submission rules about them only', async () => {
+    const phaseApplication = claim('CLM-1', 'SUBMITTED', '2026-05-01T12:00:00Z')
+    listApplicationsFromApi.mockResolvedValue([submitted, phaseApplication])
+    readGasStatuses.mockResolvedValue(new Map([['REF-1', 'RECEIVED']]))
+
+    await listApplicationsRoute.handler(request, h)
+
+    expect(rows()).toEqual([expect.objectContaining({ referenceNumber: 'REF-1' })])
+    expect(readGasStatuses).toHaveBeenCalledWith(request, 'test-grant', [submitted])
+    // the phase application's major 3 would be read for its rules if it were sent to the rules reader
+    expect(fetchLatestDefinitionFromApi).not.toHaveBeenCalledWith('test-grant', { major: 3 })
+  })
+
+  it('continues the phase application in progress, named by its phase definition', async () => {
+    listApplicationsFromApi.mockResolvedValue([submitted, claim('CLM-1', null)])
+    readGasStatuses.mockResolvedValue(new Map([['REF-1', 'AGREEMENT_ACCEPTED']]))
+
+    await listApplicationsRoute.handler(request, h)
+
+    expect(rows()).toEqual([
+      expect.objectContaining({
+        referenceNumber: 'REF-1',
+        statusText: 'Submitted',
+        submittedAt: '2026-03-01T12:00:00Z',
+        actionText: 'Continue Claim',
+        href: '/test-grant?ref=CLM-1',
+        startPhaseAction: null
+      })
+    ])
+    expect(phaseDefinitionReads()).toEqual([['test-grant', { phaseCode: 'claim' }]])
+  })
+
+  it('offers to start the phase its post-submission rule calls for, as a form, without writing anything', async () => {
+    listApplicationsFromApi.mockResolvedValue([submitted])
+    readGasStatuses.mockResolvedValue(new Map([['REF-1', 'AGREEMENT_ACCEPTED']]))
+
+    await listApplicationsRoute.handler(request, h)
+
+    expect(rows()).toEqual([
+      expect.objectContaining({
+        referenceNumber: 'REF-1',
+        statusText: 'Submitted',
+        actionText: 'Start Claim',
+        href: null,
+        startPhaseAction: '/test-grant/applications/REF-1/phase'
+      })
+    ])
+    expect(cache.setState).not.toHaveBeenCalled()
+  })
+
+  it('views the phase application submitted most recently once no phase is in progress or to start', async () => {
+    listApplicationsFromApi.mockResolvedValue([
+      claim('CLM-2', 'SUBMITTED', '2026-06-01T12:00:00Z'),
+      submitted,
+      claim('CLM-1', 'SUBMITTED', '2026-05-01T12:00:00Z')
+    ])
+    readGasStatuses.mockResolvedValue(new Map([['REF-1', 'RECEIVED']]))
+
+    await listApplicationsRoute.handler(request, h)
+
+    expect(rows()).toEqual([
+      expect.objectContaining({ referenceNumber: 'REF-1', actionText: 'View Claim', href: '/test-grant?ref=CLM-2' })
+    ])
+  })
+
+  it.each([
+    ['APPLICATION_WITHDRAWN', { statusText: 'Withdrawn', actionText: null, href: null }],
+    [
+      'APPLICATION_AMEND',
+      { statusText: 'Returned for amendments', actionText: 'Continue application', href: '/test-grant?ref=REF-1' }
+    ]
+  ])('ignores the phases of an application GAS answers %s for', async (gasStatus, row) => {
+    listApplicationsFromApi.mockResolvedValue([submitted, claim('CLM-1', null)])
+    readGasStatuses.mockResolvedValue(new Map([['REF-1', gasStatus]]))
+
+    await listApplicationsRoute.handler(request, h)
+
+    expect(rows()).toEqual([expect.objectContaining({ referenceNumber: 'REF-1', startPhaseAction: null, ...row })])
+    expect(phaseDefinitionReads()).toEqual([])
+  })
+
+  it('gives a reopened application none of the phase applications started from its previous reference', async () => {
+    const reopened = { applicationRef: 'REF-2', applicationStatus: 'REOPENED', previousReferenceNumber: 'REF-1' }
+    listApplicationsFromApi.mockResolvedValue([reopened, claim('CLM-1', null), claim('CLM-2', 'SUBMITTED')])
+
+    await listApplicationsRoute.handler(request, h)
+
+    expect(rows()).toEqual([
+      expect.objectContaining({
+        referenceNumber: 'REF-2',
+        statusText: 'Returned for amendments',
+        actionText: 'Continue application',
+        href: '/test-grant?ref=REF-2',
+        startPhaseAction: null
+      })
+    ])
+    expect(phaseDefinitionReads()).toEqual([])
+  })
+
+  it.each([
+    ['cannot be read', () => fetchLatestDefinitionFromApi.mockRejectedValue(new Error('backend down'))],
+    ['does not exist', () => fetchLatestDefinitionFromApi.mockResolvedValue(null)]
+  ])('names a phase whose definition %s by its phase code', async (_, definitionRead) => {
+    definitionRead()
+    listApplicationsFromApi.mockResolvedValue([submitted])
+    readGasStatuses.mockResolvedValue(new Map([['REF-1', 'AGREEMENT_ACCEPTED']]))
+
+    await listApplicationsRoute.handler(request, h)
+
+    expect(rows()).toEqual([expect.objectContaining({ actionText: 'Start claim' })])
+  })
 })

@@ -515,6 +515,28 @@ describe('DeclarationPageController', () => {
       )
     })
 
+    test('submits a phase application as part of its default-phase application, with its own reference for the phase', async () => {
+      const handler = controller.makePostRouteHandler()
+      mockRequest.app.phaseApplication = { phaseCode: 'claim', originalApplicationRef: 'APP-1' }
+
+      await handler(mockRequest, mockContext, mockH)
+
+      // GAS knows a phase submission by the default-phase application it belongs to; the reference a phase
+      // application had before it was returned for amendments is not a GAS application, so none is sent.
+      expect(transformStateObjectToGasApplication).toHaveBeenCalledWith(
+        {
+          clientRef: 'app-1',
+          clientPhaseRef: 'ref123',
+          sbi: 'sbi123',
+          frn: 'undefined',
+          crn: '1234567890'
+        },
+        { referenceNumber: 'REF123', field1: 'value1', declaration: true },
+        expect.any(Function),
+        '1.1.1'
+      )
+    })
+
     test('should use the grasslands answer transformer for grasslands submissions', async () => {
       const handler = controller.makePostRouteHandler()
       const grasslandsRequest = {

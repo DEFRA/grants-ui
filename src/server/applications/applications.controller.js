@@ -12,8 +12,10 @@ import { getFormsCacheService } from '../common/helpers/forms-cache/forms-cache.
 import { isApplicationWindowOpen } from '../common/helpers/application-window.js'
 import { PermissionError } from '../common/utils/errors/PermissionError.js'
 
-import { buildApplicationsViewModel } from './applications.view-model.js'
+import { buildApplicationsViewModel, listPhasesToName, buildSelectorRows } from './applications.view-model.js'
+import { isDefaultPhaseApplication } from './phase-destination.js'
 import { readGasStatuses } from './services/gas-status.service.js'
+import { readPhaseNames } from './services/phase-names.service.js'
 import { readPostSubmissionRules } from './services/post-submission-rules.service.js'
 
 /**
@@ -47,23 +49,24 @@ export class ApplicationsController {
     const sbi = getAuthenticatedSbi(request)
     const grantCode = getGrantCode(request)
     const applications = await listApplicationsFromApi({ crn, sbi, grantCode })
-    // Only submitted applications are checked against GAS, each under the rules of its own grant major, so one
-    // returned for amendments shows as such before it is opened: a draft is not in GAS and a reopened one is
-    // already known to await amendments.
+    // Only submitted default-phase applications are checked against GAS, each under the rules of its own grant
+    // major, so one returned for amendments shows as such before it is opened: a draft is not in GAS and a reopened
+    // one is already known to await amendments. A phase application is no row of its own, and GAS knows it only as
+    // part of the default-phase application it continues.
     const submitted = applications.filter(
-      (application) => application.applicationStatus === ApplicationStatus.SUBMITTED
+      (application) =>
+        isDefaultPhaseApplication(application) && application.applicationStatus === ApplicationStatus.SUBMITTED
     )
     const [gasStatuses, postSubmissionRules] = await Promise.all([
       readGasStatuses(request, grantCode, submitted),
       readPostSubmissionRules(request, grantCode, latest, submitted)
     ])
+    const rows = buildSelectorRows(applications, { gasStatuses, postSubmissionRules })
+    const phaseNames = await readPhaseNames(request, grantCode, listPhasesToName(rows))
     // Not kept by the browser: Back after a reopen or a submission must show the current rows,
     // not a back-forward-cache copy with the superseded reference.
     return h
-      .view(
-        'applications',
-        buildApplicationsViewModel(request, latest.definition, applications, { gasStatuses, postSubmissionRules })
-      )
+      .view('applications', buildApplicationsViewModel(request, latest.definition, rows, phaseNames))
       .header('Cache-Control', 'no-store')
   }
 

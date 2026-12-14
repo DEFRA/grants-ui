@@ -101,6 +101,20 @@ describe('state-with-definition-context', () => {
       })
     })
 
+    it("reads the state and definition of the phase the request's application belongs to", async () => {
+      getCacheKey.mockReturnValue({ sbi: 'biz-1', grantCode: 'grant-a', referenceNumber: 'CLM-1' })
+      const request = makeRequest()
+      request.app.phaseApplication = { phaseCode: 'claim', originalApplicationRef: 'APP-1' }
+      fetchStateWithDefinitionFromApi.mockResolvedValue({})
+
+      await getStateWithDefinition(request)
+
+      expect(fetchStateWithDefinitionFromApi).toHaveBeenCalledWith('biz-1:grant-a:CLM-1', request, {
+        lockToken: 'READ-LOCK',
+        phaseCode: 'claim'
+      })
+    })
+
     it('throws when the user identity is missing for the lock token', () => {
       const request = makeRequest({})
 

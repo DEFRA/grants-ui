@@ -6,6 +6,7 @@ import {
   currentRequest,
   getStateWithDefinition
 } from '~/src/server/common/helpers/state/state-with-definition-context.js'
+import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 
 const mockUrl = { pathname: '/mock/path' }
 global.URL = vi.fn(() => mockUrl)
@@ -111,7 +112,7 @@ describe('form', () => {
       const service = await formsService()
       const result = await service.getFormMetadata('new-slug')
 
-      expect(result).toMatchObject({ id: 'new-slug', slug: 'new-slug' })
+      expect(result).toMatchObject({ id: 'new-slug~default', slug: 'new-slug' })
     })
 
     test('getFormMetadata throws when the backend has no request context to resolve against', async () => {
@@ -143,10 +144,59 @@ describe('form', () => {
       const result = await service.getFormMetadata('backend-form')
 
       expect(result).toMatchObject({
-        id: 'backend-form',
+        id: 'backend-form~default',
         slug: 'backend-form',
         title: 'Backend Form'
       })
+    })
+
+    test('getFormMetadata gives each phase and version served on one slug its own model id', async () => {
+      mockBackendRequest()
+      const service = await formsService()
+      const modelIdOf = async (document) => {
+        mockBackendStateWithDefinition({
+          definition: { ...document, definition: { name: 'Form', metadata: {}, pages: [] } }
+        })
+        return (await service.getFormMetadata('grant-a')).id
+      }
+
+      const ids = [
+        await modelIdOf({ major: 1, minor: 0, patch: 1 }),
+        await modelIdOf({ major: 1, minor: 0, patch: 1, phaseCode: 'claim' }),
+        await modelIdOf({ major: 2, minor: 0, patch: 0 }),
+        await modelIdOf({ major: 1, minor: 0, patch: 1 })
+      ]
+
+      // The forms engine caches built models by this id, so definitions sharing it would be served for each other.
+      expect(ids).toEqual([
+        'grant-a~default~1.0.1',
+        'grant-a~claim~1.0.1',
+        'grant-a~default~2.0.0',
+        'grant-a~default~1.0.1'
+      ])
+    })
+
+    test('getFormDefinition refuses a definition whose phase configuration is invalid', async () => {
+      mockBackendRequest()
+      mockBackendStateWithDefinition({
+        definition: {
+          phaseCode: 'claim',
+          definition: {
+            name: 'Claim',
+            metadata: {
+              allowMultipleApplications: true,
+              grantRedirectRules: {
+                postSubmission: [{ fromGrantsStatus: 'SUBMITTED', gasStatus: 'default', toPhase: 'claim' }]
+              }
+            },
+            pages: []
+          }
+        }
+      })
+
+      const service = await formsService()
+
+      await expect(service.getFormDefinition('grant-a')).rejects.toThrow(SystemError)
     })
 
     test('getFormMetadata stamps the backend updatedAt so the model cache invalidates across versions', async () => {

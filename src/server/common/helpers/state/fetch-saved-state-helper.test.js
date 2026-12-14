@@ -124,6 +124,22 @@ describe('State API helpers', () => {
           expect.objectContaining({ method: 'GET' })
         )
       })
+      it("asks for a phase's definition at /definitions/{grantCode}/{phaseCode}", async () => {
+        mockFetch.mockResolvedValue(createMockFetchResponse({ data: { phaseCode: 'claim' } }))
+        expect(await fetchLatestDefinitionFromApi('test-grant', { phaseCode: 'claim' })).toEqual({ phaseCode: 'claim' })
+        expect(mockFetch).toHaveBeenCalledWith(
+          expect.stringMatching(/\/definitions\/test-grant\/claim$/),
+          expect.objectContaining({ method: 'GET' })
+        )
+      })
+      it('asks for the latest definition of a phase within a major when both are given', async () => {
+        mockFetch.mockResolvedValue(createMockFetchResponse({ data: { phaseCode: 'claim', major: 2 } }))
+        await fetchLatestDefinitionFromApi('test-grant', { phaseCode: 'claim', major: 2 })
+        expect(mockFetch).toHaveBeenCalledWith(
+          expect.stringMatching(/\/definitions\/test-grant\/claim\?major=2$/),
+          expect.objectContaining({ method: 'GET' })
+        )
+      })
       it('returns null when no active definition exists', async () => {
         mockFetch.mockResolvedValue(createMockFetchResponse({ ok: false, status: 404 }))
         expect(await fetchLatestDefinitionFromApi('missing')).toBeNull()
@@ -261,6 +277,36 @@ describe('State API helpers', () => {
           expect.stringContaining('/state/with-definition'),
           expect.objectContaining({ body: withDefinitionBody(true) })
         )
+      })
+
+      it('reads the state alone when the definition is not wanted', async () => {
+        mockFetch.mockResolvedValue(createMockFetchResponse({ data: { state: null, upgraded: false } }))
+
+        await fetchStateWithDefinitionFromApi(key, mockRequest, { includeDefinition: false })
+
+        expect(mockFetch).toHaveBeenCalledWith(
+          expect.stringContaining('/state/with-definition'),
+          expect.objectContaining({ body: withDefinitionBody(false) })
+        )
+      })
+
+      it("reads a phase application's state, and its phase's definition, by naming the phase on the query", async () => {
+        mockFetch.mockResolvedValue(createMockFetchResponse({ data: { state: null, upgraded: false } }))
+
+        await fetchStateWithDefinitionFromApi(key, mockRequest, { phaseCode: 'claim' })
+
+        expect(mockFetch).toHaveBeenCalledWith(
+          `${TEST_BACKEND_URL}/state/with-definition?phaseCode=claim`,
+          expect.objectContaining({ body: withDefinitionBody(true) })
+        )
+      })
+
+      it('names no phase when reading a default-phase application', async () => {
+        mockFetch.mockResolvedValue(createMockFetchResponse({ data: { state: null, upgraded: false } }))
+
+        await fetchStateWithDefinitionFromApi(key, mockRequest)
+
+        expect(mockFetch).toHaveBeenCalledWith(`${TEST_BACKEND_URL}/state/with-definition`, expect.anything())
       })
     })
 
@@ -401,6 +447,14 @@ describe('State API helpers', () => {
 
         expect(mockFetch).toHaveBeenCalledWith(expect.not.stringContaining('applicationRef'), expect.anything())
       })
+
+      it("deletes a phase application's state in its phase", async () => {
+        mockFetch.mockResolvedValue(createMockFetchResponse({ data: MOCK_STATE_DATA.DEFAULT }))
+
+        await clearSavedStateFromApi(key, mockRequest, { phaseCode: 'claim' })
+
+        expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('phaseCode=claim'), expect.anything())
+      })
     })
 
     describe('Without backend endpoint configured', () => {
@@ -442,6 +496,17 @@ describe('State API helpers', () => {
 
         expect(mockFetch).toHaveBeenCalledWith(
           `${TEST_BACKEND_URL}/state/?sbi=123456789&grantCode=farm-payments&grantVersion=1.0.0&applicationRef=REF-1`,
+          expect.objectContaining({ method: 'DELETE' })
+        )
+      })
+
+      it("scopes the DELETE to a phase application's phase when a phaseCode is given", async () => {
+        mockFetch.mockResolvedValue(createMockFetchResponse({ ok: true, status: HTTP_STATUS.OK, data: {} }))
+
+        await clearSavedStateFromApiByContext(byContextArgs({ applicationRef: 'CLM-1', phaseCode: 'claim' }))
+
+        expect(mockFetch).toHaveBeenCalledWith(
+          `${TEST_BACKEND_URL}/state/?sbi=123456789&grantCode=farm-payments&grantVersion=1.0.0&applicationRef=CLM-1&phaseCode=claim`,
           expect.objectContaining({ method: 'DELETE' })
         )
       })

@@ -6,6 +6,7 @@ import { mintLockToken } from '~/src/server/common/helpers/lock/lock-token.js'
 import { log, LogCodes } from '../../common/helpers/logging/log.js'
 import { YarKeys } from '~/src/server/common/constants/session-keys.js'
 import { getReferenceNumber, setReferenceNumber } from '~/src/server/common/helpers/state/get-cache-key-helper.js'
+import { recallPhaseApplication } from '~/src/server/common/helpers/phases/phase-application.js'
 
 /**
  * @typedef {import('@hapi/hapi').Request & {
@@ -76,8 +77,10 @@ async function clearStateWithoutSlug(request) {
   const grantCode = grantApplicationContext?.grantCode
   const grantVersion = grantApplicationContext?.grantVersion
   // Scopes the delete to one application. The ref on the URL names this tab's application;
-  // the session context is shared by every tab, so it is only the fallback.
+  // the session context is shared by every tab, so it is only the fallback. A phase application's
+  // state is deleted in its phase, which the session remembers for every phase application it opened.
   const applicationRef = getReferenceNumber(request) ?? grantApplicationContext?.applicationRef
+  const phaseCode = applicationRef ? recallPhaseApplication(request, applicationRef)?.phaseCode : undefined
 
   if (!sbi || !grantCode || !grantVersion || !contactId) {
     log(
@@ -94,7 +97,7 @@ async function clearStateWithoutSlug(request) {
 
   let clearError
   try {
-    await clearSavedStateFromApiByContext({ sbi, grantCode, grantVersion, lockToken, applicationRef })
+    await clearSavedStateFromApiByContext({ sbi, grantCode, grantVersion, lockToken, applicationRef, phaseCode })
   } catch (err) {
     clearError = /** @type {Error} */ (err)
   }

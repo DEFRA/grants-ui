@@ -4,6 +4,7 @@ import { YarKeys } from '~/src/server/common/constants/session-keys.js'
 import { getReferenceNumber } from '~/src/server/common/helpers/state/get-cache-key-helper.js'
 import { agreementGrantCode } from '~/src/server/common/helpers/agreement/agreement-grant-code.js'
 import { listApplicationsFromApi } from '~/src/server/common/helpers/state/fetch-saved-state-helper.js'
+import { resolvePhaseApplication } from '~/src/server/common/helpers/phases/phase-application.js'
 import Jwt from '@hapi/jwt'
 import { notFound } from '@hapi/boom'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
@@ -93,8 +94,10 @@ async function resolveGrantApplicationContext(request, authenticatedSbi) {
  * Multi-application tabs name their application on the URL (`?grant=&ref=`). The ref is accepted
  * only when it is one of this business's own applications, and is then stored as the session
  * context so the agreements requests that follow (which carry no query) act on the same one.
+ * GAS, and so the agreements service, know a phase application only as part of the application it
+ * continues, which is therefore its client reference.
  * @param {AnyRequest} request
- * @returns {Promise<{ grantCode: string, clientRef: string, sbi: unknown, applicationRef: string, grantVersion: string } | null>}
+ * @returns {Promise<{ grantCode: string, clientRef: string, sbi: unknown, applicationRef: string, grantVersion: string, phaseCode?: string } | null>}
  */
 async function resolveUrlContext(request) {
   const ref = getReferenceNumber(request)
@@ -119,12 +122,14 @@ async function resolveUrlContext(request) {
     throw notFound('Unknown application reference')
   }
 
+  const phaseApplication = resolvePhaseApplication(application)
   const context = {
     grantCode,
     grantVersion: application.grantVersion,
-    clientRef: ref.toLowerCase(),
+    clientRef: (phaseApplication?.originalApplicationRef ?? ref).toLowerCase(),
     sbi,
-    applicationRef: ref
+    applicationRef: ref,
+    ...(phaseApplication && { phaseCode: phaseApplication.phaseCode })
   }
   request.yar?.set(YarKeys.GRANT_APPLICATION_CONTEXT, context)
   return context

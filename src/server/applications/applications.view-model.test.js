@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { buildApplicationsViewModel } from './applications.view-model.js'
+import { buildApplicationsViewModel, buildSelectorRows } from './applications.view-model.js'
 
 vi.mock('../common/helpers/feedback-survey.js', () => ({
   buildFeedbackSurveyUrl: vi.fn(() => 'https://survey.example')
@@ -17,6 +17,10 @@ const rules = [
   { fromGrantsStatus: 'default', gasStatus: 'default', toGrantsStatus: 'SUBMITTED', toPath: '/confirmation' }
 ]
 const submitted = { applicationRef: 'REF-1', applicationStatus: 'SUBMITTED', submittedAt: '2026-03-01T12:00:00Z' }
+
+/** The view model of the selector listing the given applications with the given GAS statuses and rules. */
+const viewModelFor = (applications, gas) =>
+  buildApplicationsViewModel(request, definition, buildSelectorRows(applications, gas))
 
 it.each([
   [
@@ -45,7 +49,7 @@ it.each([
 ])(
   'opens a submitted application as its print view only when %s',
   (_, applicationRules, gasStatus, statusText, href) => {
-    const viewModel = buildApplicationsViewModel(request, definition, [submitted], {
+    const viewModel = viewModelFor([submitted], {
       gasStatuses: new Map(gasStatus ? [['REF-1', gasStatus]] : []),
       postSubmissionRules: new Map(applicationRules ? [['REF-1', applicationRules]] : [])
     })
@@ -55,21 +59,16 @@ it.each([
 )
 
 it('shows no submitted date for a returned application and keeps it for a submitted one', () => {
-  const viewModel = buildApplicationsViewModel(
-    request,
-    definition,
-    [submitted, { ...submitted, applicationRef: 'REF-2' }],
-    {
-      gasStatuses: new Map([
-        ['REF-1', 'APPLICATION_AMEND'],
-        ['REF-2', 'RECEIVED']
-      ]),
-      postSubmissionRules: new Map([
-        ['REF-1', { rules, ownMajor: true }],
-        ['REF-2', { rules, ownMajor: true }]
-      ])
-    }
-  )
+  const viewModel = viewModelFor([submitted, { ...submitted, applicationRef: 'REF-2' }], {
+    gasStatuses: new Map([
+      ['REF-1', 'APPLICATION_AMEND'],
+      ['REF-2', 'RECEIVED']
+    ]),
+    postSubmissionRules: new Map([
+      ['REF-1', { rules, ownMajor: true }],
+      ['REF-2', { rules, ownMajor: true }]
+    ])
+  })
 
   expect(viewModel.applications.map(({ submittedAt, actionText }) => ({ submittedAt, actionText }))).toEqual([
     { submittedAt: null, actionText: 'Continue application' },
@@ -85,7 +84,7 @@ const withdrawalRule = {
 }
 
 it('shows a submitted application GAS has withdrawn as withdrawn, with no action, under its own rules', () => {
-  const viewModel = buildApplicationsViewModel(request, definition, [submitted], {
+  const viewModel = viewModelFor([submitted], {
     gasStatuses: new Map([['REF-1', 'STATUS_APPLICATION_WITHDRAWN']]),
     postSubmissionRules: new Map([['REF-1', { rules: [withdrawalRule, ...rules], ownMajor: true }]])
   })
@@ -103,7 +102,7 @@ it('shows a submitted application GAS has withdrawn as withdrawn, with no action
 })
 
 it('leaves a withdrawal only hint rules report to the status redirect, like an unread GAS status', () => {
-  const viewModel = buildApplicationsViewModel(request, definition, [submitted], {
+  const viewModel = viewModelFor([submitted], {
     gasStatuses: new Map([['REF-1', 'STATUS_APPLICATION_WITHDRAWN']]),
     postSubmissionRules: new Map([['REF-1', { rules: [withdrawalRule, ...rules], ownMajor: false }]])
   })
@@ -114,7 +113,7 @@ it('leaves a withdrawal only hint rules report to the status redirect, like an u
 })
 
 it('keeps a submitted application submitted when its rules do not clear the GAS status', () => {
-  const viewModel = buildApplicationsViewModel(request, definition, [submitted], {
+  const viewModel = viewModelFor([submitted], {
     gasStatuses: new Map([['REF-1', 'APPLICATION_WITHDRAWN']]),
     postSubmissionRules: new Map([['REF-1', { rules, ownMajor: true }]])
   })

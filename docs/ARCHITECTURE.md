@@ -598,3 +598,51 @@ A submitted application whose GAS status the grant's post-submission rules map t
 ### Reopened applications
 
 Returning an application for amendments gives it a new reference: the answers are saved under the new reference and the superseded document is deleted (`persistReopened`). The new document keeps the original start date, which Grants UI sends as `createdAt` on that save and the backend records only when the save creates the document. A link carrying the previous reference, `/{slug}?ref=OLD`, redirects to the current one (`multi-application-redirect.js`, using the `previousReferenceNumber` the backend lists). Only the immediately previous reference is resolved: an application returned twice is not reachable through its oldest reference. Entering the grant root for a reopened application, whether from a selector row, the previous reference or a typed `/{slug}?ref=NEW`, goes where a draft goes: the grant-root redirect (`service-root-redirect.js`) sends it to the pre-submission destination, so the first click, which reopens the application through the rules, and every later one land on the same page.
+
+### Phases
+
+A submitted application can move on to a **phase**: a later stage with its own form definition, such as a claim. The application's first submission is its **default phase**, served by the grant's own definition (`GET /definitions/{grantCode}`). Every other YAML file in a grant version's `grants-ui` folder, apart from `allowlist.yaml`, defines a phase named by its **phase code**, the file name without `.yaml`; the backend stores it with that version and serves it from `GET /definitions/{grantCode}/{phaseCode}`. Each phase application is a separate document with its own reference and status, which Grants UI Backend keeps apart from the default phase's state under its `phaseCode`, recording the `originalApplicationRef` of the default-phase application it continues. Every read and write of a phase application's state therefore names its phase: `?phaseCode=` on `POST /state/with-definition`, `GET`/`DELETE /state` and the status `PATCH`, and `phaseCode` with `originalApplicationRef` in the `POST /state` body. `multi-application-redirect.js` scopes a request whose `?ref=` names a phase application to that phase (`setReferenceNumber(request, ref, phaseApplication)`, read back through `getPhaseApplication`). It looks the reference up in `GET /applications` when the default phase holds no state for it, and remembers the phase of each reference it resolves for the session (`rememberPhaseApplication`), so later requests read the phase directly. Phases need `allowMultipleApplications`.
+
+The default phase's post-submission rules start a phase with `toPhase` instead of `toPath`:
+
+```yaml
+grantRedirectRules:
+  postSubmission:
+    - fromGrantsStatus: SUBMITTED
+      gasStatus: STATUS_AWAITING_CLAIM
+      toPhase: claim
+```
+
+A `toPhase` rule applies to a `SUBMITTED` application only and changes no status: `validatePhaseConfig` (`src/server/common/forms/validate-phase-config.js`) rejects any other use when the definition loads. When the status redirect matches one, it sends the user to the applications selector and persists nothing.
+
+The selector lists default-phase applications only. Each row's action comes from `choosePhaseDestination` (`src/server/applications/phase-destination.js`), in this order:
+
+1. A default-phase application GAS has withdrawn or returned for amendments behaves as described above.
+2. A phase application in progress is continued.
+3. A matched `toPhase` rule shows a "Start" button.
+4. Otherwise the most recently submitted phase application is viewed.
+5. Otherwise the row behaves as described above.
+
+Phase actions are named after the phase definition's `metadata.shortName` (or `name`). Returning a default-phase application for amendments gives it a new reference, which has no link to the phase applications of the old one.
+
+"Start" posts to `/{slug}/applications/{ref}/phase`. That works the row's destination out again from a fresh GAS status (the phase never comes from the request), checks the permissions the phase's start page requires, creates the phase application with its initial state and opens it. A phase definition can pre-populate that state from earlier phases:
+
+```yaml
+metadata:
+  phaseInitialisation:
+    mappings:
+      - from: { phase: default, answer: businessName }
+        to: { answer: businessName }
+      - from: { phase: default, additionalAnswer: applicant.business }
+        to: { additionalAnswer: applicant.business }
+      - from: { phase: claim, answer: claimedHectares }
+        to: { additionalAnswer: previousClaim.hectares }
+```
+
+`answer` is a dot path into the answers and `additionalAnswer` a dot path into `additionalAnswers`. A source phase other than `default` is read from its most recently submitted application under the same default-phase application; a missing source leaves the target unset. Pre-populated answers count as progress, so a new phase application's start page goes on to its `preSubmission` destination (`/summary` unless the phase defines its own rule).
+
+GAS holds a phase submission as part of the default-phase application. The status redirect reads GAS for a phase application by its original application reference, and its declaration sends that reference as `clientRef`, with the phase application's own reference as `clientPhaseRef` and no `previousClientRef`. Because the GAS status a phase application reads is its default-phase application's, a phase definition should declare its own post-submission rules rather than inherit the shared ones.
+
+The forms engine caches the model it builds by form id and only rebuilds it when `updatedAt` changes, so `getFormMetadata` gives each phase and version served on one slug its own id, `{slug}~{phaseCode}~{major.minor.patch}`.
+
+The `example-grant-with-multi-applications` example grant has a `claim` phase (`grants-ui/claim.yaml`), offered once GAS reports `STATUS_AWAITING_CLAIM` and pre-populated with the application name; `acceptance/test/features/phases.feature` walks through it.

@@ -144,6 +144,28 @@ describe('updateApplicationStatus', () => {
       )
     })
 
+    it("patches a phase application's status in its phase, the body unchanged", async () => {
+      mockParseSessionKey.mockReturnValue({
+        sbi: TEST_USER_IDS.ORGANISATION_ID,
+        grantCode: TEST_USER_IDS.GRANT_ID,
+        referenceNumber: 'CLM-1'
+      })
+      fetch.mockResolvedValue(createMockFetchResponse())
+
+      await updateApplicationStatus(APPLICATION_STATUS, KEY, { grantVersion: '1.0.0', phaseCode: 'claim' })
+
+      const [calledUrl, options] = fetch.mock.calls[0]
+      expect(calledUrl).toBe(
+        new URL(
+          `/state/${TEST_USER_IDS.ORGANISATION_ID}/${TEST_USER_IDS.GRANT_ID}/1.0.0?phaseCode=claim`,
+          TEST_BACKEND_URL
+        ).href
+      )
+      expect(options.body).toBe(
+        JSON.stringify({ applicationRef: 'CLM-1', state: { applicationStatus: APPLICATION_STATUS } })
+      )
+    })
+
     it('passes lockToken to createApiHeadersForGrantsUiBackend when provided', async () => {
       fetch.mockResolvedValue(createMockFetchResponse())
       const lockToken = 'test-lock-token-123'

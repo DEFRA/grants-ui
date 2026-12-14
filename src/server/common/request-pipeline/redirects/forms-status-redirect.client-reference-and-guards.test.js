@@ -523,3 +523,54 @@ describe('withdrawal on a grant allowing multiple applications', () => {
     })
   })
 })
+
+describe('phases', () => {
+  let request
+  let h
+  let context
+  let mockCacheService
+  const startClaimRule = { fromGrantsStatus: 'SUBMITTED', gasStatus: 'STATUS_AWAITING_CLAIM', toPhase: 'claim' }
+
+  beforeEach(() => {
+    ;({ request, h, context, mockCacheService } = setupRedirectTest())
+    request.app.model.def.metadata.allowMultipleApplications = true
+    request.app.model.def.metadata.grantRedirectRules.postSubmission.unshift(startClaimRule)
+  })
+
+  it('sends a submitted application whose rule starts a phase to the selector, persisting nothing', async () => {
+    request.query = { ref: 'REF-001' }
+    mockGasStatus('STATUS_AWAITING_CLAIM')
+
+    await formsStatusRedirect(request, h, context)
+
+    expect(h.redirect).toHaveBeenCalledWith('/grant-a/applications')
+    expect(getReferenceNumber(request)).toBeUndefined()
+    expect(mockCacheService.setState).not.toHaveBeenCalled()
+    expect(updateApplicationStatus).not.toHaveBeenCalled()
+    expect(request.yar.set).not.toHaveBeenCalled()
+  })
+
+  it('reads GAS for a phase application by the default-phase application it is part of', async () => {
+    request.app.phaseApplication = { phaseCode: 'claim', originalApplicationRef: 'APP-1' }
+    context.referenceNumber = 'CLM-1'
+    mockGasStatus('RECEIVED')
+
+    await formsStatusRedirect(request, h, context)
+
+    expect(getApplicationStatus).toHaveBeenCalledWith('grant-a', 'app-1', request)
+    expect(request.yar.set).toHaveBeenCalledWith(
+      YarKeys.GRANT_APPLICATION_CONTEXT,
+      expect.objectContaining({ clientRef: 'app-1', phaseCode: 'claim' })
+    )
+  })
+
+  it('reads GAS for a reopened phase application by the default-phase application too', async () => {
+    request.app.phaseApplication = { phaseCode: 'claim', originalApplicationRef: 'APP-1' }
+    context.state = { applicationStatus: ApplicationStatus.REOPENED, previousReferenceNumber: 'CLM-OLD' }
+    mockGasStatus('RECEIVED')
+
+    await formsStatusRedirect(request, h, context)
+
+    expect(getApplicationStatus).toHaveBeenCalledWith('grant-a', 'app-1', request)
+  })
+})

@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import {
+  getPhaseApplication,
   getReferenceNumber,
   getCacheKey,
   parseSessionKey,
@@ -299,6 +300,29 @@ describe('setReferenceNumber', () => {
 
     expect(request.app.referenceNumber).toBe('NEW')
     expect(request.query).toBeUndefined()
+  })
+
+  it("scopes the request to a phase application's phase, and forgets it on re-scoping to any other application", () => {
+    const claimPhaseApplication = { phaseCode: 'claim', originalApplicationRef: 'APP-1' }
+    const request = { app: {}, query: {} }
+
+    setReferenceNumber(request, 'CLM-1', claimPhaseApplication)
+    expect(getPhaseApplication(request)).toEqual(claimPhaseApplication)
+
+    setReferenceNumber(request, 'APP-2')
+    expect(getPhaseApplication(request)).toBeNull()
+
+    setReferenceNumber(request, 'CLM-1', claimPhaseApplication)
+    setReferenceNumber(request, undefined)
+    expect(getPhaseApplication(request)).toBeNull()
+  })
+
+  it('scopes no phase without a ref', () => {
+    const request = { app: {}, query: {} }
+
+    setReferenceNumber(request, undefined, { phaseCode: 'claim', originalApplicationRef: 'APP-1' })
+
+    expect(getPhaseApplication(request)).toBeNull()
   })
 })
 

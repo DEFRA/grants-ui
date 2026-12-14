@@ -13,6 +13,41 @@ metadata:
         <p class="govuk-body">Your business can have <strong>multiple applications</strong> for this grant. You can continue a draft application, view a submitted application or start a new application.</p>
   grantRedirectRules:
     excludedPaths: ['print-submitted-application']
+    postSubmission:
+      # Withdrawn in GAS
+      - fromGrantsStatus: SUBMITTED,REOPENED
+        gasStatus: APPLICATION_WITHDRAWN
+        toGrantsStatus: CLEARED
+        toPath: /start
+
+      # Returned for amendments in GAS
+      - fromGrantsStatus: SUBMITTED
+        gasStatus: APPLICATION_AMEND
+        toGrantsStatus: REOPENED
+        toPath: /summary
+
+      # Ready for a claim in GAS -> the claim phase (claim.yaml), started from the applications page
+      - fromGrantsStatus: SUBMITTED
+        gasStatus: STATUS_AWAITING_CLAIM
+        toPhase: claim
+
+      # Reopened
+      - fromGrantsStatus: REOPENED
+        gasStatus: default
+        toGrantsStatus: REOPENED
+        toPath: /summary
+
+      # Submitted -> confirmation (default for most GAS statuses)
+      - fromGrantsStatus: SUBMITTED
+        gasStatus: default
+        toGrantsStatus: SUBMITTED
+        toPath: /confirmation
+
+      # Default fallback
+      - fromGrantsStatus: default
+        gasStatus: default
+        toGrantsStatus: SUBMITTED
+        toPath: /confirmation
   permissions:
     enforce: false
 pages:

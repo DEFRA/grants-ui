@@ -20,6 +20,26 @@ _Avoid_: Wizard, Survey, Questionnaire, Funnel
 A grants-ui-backend supplied description of a grant journey, including pages, components, validation, task lists, redirects, and metadata.
 _Avoid_: Template, Schema, Form code, Screen config
 
+**Phase**
+A later stage of a grant application after its first submission, such as a claim, with its own form definition in the same grant version, identified by its phase code (the definition's file name; `GET /definitions/{grantCode}/{phaseCode}`). A submitted application moves on to a phase when the default phase's post-submission redirect rules say `toPhase`. Not GAS's own `currentPhase`.
+_Avoid_: Variant, Stage, Step
+
+**Default phase**
+The phase of a grant application's first submission, served by the grant's own form definition (`GET /definitions/{grantCode}`) and stored without a phase code; the applications selector lists only default-phase applications.
+_Avoid_: Main phase, Base phase, Phase zero
+
+**Phase application**
+A grant application in a non-default phase: its own reference and status, its state kept apart under its phase code, started from a submitted default-phase application whose reference it keeps as its original application reference.
+_Avoid_: Sub-application, Child application, Claim when the phase is not a claim
+
+**Original application reference**
+The reference of the submitted default-phase application a phase application continues (`originalApplicationRef`). GAS knows a phase submission by it.
+_Avoid_: Parent reference, Default phase reference, Previous reference number
+
+**Phase initialisation**
+The `phaseInitialisation` mappings in a phase's form definition that pre-populate a new phase application's answers and additional answers from earlier phases.
+_Avoid_: Prefill, Seeding, Copy-forward
+
 **Grant code**
 The stable identifier used to connect a Grants UI journey to external grant definitions and submission handling.
 _Avoid_: Slug, Name, Reference number, Campaign ID

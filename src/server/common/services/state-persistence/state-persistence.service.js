@@ -1,6 +1,7 @@
 import {
   getCacheKey,
   buildSessionKey,
+  getPhaseApplication,
   getReferenceNumber,
   setReferenceNumber
 } from '~/src/server/common/helpers/state/get-cache-key-helper.js'
@@ -96,34 +97,53 @@ export class StatePersistenceService extends CacheService {
    * would return the answer blanked. Prefer the resolved active version.
    * Only a confirmed save refreshes the stash or scopes a new reference;
    * handled persistence failures leave the last saved snapshot intact.
+   * A phase application's state is saved in its phase: the one the request is
+   * scoped to, unless `phaseApplication` names the one a save creates.
    *
    * @param {AnyRequest} request
    * @param {FormSubmissionState} state
-   * @param {{failOnError?: boolean, allowMultipleApplications?: boolean, createdAt?: string}} [options] - Require a successful backend save before continuing; `createdAt` is recorded if the save creates the document.
+   * @param {{failOnError?: boolean, allowMultipleApplications?: boolean, createdAt?: string, phaseApplication?: PhaseApplication | null}} [options] - Require a successful backend save before continuing; `createdAt` is recorded if the save creates the document.
    * @returns {Promise<FormSubmissionState>} the supplied state, including after a handled persistence failure
    */
-  async setState(request, state, { allowMultipleApplications, ...options } = {}) {
+  async setState(request, state, { allowMultipleApplications, phaseApplication, ...options } = {}) {
     const key = this._Key(request)
     const grantVersion = await this._resolveActiveGrantVersion(request)
     const lockToken = this._buildLockToken(request, grantVersion)
-    const persisted = await persistStateToApi(state, key, { lockToken, grantVersion, ...options })
+    const savedPhaseApplication = phaseApplication ?? getPhaseApplication(request)
+    const persisted = await persistStateToApi(state, key, {
+      lockToken,
+      grantVersion,
+      ...options,
+      ...(savedPhaseApplication && { phaseApplication: savedPhaseApplication })
+    })
     if (persisted) {
       await this._refreshStashedState(request, state)
+      await this._scopeToNewApplication(request, state, {
+        allowMultipleApplications,
+        phaseApplication: savedPhaseApplication
+      })
     }
 
-    // A brand-new application of a multi-application grant: scope the creating request to the
-    // reference the forms engine just minted, so this very response's links and redirects carry it.
+    return state
+  }
+
+  /**
+   * A brand-new application of a multi-application grant: scopes the creating request to the reference the forms
+   * engine just minted (in the phase it was saved in), so this very response's links and redirects carry it.
+   *
+   * @param {AnyRequest} request
+   * @param {FormSubmissionState} state - The state just saved
+   * @param {{ allowMultipleApplications?: boolean, phaseApplication: PhaseApplication | null }} options
+   */
+  async _scopeToNewApplication(request, state, { allowMultipleApplications, phaseApplication }) {
     const referenceNumber = /** @type {string | undefined} */ (state?.$$__referenceNumber)
     if (
-      persisted &&
       referenceNumber &&
       !getReferenceNumber(request) &&
       (allowMultipleApplications ?? (await this._allowsMultipleApplications(request)))
     ) {
-      setReferenceNumber(request, String(referenceNumber))
+      setReferenceNumber(request, String(referenceNumber), phaseApplication)
     }
-
-    return state
   }
 
   /**
@@ -231,13 +251,14 @@ export class StatePersistenceService extends CacheService {
       // clear is silently treated as "no state found", and nothing is removed.
       const grantVersion = await this._resolveActiveGrantVersion(request)
       const lockToken = this._buildLockToken(request, grantVersion)
-      await clearSavedStateFromApi(key, request, { lockToken, grantVersion })
+      await clearSavedStateFromApi(key, request, { lockToken, grantVersion, phaseCode: this._phaseCode(request) })
     }
   }
 
   /**
    * Deletes one application's document, scoped by its reference (unlike
-   * {@link clearState}, which is keyed from the request).
+   * {@link clearState}, which is keyed from the request), in the phase the
+   * request is scoped to.
    *
    * @param {AnyRequest} request
    * @param {string} referenceNumber
@@ -248,7 +269,17 @@ export class StatePersistenceService extends CacheService {
     const key = buildSessionKey({ sbi, grantCode, referenceNumber })
     const grantVersion = await this._resolveActiveGrantVersion(request)
     const lockToken = this._buildLockToken(request, grantVersion)
-    await clearSavedStateFromApi(key, request, { lockToken, grantVersion })
+    await clearSavedStateFromApi(key, request, { lockToken, grantVersion, phaseCode: this._phaseCode(request) })
+  }
+
+  /**
+   * The phase whose state the request addresses; undefined for the default phase.
+   *
+   * @param {AnyRequest} request
+   * @returns {string | undefined}
+   */
+  _phaseCode(request) {
+    return getPhaseApplication(request)?.phaseCode
   }
 
   /**
@@ -310,4 +341,5 @@ export class StatePersistenceService extends CacheService {
  * @import { AnyRequest, AnyFormRequest, FormSubmissionState } from '@defra/forms-engine-plugin/engine/types.js'
  * @import { Request, Server } from '@hapi/hapi'
  * @import { StateWithDefinitionEnvelope } from '../../helpers/state/fetch-saved-state-helper.js'
+ * @import { PhaseApplication } from '../../helpers/phases/phase-application.js'
  */

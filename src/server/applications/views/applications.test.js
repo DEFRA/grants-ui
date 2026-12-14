@@ -217,3 +217,31 @@ it('renders a withdrawn application with its dates and no action link', () => {
   expect(row.find('a').length).toBe(0)
   expect(row.find('td').eq(3).text().trim()).toBe('')
 })
+
+it("renders a phase to start as a protected form posting to the application's start path, not a link", () => {
+  const $ = render({
+    applications: [
+      {
+        referenceNumber: 'REF-SUBMITTED',
+        createdAt: '2026-08-14T12:00:00Z',
+        submittedAt: '2026-08-15T12:00:00Z',
+        statusText: 'Submitted',
+        statusClasses: 'govuk-tag--green',
+        actionText: 'Start <Claim>',
+        href: null,
+        startPhaseAction: '/test-grant/applications/REF-SUBMITTED/phase'
+      }
+    ]
+  })
+  const action = $('tbody tr').eq(0).find('td').eq(3)
+  const form = action.find('form')
+  expect(action.find('a').length).toBe(0)
+  expect(form.attr('method')).toBe('post')
+  expect(form.attr('action')).toBe('/test-grant/applications/REF-SUBMITTED/phase')
+  expect(form.find('input[name="crumb"]').val()).toBe('test-crumb')
+  const button = form.find('button')
+  expect(button.hasClass('govuk-button--secondary')).toBe(true)
+  expect(button.attr('data-prevent-double-click')).toBe('true')
+  expect(button.text().replace(/\s+/g, ' ').trim()).toBe('Start <Claim> REF-SUBMITTED')
+  expect(button.find('.govuk-visually-hidden').text().trim()).toBe('REF-SUBMITTED')
+})

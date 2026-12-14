@@ -19,10 +19,11 @@ When('(the user )clicks button {string}', async function (text) {
 
 When('(the user )clicks {string} for application {string}', async function (text, reference) {
   const ref = transformStepArgument(reference).trim()
-  await this.page
-    .locator('table.govuk-table tbody tr')
-    .filter({ has: this.page.locator('th', { hasText: ref }) })
+  const row = this.page.locator('table.govuk-table tbody tr').filter({ has: this.page.locator('th', { hasText: ref }) })
+  // Starting a phase is a button, as it creates an application; every other action is a link.
+  await row
     .getByRole('link', { name: text })
+    .or(row.getByRole('button', { name: text }))
     .click()
 })
 

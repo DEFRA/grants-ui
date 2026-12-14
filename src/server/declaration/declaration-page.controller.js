@@ -29,6 +29,7 @@ import { buildClaimPayload } from '~/src/server/claims/mappers/state-to-gas-clai
 import { getClaims, getCurrentClaim, markClaimSubmitted } from '~/src/server/claims/services/claim-state.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 import { getRequiredConsents } from '~/src/server/common/utils/consents.js'
+import { getPhaseApplication } from '~/src/server/common/helpers/state/get-cache-key-helper.js'
 
 const declarationContentEnv = new nunjucks.Environment(null, { autoescape: true })
 
@@ -306,10 +307,12 @@ export default class DeclarationPageController extends SummaryPageController {
 
   /**
    * Builds the shared GAS metadata identifiers (client reference and business
-   * identifiers) used for both application and claim submissions.
+   * identifiers) used for both application and claim submissions. A phase
+   * application is part of its default-phase application in GAS, so it is sent
+   * under that application's reference, with its own as `clientPhaseRef`.
    * @param {AnyFormRequest} request
    * @param {FormContext} context
-   * @returns {{ clientRef: string, sbi: string, crn: string, frn: string, previousClientRef?: string }}
+   * @returns {GasIdentifiers}
    */
   buildIdentifiers(request, context) {
     const { state } = context
@@ -318,17 +321,24 @@ export default class DeclarationPageController extends SummaryPageController {
       /** @type {Record<string, any> | undefined} */ (state.additionalAnswers)?.applicant?.['business']?.reference ??
       'undefined'
 
+    const phaseApplication = getPhaseApplication(request)
+
     // A claim submission is identified to GAS by its application reference number;
     // an application submission by the application reference number.
     // The resolved strategy owns that choice.
-    const clientReference = this.strategy.getClientReference(context)
+    const clientReference = phaseApplication?.originalApplicationRef ?? this.strategy.getClientReference(context)
 
-    /** @type {{ clientRef: string, sbi: string, crn: string, frn: string, previousClientRef?: string }} */
+    /** @type {GasIdentifiers} */
     const identifiers = {
       clientRef: clientReference.toLowerCase(),
       sbi: /** @type {string} */ (request.auth?.credentials?.sbi),
       crn: /** @type {string} */ (request.auth?.credentials?.crn),
       frn
+    }
+
+    if (phaseApplication) {
+      // The reference a phase application had before it was returned for amendments names no GAS application.
+      return { ...identifiers, clientPhaseRef: context.referenceNumber.toLowerCase() }
     }
 
     if (state.previousReferenceNumber) {
@@ -569,6 +579,17 @@ export default class DeclarationPageController extends SummaryPageController {
  * @property {unknown} sbi
  * @property {unknown} crn
  * @property {string} grantCode
+ */
+
+/**
+ * The GAS metadata identifiers shared by application and claim submissions.
+ * @typedef {object} GasIdentifiers
+ * @property {string} clientRef - The reference GAS knows the application by
+ * @property {string} sbi
+ * @property {string} crn
+ * @property {string} frn
+ * @property {string} [previousClientRef] - The reference the application had before it was returned for amendments
+ * @property {string} [clientPhaseRef] - A phase application's own reference; `clientRef` is then its default-phase application's
  */
 
 /**

@@ -3,7 +3,11 @@ import { StatePersistenceService } from './state-persistence.service.js'
 import * as fetchModule from '../../helpers/state/fetch-saved-state-helper.js'
 import * as persistModule from '../../helpers/state/persist-state-helper.js'
 import * as contextModule from '../../helpers/state/state-with-definition-context.js'
-import { getCacheKey } from '~/src/server/common/helpers/state/get-cache-key-helper.js'
+import {
+  getCacheKey,
+  getPhaseApplication,
+  getReferenceNumber
+} from '~/src/server/common/helpers/state/get-cache-key-helper.js'
 import { debug, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import * as lockModule from '../../helpers/lock/lock-token.js'
 
@@ -93,6 +97,62 @@ describe('StatePersistenceService', () => {
     const result = await service.getState(fakeRequest)
     expect(result).toEqual({})
     expect(fakeRequest.app.grantVersion).toBeUndefined()
+  })
+
+  describe('a request scoped to a phase application', () => {
+    const claimPhaseApplication = { phaseCode: 'claim', originalApplicationRef: 'APP-1' }
+    const scopedRequest = () => ({
+      ...fakeRequest,
+      app: { grantVersion: 1, referenceNumber: 'CLM-1', phaseApplication: claimPhaseApplication },
+      query: {}
+    })
+
+    test('saves its state in its phase, under the application it continues', async () => {
+      const request = scopedRequest()
+      const state = { $$__referenceNumber: 'CLM-1', answer: 'x' }
+
+      await service.setState(request, state)
+
+      expect(persistModule.persistStateToApi).toHaveBeenCalledWith(state, SESSION_KEY, {
+        ...persistOptions(1),
+        phaseApplication: claimPhaseApplication
+      })
+    })
+
+    test('deletes its state in its phase', async () => {
+      const request = scopedRequest()
+
+      await service.clearState(request, true)
+      await service.clearApplicationState(request, 'CLM-1')
+
+      const phaseOptions = { ...persistOptions(1), phaseCode: 'claim' }
+      expect(fetchModule.clearSavedStateFromApi).toHaveBeenNthCalledWith(1, SESSION_KEY, request, phaseOptions)
+      expect(fetchModule.clearSavedStateFromApi).toHaveBeenNthCalledWith(
+        2,
+        `${SESSION_KEY}:CLM-1`,
+        request,
+        phaseOptions
+      )
+    })
+
+    test('setState creates the phase application it is given and scopes the creating request to it', async () => {
+      const request = { ...fakeRequest, app: { grantVersion: 1 }, query: {} }
+      const state = { $$__referenceNumber: 'CLM-NEW' }
+
+      await service.setState(request, state, {
+        failOnError: true,
+        allowMultipleApplications: true,
+        phaseApplication: claimPhaseApplication
+      })
+
+      expect(persistModule.persistStateToApi).toHaveBeenCalledWith(state, SESSION_KEY, {
+        ...persistOptions(1),
+        failOnError: true,
+        phaseApplication: claimPhaseApplication
+      })
+      expect(getReferenceNumber(request)).toBe('CLM-NEW')
+      expect(getPhaseApplication(request)).toEqual(claimPhaseApplication)
+    })
   })
 
   test('getState returns a detached copy so mutating it does not leak into later reads in the request', async () => {
