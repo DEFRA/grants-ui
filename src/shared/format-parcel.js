@@ -50,6 +50,29 @@ export const formatParcelReference = (parcel) => {
  */
 export const compactParcelReference = (value) => (value ?? '').replace(/[\s-]/g, '').toUpperCase()
 
+// Shorter searches would match most of a holding, so they show every parcel.
+export const PARCEL_SEARCH_MIN_LENGTH = 3
+
+/**
+ * The compact term a land parcel search matches on, or '' when the query is
+ * too short to search.
+ * @param {string | null | undefined} query
+ * @returns {string}
+ */
+export const parcelSearchTerm = (query) => {
+  const term = compactParcelReference(query)
+  return term.length >= PARCEL_SEARCH_MIN_LENGTH ? term : ''
+}
+
+/**
+ * Partial, case-insensitive match that ignores spaces and hyphens. An empty
+ * term matches every parcel.
+ * @param {string} parcelId
+ * @param {string} term - from parcelSearchTerm
+ * @returns {boolean}
+ */
+export const matchesParcelSearch = (parcelId, term) => compactParcelReference(parcelId).includes(term)
+
 /**
  * Compares full parcel references by sheet ID, then parcel ID.
  * Accepts parcel objects and compound IDs without changing their stored format.
