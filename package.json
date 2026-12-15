@@ -182,7 +182,7 @@
     "copy-webpack-plugin": "14.0.0",
     "cssnano": "9.9.0",
     "cssnano-preset-default": "9.8.0",
-    "eslint": "9.39.5",
+    "eslint": "10.11.0",
     "eslint-config-prettier": "10.1.8",
     "husky": "9.1.7",
     "jsdom": "30.1.3",
