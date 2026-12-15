@@ -210,10 +210,10 @@ config:
 
 Two further statuses can be configured in `config.taskList.statuses`. A task can also go on hold in either display mode when an earlier answer changes and reveals an incomplete prerequisite.
 
-| Status          | Default Text  | Default Class       |
-| --------------- | ------------- | ------------------- |
-| In progress     | "In progress" | `govuk-tag--blue`   |
-| Cannot continue | "On hold"     | `govuk-tag--purple` |
+| Status          | Default Text      | Default Class     |
+| --------------- | ----------------- | ----------------- |
+| In progress     | "In progress"     | `govuk-tag--blue` |
+| Cannot continue | "Cannot continue" | `govuk-tag--grey` |
 
 ### Navigation Behaviour
 

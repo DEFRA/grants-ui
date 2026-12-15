@@ -23,11 +23,11 @@ describe('task list configuration', () => {
     expect(getTaskListConfig(definition, '/review-tasks')).toBe(secondConfig)
   })
 
-  it('supports previously published metadata settings', () => {
+  it('reads task and page rules from legacy task list metadata', () => {
     const legacy = {
       showAnyOrderHint: false,
-      tasks: { task: { completeInOrder: false } },
-      pages: { '/question': { completeInOrder: false } }
+      tasks: { task: { completionOrder: 'any' } },
+      pages: { '/question': { completionOrder: 'any' } }
     }
     const config = getTaskListConfig({ pages: [first], metadata: { tasklist: legacy } })
     expect(config).toBe(legacy)
@@ -37,7 +37,7 @@ describe('task list configuration', () => {
   })
 
   it('lets the first task list override the hint while retaining legacy ordering', () => {
-    const legacy = { tasks: { task: { completeInOrder: false } }, showAnyOrderHint: false }
+    const legacy = { tasks: { task: { completionOrder: 'any' } }, showAnyOrderHint: false }
     const definition = {
       pages: [first, second],
       metadata: { tasklist: legacy, pageConfig: { '/tasks': { taskList: firstConfig } } }

@@ -188,7 +188,10 @@ describe('task-list.helper', () => {
       expect(data[0].items[0].status.tag).toBeUndefined()
     })
 
-    it('should handle "cannot start yet" status when completeInOrder is true', () => {
+    it.each([
+      { description: 'by default', tasklist: {} },
+      { description: 'with the legacy task list flag', tasklist: { completeInOrder: true } }
+    ])('shows "cannot start yet" for a later question $description', ({ tasklist }) => {
       const mockModel = {
         serviceUrl: '/service',
         page: {
@@ -198,7 +201,7 @@ describe('task-list.helper', () => {
           }
         }
       }
-      const formModel = { def: { metadata: {} }, pageMap: buildPageMap(mockModel.page.def.pages) }
+      const formModel = { def: { metadata: { tasklist } }, pageMap: buildPageMap(mockModel.page.def.pages) }
       const state = {}
 
       const data = buildTaskListData(mockModel, formModel, state)

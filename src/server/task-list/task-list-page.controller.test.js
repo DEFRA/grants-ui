@@ -40,7 +40,7 @@ describe('TaskListPageController', () => {
     mockModel = {}
     mockPageDef = {
       metadata: {
-        tasklist: { someConfig: 'value', tasks: { sectionId: { completeInOrder: false } } }
+        tasklist: { someConfig: 'value' }
       }
     }
     controller = new TaskListPageController(mockModel, mockPageDef)

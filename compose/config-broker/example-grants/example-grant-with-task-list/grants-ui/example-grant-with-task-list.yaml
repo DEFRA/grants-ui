@@ -145,8 +145,8 @@ pages:
             text: 'In progress'
             classes: 'govuk-tag--blue'
           cannotContinue:
-            text: 'On hold'
-            classes: 'govuk-tag--purple'
+            text: 'Cannot continue'
+            classes: 'govuk-tag--grey'
           completed:
             text: 'Completed'
             classes: 'govuk-tag--green'

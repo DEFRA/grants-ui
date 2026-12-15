@@ -16,15 +16,8 @@ export function getTaskRule(config, section) {
   return config.taskRules?.[section] ?? config.tasks?.[section]
 }
 
-function getCompletionOrder(rule) {
-  if (rule?.completionOrder != null) {
-    return rule.completionOrder
-  }
-  return typeof rule?.completeInOrder === 'boolean' ? (rule.completeInOrder ? 'sequential' : 'any') : undefined
-}
-
 export function taskAllowsAnyOrder(config, section) {
-  return getCompletionOrder(getTaskRule(config, section)) === 'any'
+  return getTaskRule(config, section)?.completionOrder === 'any'
 }
 
 export function pageAllowsAnyOrder(config, pageDef) {
@@ -33,7 +26,7 @@ export function pageAllowsAnyOrder(config, pageDef) {
   }
 
   const rule = config.pageRules?.[pageDef.path] ?? config.pages?.[pageDef.path]
-  return (getCompletionOrder(rule) ?? getTaskRule(config, pageDef.section)?.pageCompletionOrder) === 'any'
+  return (rule?.completionOrder ?? getTaskRule(config, pageDef.section)?.pageCompletionOrder) === 'any'
 }
 
 export function getAnyOrderHint(config) {

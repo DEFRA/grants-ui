@@ -76,8 +76,8 @@ export const TASK_STATUS_CONFIG = Object.freeze({
     classes: TagClasses.GREY
   },
   [TASK_STATUS.cannotContinue]: {
-    text: 'On hold',
-    classes: TagClasses.PURPLE
+    text: 'Cannot continue',
+    classes: TagClasses.GREY
   }
 })
 
