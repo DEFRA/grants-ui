@@ -18,7 +18,6 @@ import semver from 'semver'
  * @type {Array<{ name: string, target: string, upstream: string, field: string }>}
  */
 const BLOCKED = [
-  { name: 'eslint', target: '10.0.0', upstream: 'neostandard', field: 'peerDependencies.eslint' },
   {
     name: 'govuk-frontend',
     target: '6.0.0',
