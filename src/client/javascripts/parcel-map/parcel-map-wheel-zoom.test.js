@@ -163,7 +163,7 @@ describe('parcel map wheel zoom', () => {
         }
       }, 16)
     }
-    ml.scrollZoom = new ScrollZoomHandler(ml, render)
+    ml.scrollZoom = new ScrollZoomHandler(ml, render, ml)
     container.addEventListener('wheel', (event) => ml.scrollZoom.wheel(event))
     attachWheelZoom(ml, cleanups, wrapper)
     cleanups.push(() => ml.scrollZoom.reset())

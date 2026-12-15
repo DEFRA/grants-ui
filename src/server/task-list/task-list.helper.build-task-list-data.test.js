@@ -288,11 +288,11 @@ describe('task-list.helper', () => {
     })
 
     describe('getTaskTitle (via buildTaskListData)', () => {
-      const makeModel = (components) => ({
+      const makeModel = (components, title = 'Page Title') => ({
         serviceUrl: '/service',
         page: {
           def: {
-            pages: [{ title: 'Page Title', section: 's1', path: '/t1', components }],
+            pages: [{ title, section: 's1', path: '/t1', components }],
             sections: [{ id: 's1', title: 'Section 1' }]
           }
         }
@@ -318,6 +318,18 @@ describe('task-list.helper', () => {
         ])
         const data = buildTaskListData(model, makeFormModel(model), { q1: 'a', q2: 'b' })
         expect(data[0].items[0].title.text).toBe('Page Title')
+      })
+
+      it('uses the first question title when a page with multiple questions is untitled', () => {
+        const model = makeModel(
+          [
+            { type: 'TextField', name: 'q1', title: 'First name' },
+            { type: 'TextField', name: 'q2', title: 'Last name' }
+          ],
+          ''
+        )
+        const data = buildTaskListData(model, makeFormModel(model), {})
+        expect(data[0].items[0].title.text).toBe('First name')
       })
 
       it('should use pageDef.title when there are no question components', () => {

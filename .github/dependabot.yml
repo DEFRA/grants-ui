@@ -14,10 +14,6 @@ updates:
       default-days: 7
     open-pull-requests-limit: 10
     ignore:
-      # joi 18 is blocked by @defra/forms-engine-plugin, which deps joi ^17.13.3 (all versions,
-      # incl. the 8.x major). Remove when forms-engine-plugin supports joi 18.
-      - dependency-name: "joi"
-        versions: [">=18.0.0"]
       # govuk-frontend 6 is blocked by @defra/forms-engine-plugin, which deps govuk-frontend ^5.x.
       # The repo's Sass-module migration for v6 is already done; remove when forms-engine-plugin
       # supports govuk-frontend 6.
