@@ -47,6 +47,8 @@ export function makeMlMap(overrides = {}) {
     queryRenderedFeatures: vi.fn().mockReturnValue([]),
     querySourceFeatures: vi.fn().mockReturnValue([]),
     setPaintProperty: vi.fn(),
+    setFilter: vi.fn(),
+    resize: vi.fn(),
     project: vi.fn().mockReturnValue({ x: 100, y: 200 }),
     getCanvas: vi.fn().mockReturnValue(canvas),
     getCanvasContainer: vi.fn().mockReturnValue(canvasContainer),

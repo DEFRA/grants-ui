@@ -13,7 +13,7 @@ import {
 /**
  * Screen-pixel distance from the map's current center to initialCenter.
  * @param {MLMap} ml
- * @param {{ lng: number, lat: number }} initialCenter
+ * @param {LngLatLike} initialCenter
  * @returns {number}
  */
 function centerDriftPx(ml, initialCenter) {
@@ -25,7 +25,7 @@ function centerDriftPx(ml, initialCenter) {
 /**
  * True once the map has moved far enough from the initial fit-to-parcels view.
  * @param {MLMap} ml
- * @param {{ lng: number, lat: number }} initialCenter
+ * @param {LngLatLike} initialCenter
  * @param {number} initialZoom
  * @returns {boolean}
  */
@@ -35,10 +35,19 @@ function hasMovedFromInitialView(ml, initialCenter, initialZoom) {
 }
 
 /**
- * Adds the "View all land parcels" button.
- * @param {Pick<MapContext, 'mapInstance' | 'ml' | 'store' | 'mapEl' | 'cleanups'>} context
+ * Adds the "View all land parcels" button, which returns to the parcels the
+ * map currently shows.
+ * @param {Pick<MapContext, 'mapInstance' | 'ml' | 'store' | 'mapEl' | 'cleanups'> & { frame?: () => void }} context
+ * @returns {{ rehome: (camera: { center?: LngLatLike, zoom?: number } | null) => void } | undefined}
  */
-export function attachResetButton({ mapInstance, ml, store, mapEl, cleanups }) {
+export function attachResetButton({
+  mapInstance,
+  ml,
+  store,
+  mapEl,
+  cleanups,
+  frame = () => fitToParcels(ml, store.bbox, { animate: true })
+}) {
   const wrapper = mapEl?.parentElement
   const { bbox } = store
   if (!wrapper || !bbox) {
@@ -51,8 +60,15 @@ export function attachResetButton({ mapInstance, ml, store, mapEl, cleanups }) {
 
   // Placeholder until onIdle refines it to the real fitted center.
   const [centreLng, centreLat] = boundsCentre(bbox)
+  /** @type {LngLatLike} */
   let initialCenter = { lng: centreLng, lat: centreLat }
   let initialZoom = ml.getZoom()
+  /** @type {{ center: LngLatLike, zoom: number } | null} the whole-holding view, once known */
+  let home = null
+  let searching = false
+  // A search applied before the holding view settled leaves it unknown until
+  // the search is cleared and the map moves back to the holding.
+  let learnHomeOnMoveEnd = false
 
   const showButton = () => {
     if (!hidden) {
@@ -71,8 +87,11 @@ export function attachResetButton({ mapInstance, ml, store, mapEl, cleanups }) {
   // Real center/zoom are only known once fitBounds settles. Listens once.
   const onIdle = () => {
     ml.off('idle', onIdle)
-    initialCenter = ml.getCenter()
-    initialZoom = ml.getZoom()
+    if (!searching) {
+      initialCenter = ml.getCenter()
+      initialZoom = ml.getZoom()
+      home = { center: initialCenter, zoom: initialZoom }
+    }
   }
   // Skips the reset's own moveend — its easing can briefly overshoot.
   let isResetting = false
@@ -82,6 +101,13 @@ export function attachResetButton({ mapInstance, ml, store, mapEl, cleanups }) {
       isResetting = false
       return
     }
+    if (learnHomeOnMoveEnd) {
+      learnHomeOnMoveEnd = false
+      initialCenter = ml.getCenter()
+      initialZoom = ml.getZoom()
+      home = { center: initialCenter, zoom: initialZoom }
+      return
+    }
     if (hasMovedFromInitialView(ml, initialCenter, initialZoom)) {
       showButton()
     }
@@ -89,7 +115,7 @@ export function attachResetButton({ mapInstance, ml, store, mapEl, cleanups }) {
   const onClick = () => {
     hideButton()
     isResetting = true
-    fitToParcels(ml, bbox, { animate: true })
+    frame()
   }
 
   ml.on('idle', onIdle)
@@ -106,9 +132,23 @@ export function attachResetButton({ mapInstance, ml, store, mapEl, cleanups }) {
     tablet: { slot: bottomLeft },
     desktop: { slot: bottomLeft }
   })
+
+  return {
+    // A search moves the map to its matches, which become the view to return to.
+    rehome(camera) {
+      hideButton()
+      searching = camera !== null
+      const view = camera ?? home
+      if (view) {
+        initialCenter = view.center ?? initialCenter
+        initialZoom = view.zoom ?? initialZoom
+      }
+      learnHomeOnMoveEnd = !view
+    }
+  }
 }
 
 /**
- * @import { Map as MLMap } from 'maplibre-gl'
+ * @import { Map as MLMap, LngLatLike } from 'maplibre-gl'
  * @import { MapContext } from './element.js'
  */

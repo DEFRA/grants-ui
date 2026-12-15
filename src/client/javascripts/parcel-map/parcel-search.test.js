@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { initParcelSelectPage } from './parcel-select-page.js'
 import { PARCEL_VIEW_STORAGE_KEY, PARCEL_SELECTION_STORAGE_KEY } from './parcel-view-toggle.js'
-import { PARCEL_SEARCH_DEBOUNCE_MS } from './config.js'
+import { EVENT_READY, PARCEL_SEARCH_DEBOUNCE_MS } from './config.js'
 import { createPageRenderer } from '~/src/server/common/test-helpers/component-helpers.js'
 
 const PARCEL_IDS = ['SD6351-8781', 'SO3757-3184', 'SO3757-3185']
@@ -29,8 +29,13 @@ function setup(overrides = {}, beforeInit = () => {}) {
   map.selectParcels = vi.fn()
   map.clearSelection = vi.fn()
   map.resize = vi.fn()
+  map.filterParcels = vi.fn()
   initParcelSelectPage(map)
+  return map
 }
+
+const mapReady = (map) =>
+  map.dispatchEvent(new CustomEvent(EVENT_READY, { detail: { parcelIds: PARCEL_IDS, metaIndex: {} } }))
 
 const input = () => document.getElementById('parcel-search-input')
 const type = (value) => {
@@ -256,5 +261,61 @@ describe('land parcel search', () => {
     expect(JSON.parse(window.sessionStorage.getItem(PARCEL_SELECTION_STORAGE_KEY)).path).toBe(
       '/select-land-parcel?parcelSearch=3184'
     )
+  })
+
+  it('narrows the map once it is ready and while the user types in the map view', () => {
+    window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, 'map')
+    window.history.replaceState(null, '', '/select-land-parcel?parcelSearch=8781')
+    const map = setup({
+      parcelSearch: { query: '8781', action: '/select-land-parcel', clearHref: '/select-land-parcel' }
+    })
+
+    mapReady(map)
+    expect(map.filterParcels).toHaveBeenLastCalledWith(['SD6351-8781'], { animate: false })
+
+    type('so3757')
+    vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
+    expect(map.filterParcels).toHaveBeenLastCalledWith(['SO3757-3184', 'SO3757-3185'], { animate: true })
+
+    type('')
+    vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
+    expect(map.filterParcels).toHaveBeenLastCalledWith(null, { animate: true })
+  })
+
+  it('leaves the hidden map alone while nothing matches, then resizes it before showing the matches', () => {
+    window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, 'map')
+    const map = setup()
+    mapReady(map)
+    map.resize.mockClear()
+    map.filterParcels.mockClear()
+
+    type('INVALID999')
+    vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
+    expect(map.resize).not.toHaveBeenCalled()
+    expect(map.filterParcels).not.toHaveBeenCalled()
+
+    type('3184')
+    vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
+    expect(map.resize).toHaveBeenCalledOnce()
+    // MapLibre would stop an animation on noticing the newly shown container.
+    expect(map.filterParcels).toHaveBeenLastCalledWith(['SO3757-3184'], { animate: false })
+    expect(map.resize.mock.invocationCallOrder[0]).toBeLessThan(map.filterParcels.mock.invocationCallOrder[0])
+  })
+
+  it('keeps the search and the selection when the list is switched to the map', () => {
+    const map = setup({ showParcelList: true, parcelPagination: { pageSize: 2 } })
+    mapReady(map)
+    type('so3757')
+    vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
+    document.querySelector('input[value="SO3757-3185"]').click()
+    expect(map.filterParcels).not.toHaveBeenCalled()
+
+    document.getElementById('parcel-view-toggle').click()
+
+    expect(document.getElementById('parcel-map-view').hidden).toBe(false)
+    expect(input().value).toBe('so3757')
+    expect(map.filterParcels).toHaveBeenLastCalledWith(['SO3757-3184', 'SO3757-3185'], { animate: false })
+    expect(map.selectParcels).toHaveBeenLastCalledWith(['SO3757-3185'])
+    expect(new FormData(document.getElementById('parcel-select-form')).getAll('landParcels')).toEqual(['SO3757-3185'])
   })
 })

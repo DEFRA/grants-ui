@@ -56,6 +56,7 @@ export function initParcelSearch({ onSearch }) {
     id: /** @type {HTMLInputElement | null} */ (row.querySelector('input[name="landParcels"]'))?.value ?? ''
   }))
   let term = parcelSearchTerm(input.value)
+  let hasMatches = true
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer
 
@@ -65,9 +66,9 @@ export function initParcelSearch({ onSearch }) {
       row.toggleAttribute(EXCLUDED_ATTRIBUTE, !matches)
       return matches
     }).length
-    const noMatches = rows.length > 0 && count === 0
-    empty?.toggleAttribute('hidden', !noMatches)
-    views?.toggleAttribute('hidden', noMatches)
+    hasMatches = rows.length === 0 || count > 0
+    empty?.toggleAttribute('hidden', hasMatches)
+    views?.toggleAttribute('hidden', !hasMatches)
     return count
   }
 
@@ -132,5 +133,9 @@ export function initParcelSearch({ onSearch }) {
   showMatches()
   updateUrls(input.value.trim())
 
-  return { term: () => term }
+  return {
+    term: () => term,
+    // False while the no-match message replaces both views.
+    hasMatches: () => hasMatches
+  }
 }

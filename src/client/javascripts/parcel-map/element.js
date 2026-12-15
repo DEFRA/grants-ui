@@ -6,6 +6,7 @@ import { attachParcelLabels } from './labels.js'
 import { attachSelectionRelay } from './selection.js'
 import { attachResetButton } from './reset-button.js'
 import { attachParcelSearch } from './search.js'
+import { applyParcelFilter, boundsOfParcels, frameSearchedParcels } from './filter.js'
 import { createParcelStore } from './store.js'
 import {
   MULTI_SELECT_ATTRIBUTE,
@@ -79,6 +80,15 @@ export class ParcelMap extends HTMLElement {
   /** @type {ReturnType<typeof globalThis.setTimeout> | null} */
   #pendingSelect = null
 
+  /** @type {string[] | null} the parcels a search leaves on the map, or null for all of them */
+  #shownIds = null
+
+  /** @type {ReturnType<typeof attachParcelLabels> | null} */
+  #labels = null
+
+  /** @type {ReturnType<typeof attachResetButton> | null} */
+  #resetButton = null
+
   // customElements.define() upgrades an already-parsed <parcel-map> the instant
   // it registers, so connectedCallback() can run — and, once its data fetch
   // resolves, dispatch EVENT_READY/EVENT_ERROR — before a later <script type="module">
@@ -126,6 +136,9 @@ export class ParcelMap extends HTMLElement {
     this.#mapInstance = null
     this.#interactPlugin = null
     this.#selectionRelay = null
+    this.#labels = null
+    this.#resetButton = null
+    this.#shownIds = null
     this.#ml = null
     this.#store = createParcelStore()
     this.#mapEl?.parentElement?.remove()
@@ -184,9 +197,9 @@ export class ParcelMap extends HTMLElement {
         cleanups: this.#mlCleanup,
         multiSelect
       }
-      attachParcelLabels(context)
+      this.#labels = attachParcelLabels(context)
       const tooltip = attachTooltip(context)
-      attachResetButton(context)
+      this.#resetButton = attachResetButton({ ...context, frame: () => this.#frame(true) }) ?? null
       this.#selectionRelay = attachSelectionRelay({ ...context, tooltip })
       attachParcelSearch(context)
       this.#interactPlugin?.enable()
@@ -328,14 +341,49 @@ export class ParcelMap extends HTMLElement {
     poll()
   }
 
+  /**
+   * Draws, labels and frames only `ids`, or every parcel for null. Selections
+   * are left alone, so a selected parcel the search excludes stays selected.
+   * @param {string[] | null} ids
+   * @param {{ animate?: boolean }} [options] - Animate only a map that is already showing: MapLibre
+   *   stops the animation when it notices a container that has just been shown.
+   */
+  filterParcels(ids, { animate = true } = {}) {
+    if (this.#state !== STATE_READY || !this.#ml) {
+      return
+    }
+    const shownIds = ids && [...new Set(ids)].filter((id) => this.#store.metaIndex[id])
+    if (shownIds?.join() === this.#shownIds?.join()) {
+      return
+    }
+    this.#shownIds = shownIds
+    applyParcelFilter(this.#ml, shownIds)
+    this.#labels?.show(shownIds)
+    this.#resetButton?.rehome(this.#frame(animate))
+  }
+
+  /**
+   * Frames the parcels the map shows: the matches of a search, or the holding.
+   * @param {boolean} animate
+   * @returns {ReturnType<typeof frameSearchedParcels>} the camera framing a search, or null
+   */
+  #frame(animate) {
+    if (!this.#shownIds) {
+      fitToParcels(this.#ml, this.#store.bbox, { animate })
+      return null
+    }
+    const bbox = boundsOfParcels(this.#store.metaIndex, this.#shownIds)
+    return this.#ml && bbox ? frameSearchedParcels(this.#ml, bbox, { animate }) : null
+  }
+
   // A map initialised in the hidden view must fit its parcels at its visible size.
   resize() {
     this.#ml?.resize()
-    fitToParcels(this.#ml, this.#store.bbox)
+    this.#frame(false)
   }
 
-  // Re-fits the viewport to every selectable parcel, undoing any pan/zoom.
+  // Re-fits the viewport to the parcels shown, undoing any pan/zoom.
   focusParcels() {
-    fitToParcels(this.#ml, this.#store.bbox)
+    this.#frame(false)
   }
 }

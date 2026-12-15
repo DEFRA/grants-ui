@@ -800,6 +800,94 @@ describe('parcel-map web component', () => {
     })
   })
 
+  describe('filterParcels', () => {
+    const BOUNDS_9160 = { minLng: -2.5, minLat: 51.4, maxLng: -2.45, maxLat: 51.45 }
+    const BOUNDS_9161 = { minLng: -2.4, minLat: 51.5, maxLng: -2.3, maxLat: 51.6 }
+    const WITH_BOUNDS = {
+      ...PARCELS_RESPONSE,
+      features: [
+        { id: 'SD7148-9160', properties: { areaHa: 2.5, bounds: BOUNDS_9160 } },
+        { id: 'SD7148-9161', properties: { areaHa: 1, bounds: BOUNDS_9161 } }
+      ]
+    }
+    const SEARCH_CAMERA = { center: [-2.475, 51.425], zoom: 17 }
+
+    it('is a no-op before the map is ready', async () => {
+      global.fetch = fetchOk(WITH_BOUNDS)
+      const el = await mountElement()
+
+      el.filterParcels(['SD7148-9160'])
+
+      expect(ml.setFilter).not.toHaveBeenCalled()
+    })
+
+    it('draws and frames only the matching parcels, once per change of matches', async () => {
+      const el = await mountReady({}, WITH_BOUNDS)
+      ml.cameraForBounds.mockReturnValue(SEARCH_CAMERA)
+
+      el.filterParcels(['SD7148-9160', 'SD7148-9160', 'unknown'])
+      el.filterParcels(['SD7148-9160'])
+
+      expect(ml.setFilter).toHaveBeenCalledTimes(2)
+      expect(ml.setFilter).toHaveBeenCalledWith(LAYER_ID_FILL, ['in', ['get', 'id'], ['literal', ['SD7148-9160']]])
+      expect(ml.cameraForBounds).toHaveBeenCalledWith(
+        [
+          [-2.5, 51.4],
+          [-2.45, 51.45]
+        ],
+        expect.objectContaining({ maxZoom: 18 })
+      )
+      expect(ml.easeTo).toHaveBeenCalledExactlyOnceWith({ ...SEARCH_CAMERA, animate: true })
+    })
+
+    it('keeps the matches framed when the map is resized or refocused, and the holding once cleared', async () => {
+      const el = await mountReady({}, WITH_BOUNDS)
+      ml.cameraForBounds.mockReturnValue(SEARCH_CAMERA)
+      el.filterParcels(['SD7148-9161'])
+      ml.easeTo.mockClear()
+      ml.fitBounds.mockClear()
+
+      el.resize()
+      el.focusParcels()
+      expect(ml.easeTo.mock.calls).toEqual([
+        [{ ...SEARCH_CAMERA, animate: false }],
+        [{ ...SEARCH_CAMERA, animate: false }]
+      ])
+      expect(ml.fitBounds).not.toHaveBeenCalled()
+
+      el.filterParcels(null)
+      expect(ml.setFilter).toHaveBeenLastCalledWith(LAYER_ID_OUTLINE, null)
+      expect(ml.fitBounds).toHaveBeenCalledWith(
+        [
+          [-2.5, 51.4],
+          [-2.3, 51.6]
+        ],
+        expect.objectContaining({ animate: true })
+      )
+    })
+
+    it('jumps rather than animates when asked, for a map that has just been shown', async () => {
+      const el = await mountReady({}, WITH_BOUNDS)
+      ml.cameraForBounds.mockReturnValue(SEARCH_CAMERA)
+
+      el.filterParcels(['SD7148-9160'], { animate: false })
+
+      expect(ml.easeTo).toHaveBeenCalledExactlyOnceWith({ ...SEARCH_CAMERA, animate: false })
+    })
+
+    it('leaves a selected parcel selected when the search excludes it', async () => {
+      const el = await mountReady({}, WITH_BOUNDS)
+      emitSelectionChange([{ featureId: 'SD7148-9160', properties: {} }])
+      const selection = vi.fn()
+      el.addEventListener(EVENT_SELECTION, selection)
+
+      el.filterParcels(['SD7148-9161'])
+
+      expect(selection).not.toHaveBeenCalled()
+      expect(createInteractPlugin.mock.results.at(-1).value.clear).not.toHaveBeenCalled()
+    })
+  })
+
   describe('focusParcels', () => {
     it('re-fits the viewport to the parcels bounding box', async () => {
       const el = await mountReady()
