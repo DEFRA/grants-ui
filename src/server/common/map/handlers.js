@@ -11,14 +11,12 @@ import {
   LAND_GRANTS_ACTION_SIZE,
   LAND_GRANTS_ACTIONS
 } from '~/src/server/land-grants/services/land-grants.client.js'
-import { compactParcelReference, stringifyParcel } from '~/src/shared/format-parcel.js'
+import { stringifyParcel } from '~/src/shared/format-parcel.js'
 import { ROUTES } from './map-routes.js'
 import { toParcelData, toGeoJsonFeatures } from './parcel-features.js'
 import { withCompoundParcelIds } from './mvt-compound-id.js'
 import { buildOsBasemapStyle } from './os-maps.js'
 import { getLandGrantsUserContext } from '~/src/server/land-grants/services/land-grants-user-context.js'
-import { fetchAuthorisedParcelIds } from '~/src/server/land-grants/services/parcel-cache.js'
-import { getAuthorisedParcel } from '~/src/server/land-grants/services/parcel-authorisation.js'
 
 const LAND_GRANTS_API_URL = config.get('landGrants.grantsServiceApiEndpoint')
 const TILE_CACHE_MAX_AGE_SECONDS = config.get('maps.land.tileCacheMaxAgeSeconds')
@@ -27,8 +25,6 @@ const CACHE_CONTROL_HEADER = 'Cache-Control'
 // Generic, so the upstream land-grants response body never reaches the browser;
 // the real message is preserved in the structured error log.
 const PARCELS_ERROR_MESSAGE = 'Unable to load your land parcels'
-const SEARCH_ERROR_MESSAGE = 'Unable to search your land parcels'
-const BBOX_ERROR_MESSAGE = 'Unable to locate the land parcel'
 
 /**
  * The signed-in user's parcels, or the status to answer with when the
@@ -107,58 +103,6 @@ export async function parcelsHandler(request, h) {
   // User-specific: never let the browser replay this for a different signed-in
   // user against the same URL after a logout/login.
   return h.response({ features, bbox }).code(statusCodes.ok).header(CACHE_CONTROL_HEADER, 'no-store')
-}
-
-/**
- * Parcel IDs from the user's holding matching the typed query, ignoring case
- * and the space or hyphen. Served from the consolidated view, so typing never
- * reaches the land-grants API.
- * @param {Request} request
- * @param {ResponseToolkit} h
- */
-export async function parcelSearchHandler(request, h) {
-  const formRequest = /** @type {AnyFormRequest} */ (/** @type {unknown} */ (request))
-  const parcelIds = await fetchAuthorisedParcelIds(formRequest)
-  if (!parcelIds) {
-    // The parcel cache logs the lookup failure before returning null.
-    return h.response({ error: SEARCH_ERROR_MESSAGE }).code(statusCodes.serviceUnavailable)
-  }
-
-  // A query of only separators compacts to nothing, which would match every parcel.
-  const query = compactParcelReference(/** @type {{ q: string }} */ (request.query).q)
-  const matches = query
-    ? parcelIds.filter((id) => compactParcelReference(id).includes(query)).sort((a, b) => a.localeCompare(b))
-    : []
-
-  return h.response({ parcelIds: matches }).code(statusCodes.ok).header(CACHE_CONTROL_HEADER, 'no-store')
-}
-
-/**
- * The WGS84 bounding box of one of the signed-in user's parcels, for the map
- * to frame a search result whose geometry it has not drawn yet.
- * @param {Request} request
- * @param {ResponseToolkit} h
- */
-export async function parcelBboxHandler(request, h) {
-  const parcel = await getAuthorisedParcel(request)
-  if (!parcel) {
-    return h.response().code(statusCodes.forbidden)
-  }
-
-  const userContext = getLandGrantsUserContext(parcel.formRequest)
-  // locateParcelTiles logs its own upstream failures and throws with the
-  // upstream status on `.code`/`.status`, so an outage is not reported as 404.
-  const located = await attempt(() => locateParcelTiles([request.params.parcelId], LAND_GRANTS_API_URL, userContext))
-  if (!located.ok) {
-    const status = readUpstreamStatus(/** @type {Error & { code?: unknown, status?: unknown }} */ (located.error))
-    return h.response({ error: BBOX_ERROR_MESSAGE }).code(status ?? statusCodes.serviceUnavailable)
-  }
-  const bbox = located.value?.bbox
-  if (!bbox) {
-    return h.response({ error: BBOX_ERROR_MESSAGE }).code(statusCodes.notFound)
-  }
-
-  return h.response({ bbox }).code(statusCodes.ok).header(CACHE_CONTROL_HEADER, 'no-store')
 }
 
 /**
