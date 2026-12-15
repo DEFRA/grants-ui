@@ -5,7 +5,6 @@ import { attachTooltip } from './tooltip.js'
 import { attachParcelLabels } from './labels.js'
 import { attachSelectionRelay } from './selection.js'
 import { attachResetButton } from './reset-button.js'
-import { attachParcelSearch } from './search.js'
 import { applyParcelFilter, boundsOfParcels, frameSearchedParcels } from './filter.js'
 import { createParcelStore } from './store.js'
 import {
@@ -20,7 +19,6 @@ import {
   MSG_ERROR_UNAVAILABLE,
   EVENT_READY,
   EVENT_ERROR,
-  SELECTION_SOURCE_MAP,
   ERROR_REASON_UNAVAILABLE,
   ERROR_REASON_NO_PARCELS,
   STATE_IDLE,
@@ -30,8 +28,8 @@ import {
 } from './config.js'
 
 /**
- * What every attached module (tooltip, labels, reset button, selection relay,
- * search) is handed once the map and the parcel data are ready.
+ * What every attached module (tooltip, labels, reset button, selection relay)
+ * is handed once the map and the parcel data are ready.
  * @typedef {object} MapContext
  * @property {ParcelMap} host  the <parcel-map> element
  * @property {ReturnType<typeof initMap>['mapInstance']} mapInstance
@@ -45,7 +43,7 @@ import {
 
 // <parcel-map multi-select="true|false">
 // Lifecycle shell: owns the state machine and event dispatch, and delegates map
-// bootstrap, data loading, tooltip, selection and search wiring to focused modules.
+// bootstrap, data loading, tooltip and selection wiring to focused modules.
 export class ParcelMap extends HTMLElement {
   /** @type {typeof STATE_IDLE | typeof STATE_LOADING | typeof STATE_READY | typeof STATE_ERROR} */
   #state = STATE_IDLE
@@ -201,7 +199,6 @@ export class ParcelMap extends HTMLElement {
       const tooltip = attachTooltip(context)
       this.#resetButton = attachResetButton({ ...context, frame: () => this.#frame(true) }) ?? null
       this.#selectionRelay = attachSelectionRelay({ ...context, tooltip })
-      attachParcelSearch(context)
       this.#interactPlugin?.enable()
 
       this.#state = STATE_READY
@@ -273,12 +270,10 @@ export class ParcelMap extends HTMLElement {
 
   /**
    * Selects parcels as if the user had clicked them, so a selection the server
-   * sent back (e.g. after a rejected submit) survives the re-render. `source`
-   * is passed on in the selection event (see SELECTION_SOURCE_*).
+   * sent back (e.g. after a rejected submit) survives the re-render.
    * @param {string[]} ids
-   * @param {{ source?: string }} [options]
    */
-  selectParcels(ids, { source = SELECTION_SOURCE_MAP } = {}) {
+  selectParcels(ids) {
     if (this.#pendingSelect !== null) {
       globalThis.clearTimeout(this.#pendingSelect)
       this.#pendingSelect = null
@@ -289,19 +284,14 @@ export class ParcelMap extends HTMLElement {
     const known = [...new Set(ids)].filter((id) => this.#store.metaIndex[id])
     const multiSelect = this.getAttribute(MULTI_SELECT_ATTRIBUTE) === 'true'
     // The plugin treats selecting a selected parcel as a toggle-off, so one the
-    // user already has (e.g. picked again from the search box) is left as is.
+    // user already has is left as is.
     const toSelect = (multiSelect ? known : known.slice(0, 1)).filter((id) => !this.#selectionRelay?.isSelected(id))
     if (toSelect.length === 0) {
       return
     }
 
-    this.#whenInteractListening((listening) => {
+    this.#whenInteractListening(() => {
       for (const id of toSelect) {
-        // Only a plugin that is listening answers with a selection change; an
-        // armed source would otherwise tag the user's next map click.
-        if (listening) {
-          this.#selectionRelay?.setNextSource(source)
-        }
         this.#mapInstance?.emit(SELECT_FEATURE_EVENT, {
           featureId: id,
           layerId: LAYER_ID_FILL,
@@ -314,8 +304,8 @@ export class ParcelMap extends HTMLElement {
 
   /**
    * Runs `apply` once the interact plugin is listening for SELECT_FEATURE_EVENT,
-   * or with `false` once the wait runs out.
-   * @param {(listening: boolean) => void} apply
+   * or once the wait runs out.
+   * @param {() => void} apply
    */
   #whenInteractListening(apply) {
     const isListening = () => {
@@ -331,9 +321,8 @@ export class ParcelMap extends HTMLElement {
         return
       }
       polls += 1
-      const listening = isListening()
-      if (listening || polls >= SELECT_LISTENER_MAX_POLLS) {
-        apply(listening)
+      if (isListening() || polls >= SELECT_LISTENER_MAX_POLLS) {
+        apply()
         return
       }
       this.#pendingSelect = globalThis.setTimeout(poll, SELECT_LISTENER_POLL_MS)

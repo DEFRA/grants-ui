@@ -16,7 +16,6 @@ import {
   resolveFeatureId,
   showTooltip,
   hideTooltip,
-  htmlEncode,
   fitToParcels
 } from './helpers.js'
 import { makeMlMap } from './test-helpers.js'
@@ -342,75 +341,6 @@ describe('withParcelMapProvider', () => {
   })
 })
 
-describe('withParcelMapProvider fitToBounds', () => {
-  function makeProvider(baseFitToBounds = vi.fn()) {
-    class BaseProvider {
-      fitToBounds(...args) {
-        return baseFitToBounds(...args)
-      }
-    }
-    return { descriptor: { load: async () => ({ MapProvider: BaseProvider }) }, baseFitToBounds }
-  }
-  const view = [
-    [-1.5, 51.5],
-    [-0.5, 52.5]
-  ]
-
-  it('animates a bounds array under the search zoom cap instead of the vendor fit', async () => {
-    const { descriptor, baseFitToBounds } = makeProvider()
-    const { MapProvider } = await withParcelMapProvider(descriptor).load()
-    const provider = new MapProvider()
-    provider.map = {
-      getZoom: () => 12,
-      fitBounds: vi.fn(),
-      getBounds: () => ({ toArray: () => view })
-    }
-
-    provider.fitToBounds([-2.5, 51.4, -2.4, 51.5])
-
-    expect(baseFitToBounds).not.toHaveBeenCalled()
-    expect(provider.map.fitBounds).toHaveBeenCalledWith(
-      [
-        [-2.5, 51.4],
-        [-2.4, 51.5]
-      ],
-      expect.objectContaining({ animate: true, maxZoom: 18 })
-    )
-  })
-
-  it('leaves the map alone for a null extent, which a parcel search result carries so attachParcelSearch frames it', async () => {
-    const { descriptor, baseFitToBounds } = makeProvider()
-    const { MapProvider } = await withParcelMapProvider(descriptor).load()
-    const provider = new MapProvider()
-    provider.map = {
-      getZoom: () => 12,
-      fitBounds: vi.fn(),
-      getBounds: () => ({ toArray: () => view })
-    }
-
-    expect(provider.fitToBounds(null)).toBeUndefined()
-
-    expect(provider.map.fitBounds).not.toHaveBeenCalled()
-    expect(baseFitToBounds).not.toHaveBeenCalled()
-  })
-
-  it('defers to the vendor fit for anything that is not a bounds array', async () => {
-    const { descriptor, baseFitToBounds } = makeProvider()
-    const { MapProvider } = await withParcelMapProvider(descriptor).load()
-    const provider = new MapProvider()
-    provider.map = {
-      getZoom: () => 12,
-      fitBounds: vi.fn(),
-      getBounds: () => ({ toArray: () => view })
-    }
-    const geojson = { type: 'Point', coordinates: [0, 0] }
-
-    provider.fitToBounds(geojson)
-
-    expect(baseFitToBounds).toHaveBeenCalledWith(geojson)
-  })
-})
-
 describe('buildSkeleton', () => {
   it('builds an accessible loading status element', () => {
     const el = buildSkeleton()
@@ -465,11 +395,5 @@ describe('tooltip helpers', () => {
     hideTooltip(tooltip)
 
     expect(tooltip.hidden).toBe(true)
-  })
-})
-
-describe('htmlEncode', () => {
-  it('escapes HTML-significant characters', () => {
-    expect(htmlEncode('<script>alert(1)</script>')).toBe('&lt;script&gt;alert(1)&lt;/script&gt;')
   })
 })

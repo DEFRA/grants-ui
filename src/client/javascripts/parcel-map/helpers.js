@@ -36,7 +36,6 @@ import {
   PARCEL_COLORS,
   PARCEL_ID_PROPERTY,
   PARCEL_TILES_URL,
-  SEARCH_FIT_MAX_ZOOM,
   SOURCE_ID_PARCEL_LABELS,
   SOURCE_ID_PARCELS,
   TOOLTIP_FALLBACK_MAP_WIDTH,
@@ -193,8 +192,7 @@ export function getMapStyle() {
 /**
  * Tailors the vendor map provider to the parcel map: hit-tests with a pixel
  * tolerance (small parcels are otherwise unclickable, and a cluster badge must
- * not also select the parcel behind it), and animates every fit, which the
- * vendor only does while MapLibre reports the style loaded.
+ * not also select the parcel behind it).
  * Wrapped via `load()`: the library hands us a descriptor whose provider class
  * only exists once `load()` resolves.
  * @param {{ load: () => Promise<{ MapProvider: new (...args: never[]) => { map?: import('maplibre-gl').Map } }> }} descriptor
@@ -232,23 +230,6 @@ export function withParcelMapProvider(descriptor) {
           { layers: [LAYER_ID_FILL] }
         )
         return nearestFeatureToPoint(this.map, point, rendered)
-      }
-
-      /** @param {unknown} bounds  `[minLng, minLat, maxLng, maxLat]`, or null for a search result (framed by attachParcelSearch) */
-      fitToBounds(bounds) {
-        if (bounds === null) {
-          return undefined
-        }
-        if (!this.map || !Array.isArray(bounds) || bounds.length !== 4) {
-          // @ts-ignore — base method exists on the runtime provider
-          return super.fitToBounds(bounds)
-        }
-        const [minLng, minLat, maxLng, maxLat] = bounds
-        return fitToParcels(
-          this.map,
-          { minLng, minLat, maxLng, maxLat },
-          { animate: true, maxZoom: SEARCH_FIT_MAX_ZOOM }
-        )
       }
     }
     return { ...result, MapProvider: ParcelMapProvider }
@@ -475,12 +456,4 @@ export function showTooltip(tooltip, id, props, x, y, mapEl) {
 /** @param {HTMLElement} tooltip */
 export function hideTooltip(tooltip) {
   tooltip.hidden = true
-}
-
-/** @param {string} value @returns {string} */
-export function htmlEncode(value) {
-  const text = document.createTextNode(value)
-  const div = document.createElement('div')
-  div.appendChild(text)
-  return div.innerHTML
 }

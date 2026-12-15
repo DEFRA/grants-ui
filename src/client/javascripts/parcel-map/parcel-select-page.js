@@ -9,7 +9,6 @@ import {
   EVENT_SELECTION,
   PARCEL_DETAILS_DEBOUNCE_MS,
   PARCEL_DETAILS_REQUEST_TIMEOUT_MS,
-  SELECTION_SOURCE_SEARCH,
   TOTAL_AREA_DECIMAL_PLACES
 } from './config.js'
 import { formatParcelReference, matchesParcelSearch } from '../../../shared/format-parcel.js'
@@ -376,11 +375,10 @@ function bindParcelNavigation(mapEl, viewToggle) {
 /**
  * @param {SelectedParcel[]} selectedParcels
  * @param {string | undefined} previousId
- * @param {string} [source]
  * */
-function focusSelectedParcelDetails(selectedParcels, previousId, source) {
+function focusSelectedParcelDetails(selectedParcels, previousId) {
   const id = selectedParcels.length === 1 ? selectedParcels[0].id : undefined
-  if (id && id !== previousId && source !== SELECTION_SOURCE_SEARCH) {
+  if (id && id !== previousId) {
     const details = document.getElementById(DOM_ID_SELECTED_PARCEL_DETAILS)
     details?.focus({ preventScroll: true })
   }
@@ -496,7 +494,7 @@ export function initParcelSelectPage(mapEl) {
   }
 
   mapEl.addEventListener(EVENT_SELECTION, (/** @type {Event} */ e) => {
-    const { selectedParcels, source } = /** @type {CustomEvent<SelectionDetail>} */ (e).detail
+    const { selectedParcels } = /** @type {CustomEvent<SelectionDetail>} */ (e).detail
     const mapSelectedIds = mapSelection.update(selectedParcels)
     if (mapSelection.isSyncing() || viewToggle?.isList()) {
       return
@@ -506,7 +504,7 @@ export function initParcelSelectPage(mapEl) {
     viewToggle?.syncSelection(selectedIds)
     renderSelectedParcelDetails(selectedParcels, metaIndex)
     updateSelectedParcelDetails(selectedParcels, metaIndex)
-    selectedParcelId = focusSelectedParcelDetails(selectedParcels, selectedParcelId, source)
+    selectedParcelId = focusSelectedParcelDetails(selectedParcels, selectedParcelId)
   })
 
   bindMapStatusEvents(
@@ -550,7 +548,6 @@ initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))
 /**
  * @typedef {object} SelectionDetail
  * @property {SelectedParcel[]} selectedParcels
- * @property {string} [source]
  */
 
 /**
