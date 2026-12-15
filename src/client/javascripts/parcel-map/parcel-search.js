@@ -1,0 +1,136 @@
+import { matchesParcelSearch, parcelSearchTerm } from '../../../shared/format-parcel.js'
+import { PARCEL_SEARCH_DEBOUNCE_MS } from './config.js'
+
+export const PARCEL_SEARCH_QUERY_PARAM = 'parcelSearch'
+const PARCEL_ROW_SELECTOR = '#land-parcels .parcel-list-item'
+const EXCLUDED_ATTRIBUTE = 'data-search-excluded'
+
+/** @param {number} count */
+const resultText = (count) =>
+  count === 0 ? 'No land parcels found' : `${count} land parcel${count === 1 ? '' : 's'} found`
+
+/**
+ * @param {URL} url
+ * @param {string} query
+ */
+function setSearchParam(url, query) {
+  if (query) {
+    url.searchParams.set(PARCEL_SEARCH_QUERY_PARAM, query)
+  } else {
+    url.searchParams.delete(PARCEL_SEARCH_QUERY_PARAM)
+  }
+  return url
+}
+
+/** @param {string} query */
+function updateUrls(query) {
+  const url = setSearchParam(new URL(window.location.href), query)
+  if (url.href !== window.location.href) {
+    window.history.replaceState(window.history.state, '', url)
+  }
+  const form = /** @type {HTMLFormElement | null} */ (document.getElementById('parcel-select-form'))
+  if (form) {
+    form.action = setSearchParam(new URL(form.action), query).href
+  }
+}
+
+/**
+ * Filters the server-rendered list in place, so the search needs no request.
+ * The query lives in the URL, which carries it across the view toggle, a
+ * reload and a rejected Continue.
+ * @param {{ onSearch: (term: string, options: { fromHistory: boolean }) => void }} options - Runs after
+ *   each change of search term; `fromHistory` when Back or Forward restored it.
+ */
+export function initParcelSearch({ onSearch }) {
+  const form = document.getElementById('parcel-search-form')
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById('parcel-search-input'))
+  if (!form || !input) {
+    return null
+  }
+  const clear = document.getElementById('parcel-search-clear')
+  const empty = document.getElementById('parcel-search-empty')
+  const views = document.getElementById('parcel-views')
+  const status = document.getElementById('parcel-search-status')
+  const rows = [...document.querySelectorAll(PARCEL_ROW_SELECTOR)].map((row) => ({
+    row,
+    id: /** @type {HTMLInputElement | null} */ (row.querySelector('input[name="landParcels"]'))?.value ?? ''
+  }))
+  let term = parcelSearchTerm(input.value)
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer
+
+  const showMatches = () => {
+    const count = rows.filter(({ row, id }) => {
+      const matches = matchesParcelSearch(id, term)
+      row.toggleAttribute(EXCLUDED_ATTRIBUTE, !matches)
+      return matches
+    }).length
+    const noMatches = rows.length > 0 && count === 0
+    empty?.toggleAttribute('hidden', !noMatches)
+    views?.toggleAttribute('hidden', noMatches)
+    return count
+  }
+
+  const apply = (fromHistory = false) => {
+    clearTimeout(timer)
+    timer = undefined
+    const query = input.value.trim()
+    updateUrls(query)
+    const nextTerm = parcelSearchTerm(query)
+    if (nextTerm === term) {
+      return
+    }
+    term = nextTerm
+    const count = showMatches()
+    if (status) {
+      status.textContent = term ? resultText(count) : ''
+    }
+    onSearch(term, { fromHistory })
+  }
+
+  const clearSearch = (/** @type {Event} */ event) => {
+    event.preventDefault()
+    input.value = ''
+    clear?.toggleAttribute('hidden', true)
+    apply()
+    input.focus()
+  }
+
+  input.addEventListener('input', () => {
+    clear?.toggleAttribute('hidden', !input.value)
+    clearTimeout(timer)
+    timer = setTimeout(apply, PARCEL_SEARCH_DEBOUNCE_MS)
+  })
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    apply()
+  })
+  clear?.addEventListener('click', clearSearch)
+  document.getElementById('parcel-search-empty-clear')?.addEventListener('click', clearSearch)
+  // A click on the view toggle or a page link, or Continue, reads the query
+  // from the URL or form action, so a search still waiting for the pause
+  // must be applied first.
+  const applyPending = () => {
+    if (timer !== undefined) {
+      apply()
+    }
+  }
+  document.addEventListener('click', applyPending, true)
+  document.getElementById('parcel-select-form')?.addEventListener('submit', applyPending, true)
+  // Pagination pushes history entries, each carrying the search it was made with.
+  window.addEventListener('popstate', () => {
+    const query = new URLSearchParams(window.location.search).get(PARCEL_SEARCH_QUERY_PARAM) ?? ''
+    if (query !== input.value.trim()) {
+      input.value = query
+      clear?.toggleAttribute('hidden', !query)
+      apply(true)
+    }
+  })
+
+  // The browser can restore a different value than the server rendered.
+  clear?.toggleAttribute('hidden', !input.value)
+  showMatches()
+  updateUrls(input.value.trim())
+
+  return { term: () => term }
+}

@@ -2,6 +2,27 @@ import { formatParcelReference } from '~/src/shared/format-parcel.js'
 
 const PARCEL_PAGE_QUERY_PARAM = 'parcelPage'
 const PARCEL_ROW_SELECTOR = '.parcel-list-item'
+const SEARCH_EXCLUDED_ATTRIBUTE = 'data-search-excluded'
+
+/**
+ * The list rows the current search shows.
+ * @param {HTMLElement} list
+ */
+export const matchingParcelRows = (list) =>
+  [...list.querySelectorAll(PARCEL_ROW_SELECTOR)].filter((row) => !row.hasAttribute(SEARCH_EXCLUDED_ATTRIBUTE))
+
+/**
+ * @param {HTMLElement | null} range
+ * @param {number} first
+ * @param {number} last
+ * @param {number} total
+ */
+export function renderParcelRange(range, first, last, total) {
+  if (range) {
+    range.hidden = total === 0
+    range.textContent = `Showing ${first} to ${last} of ${total} parcels`
+  }
+}
 
 /** @param {number} current @param {number} last */
 function pageItems(current, last) {
@@ -90,23 +111,23 @@ function updateFormAction(form, page) {
 
 /** @param {string} originalTitle @param {number} page @param {number} lastPage @param {boolean} isMap */
 function updatePageTitle(originalTitle, page, lastPage, isMap) {
+  if (isMap || lastPage <= 1) {
+    document.title = originalTitle
+    return
+  }
   const suffix = ` (page ${page} of ${lastPage})`
   const separator = originalTitle.indexOf(' | ')
   const listTitle =
     separator === -1
       ? originalTitle + suffix
       : originalTitle.slice(0, separator) + suffix + originalTitle.slice(separator)
-  document.title = isMap ? originalTitle : listTitle
+  document.title = listTitle
 }
 
-/** @param {number} page @param {boolean} isMap @param {boolean} wasMap */
-function updateViewUrl(page, isMap, wasMap) {
-  if (isMap === wasMap) {
-    return
-  }
-
+/** @param {number | null} page - null for the map view, which has no page. */
+function replaceUrlPage(page) {
   const url = new URL(window.location.href)
-  if (isMap) {
+  if (page === null) {
     url.searchParams.delete(PARCEL_PAGE_QUERY_PARAM)
   } else {
     url.searchParams.set(PARCEL_PAGE_QUERY_PARAM, String(page))
@@ -115,6 +136,9 @@ function updateViewUrl(page, isMap, wasMap) {
     window.history.replaceState(window.history.state, '', url)
   }
 }
+
+/** @param {number} rowCount @param {number} pageSize */
+const pageCount = (rowCount, pageSize) => Math.max(1, Math.ceil(rowCount / pageSize))
 
 /** @param {HTMLElement} list */
 function updateSelectionSummary(list) {
@@ -137,12 +161,14 @@ export function initParcelListPagination(list, focusedInput) {
     return null
   }
 
-  const rows = [...list.querySelectorAll(PARCEL_ROW_SELECTOR)]
+  const allRows = [...list.querySelectorAll(PARCEL_ROW_SELECTOR)]
+  let rows = matchingParcelRows(list)
   const form = list.closest('form')
   const pageSize = Number(pagination.dataset.pageSize)
-  const lastPage = Math.ceil(rows.length / pageSize)
-  const selectedRow = list.querySelector('input[name="landParcels"]:checked')?.closest(PARCEL_ROW_SELECTOR)
-  const defaultPage = selectedRow ? Math.floor(rows.indexOf(selectedRow) / pageSize) + 1 : 1
+  let lastPage = pageCount(rows.length, pageSize)
+  /** @param {Element | null | undefined} row */
+  const pageOf = (row) => (row && rows.includes(row) ? Math.floor(rows.indexOf(row) / pageSize) + 1 : 1)
+  const defaultPage = pageOf(list.querySelector('input[name="landParcels"]:checked')?.closest(PARCEL_ROW_SELECTOR))
   const originalTitle = document.title
   const renderControls = createPaginationControls(pagination)
   let page = 1
@@ -155,8 +181,11 @@ export function initParcelListPagination(list, focusedInput) {
     page = destination
     const first = (page - 1) * pageSize
     const end = Math.min(first + pageSize, rows.length)
-    rows.forEach((row, index) => row.toggleAttribute('hidden', index < first || index >= end))
-    range.textContent = `Showing ${first + 1} to ${end} of ${rows.length} parcels`
+    const shown = new Set(rows.slice(first, end))
+    // Excluded rows are hidden too, so a selection they hold shows as carried.
+    allRows.forEach((row) => row.toggleAttribute('hidden', !shown.has(row)))
+    renderParcelRange(range, first + 1, end, rows.length)
+    pagination.hidden = lastPage <= 1
     renderControls(page, lastPage)
     updateFormAction(form, page)
     updateSelection()
@@ -188,19 +217,33 @@ export function initParcelListPagination(list, focusedInput) {
 
   const focusedRow = focusedInput?.closest(PARCEL_ROW_SELECTOR)
   const urlPage = pageFromUrl(lastPage, defaultPage)
-  const initialPage = focusedRow ? Math.floor(rows.indexOf(focusedRow) / pageSize) + 1 : urlPage
+  const initialPage = focusedRow ? pageOf(focusedRow) : urlPage
   if (focusedRow && initialPage !== urlPage) {
     window.history.replaceState(null, '', pageQuery(initialPage))
   }
   renderPage(initialPage)
-  pagination.hidden = false
 
   return {
     updateSelection,
     setMap(/** @type {boolean} */ active) {
-      updateViewUrl(page, active, isMap)
+      if (active !== isMap) {
+        replaceUrlPage(active ? null : page)
+      }
       isMap = active
       updateTitle()
+    },
+    /**
+     * A new search starts again from its first page. A search restored by Back
+     * or Forward keeps the page its history entry records.
+     * @param {{ fromHistory?: boolean }} [options]
+     */
+    refresh({ fromHistory = false } = {}) {
+      rows = matchingParcelRows(list)
+      lastPage = pageCount(rows.length, pageSize)
+      renderPage(fromHistory ? pageFromUrl(lastPage, 1) : 1)
+      if (!isMap && !fromHistory) {
+        replaceUrlPage(page)
+      }
     }
   }
 }

@@ -1,4 +1,4 @@
-import { initParcelListPagination } from './parcel-list-pagination.js'
+import { initParcelListPagination, matchingParcelRows, renderParcelRange } from './parcel-list-pagination.js'
 
 export const PARCEL_VIEW_STORAGE_KEY = 'grants-ui-parcel-view'
 export const PARCEL_SELECTION_STORAGE_KEY = 'grants-ui-parcel-view-selection'
@@ -197,6 +197,8 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     }
   })
   link.addEventListener('click', (event) => {
+    // The search changes the URL after the page loads.
+    ;/** @type {HTMLAnchorElement} */ (link).search = window.location.search
     view = view === 'map' ? 'list' : 'map'
     if (canReloadParcelView(view, Boolean(pagination), getSelectedIds)) {
       // Reload the unpaginated view with GET, including after a failed POST.
@@ -221,6 +223,15 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     showList: () => {
       view = 'list'
       applyView()
+    },
+    // Re-pages the list after the search changes which rows it shows.
+    refreshList: (/** @type {{ fromHistory?: boolean }} */ options) => {
+      if (pagination) {
+        pagination.refresh(options)
+      } else {
+        const count = matchingParcelRows(list).length
+        renderParcelRange(document.getElementById('parcel-range'), count ? 1 : 0, count, count)
+      }
     }
   }
 }

@@ -14,6 +14,7 @@ import {
 } from './config.js'
 import { formatParcelReference } from '../../../shared/format-parcel.js'
 import { initParcelViewToggle, restoreParcelViewSelection } from './parcel-view-toggle.js'
+import { initParcelSearch } from './parcel-search.js'
 import { createParcelListDetailsRenderer, renderRequirementItems, requirementsText } from './parcel-list-details.js'
 
 // DOM ids this script expects map-select-parcel.html to provide.
@@ -437,6 +438,8 @@ export function initParcelSelectPage(mapEl) {
   const mapSelection = createMapSelectionSync(mapWithSelection)
   const updateSelectedParcelDetails = createSelectedParcelDetailsUpdater(mapEl)
 
+  // Started first, so the list's first page already reflects the search.
+  initParcelSearch({ onSearch: (_term, options) => viewToggle?.refreshList(options) })
   const syncMapSelection = () => {
     mapEl.removeAttribute(DEFER_LOADING_ATTRIBUTE)
     mapWithSelection.resize?.()
