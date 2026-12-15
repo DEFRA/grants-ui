@@ -35,7 +35,7 @@ jobs:
           npm test
 
       - name: Publish Hot Fix
-        uses: DEFRA/cdp-build-action/build-hotfix@v1.5.0
+        uses: DEFRA/cdp-build-action/build-hotfix@v1.7.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           # TGC-1813: Temporarily disable public DockerHub publishing while repos are private.
