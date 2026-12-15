@@ -61,6 +61,68 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
   }
 }
 
+// Kept outside .map-select-parcel so the page's [hidden] rule still wins.
+$parcel-search-control-size: 40px;
+
+.parcel-search__controls {
+  position: relative;
+  display: flex;
+}
+
+.parcel-search__input {
+  padding-right: $parcel-search-control-size;
+
+  // The clear link replaces the browser's own clear button.
+  &::-webkit-search-cancel-button,
+  &::-webkit-search-decoration {
+    appearance: none;
+  }
+}
+
+.parcel-search__clear,
+.parcel-search__submit {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $parcel-search-control-size;
+  height: $parcel-search-control-size;
+}
+
+.parcel-search__clear {
+  position: absolute;
+  top: 0;
+  right: $parcel-search-control-size;
+  color: $govuk-text-colour;
+
+  &:focus {
+    @include govuk-focused-text;
+  }
+}
+
+.parcel-search__submit {
+  padding: 0;
+  border: 0;
+  color: govuk-colour('white');
+  background-color: govuk-colour('blue');
+  cursor: pointer;
+
+  &:hover {
+    background-color: govuk-shade(govuk-colour('blue'), 20%);
+  }
+
+  &:focus {
+    outline: $govuk-focus-width solid $govuk-focus-colour;
+    outline-offset: 0;
+    box-shadow: inset 0 0 0 $govuk-focus-width $govuk-focus-text-colour;
+  }
+}
+
+// Server-rendered and browser searches both keep excluded parcels in the list.
+.parcel-list-item[data-search-excluded] {
+  display: none;
+}
+
 // The inline bootstrap applies the preference before the page modules load.
 // Keep the native list as the no-JavaScript fallback and reserve the map space.
 .map-select-parcel--map .parcel-list {
