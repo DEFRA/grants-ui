@@ -15,6 +15,7 @@ Application code lives in `src`. Server routes, controllers, helpers, services, 
 - `npm test`: runs Vitest with coverage.
 - `npm run test:unit`: runs the unit-test Vitest config.
 - `npm run test:acceptance`: runs acceptance tests.
+- `npm run lint:js` runs ESLint, including the local SonarJS rules for application JavaScript.
 - `npm run lint`: runs JavaScript, SCSS, and type checks.
 
 ## Coding Style & Naming Conventions
@@ -72,6 +73,8 @@ Developers can add their own `AGENTS.local.md` and should be read as an addendum
 ## Testing Guidelines
 
 Vitest is the primary test runner. Add or update colocated `*.test.js` files for server and shared logic, and keep acceptance coverage in `acceptance/test/features` plus matching steps when journeys change. Run the narrowest relevant test first, for example `npx vitest run src/server/common/request-pipeline/redirects/forms-status-redirect.test.js`, then run `npm run lint` and broader suites for shared behavior.
+
+After editing application JavaScript, run `npm run lint:js` and fix new lint errors. Review `sonarjs/no-undefined-assignment` warnings against the affected API contract and preserve `undefined` where required. Use a narrowly scoped, documented exception for a confirmed false positive.
 
 ## Commit & Pull Request Guidelines
 

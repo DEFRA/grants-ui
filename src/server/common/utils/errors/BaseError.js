@@ -300,11 +300,12 @@ BaseError.findRootErrors = function (error) {
 
     if (current.effectErrors.size === 0) {
       rootErrors.add(current)
-    } else if (current) {
-      for (const effect of current.effectErrors) {
-        if (!visited.has(effect) && !queue.includes(effect)) {
-          queue.push(effect)
-        }
+      continue
+    }
+
+    for (const effect of current.effectErrors) {
+      if (!visited.has(effect) && !queue.includes(effect)) {
+        queue.push(effect)
       }
     }
   }

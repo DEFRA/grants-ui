@@ -275,6 +275,7 @@ const convictConfig = {
     trackingId: {
       doc: 'Google Analytics tracking ID',
       format: String,
+      // eslint-disable-next-line sonarjs/no-undefined-assignment -- Callers expect undefined for an unset tracking ID.
       default: undefined,
       env: 'GA_TRACKING_ID'
     }
