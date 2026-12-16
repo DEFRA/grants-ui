@@ -55,7 +55,8 @@
     <p class="govuk-body" id="carried-parcel-summary" hidden>Selected on other pages: <span></span></p>
   {% endif %}
   {% set controlClass = "govuk-checkboxes" if multiSelect else "govuk-radios" %}
-  <div class="{{ controlClass }}">
+  {% set groupClass = "govuk-checkboxes govuk-checkboxes--small" if multiSelect else controlClass %}
+  <div class="{{ groupClass }}">
     {% for parcel in parcels %}
       {% set inputId = "land-parcel-" + loop.index %}
       {% set isChecked = parcel.id in (selectedParcelIds or []) %}
@@ -86,11 +87,13 @@
             </span>
           </label>
         </div>
-        {# JavaScript reveals details and associates them with the selected input. #}
-        <div class="parcel-list-details" id="{{ inputId }}-details" data-parcel-details="{{ parcel.id }}" hidden>
-          {{ parcelDetails(parcel.area, not parcelPagination) }}
-          {% if not parcelPagination %}{{ parcelNoActions() }}{% endif %}
-        </div>
+        {% if showParcelDetails is not defined or showParcelDetails %}
+          {# JavaScript reveals details and associates them with the selected input. #}
+          <div class="parcel-list-details" id="{{ inputId }}-details" data-parcel-details="{{ parcel.id }}" hidden>
+            {{ parcelDetails(parcel.area, not parcelPagination) }}
+            {% if not parcelPagination %}{{ parcelNoActions() }}{% endif %}
+          </div>
+        {% endif %}
       </div>
     {% endfor %}
   </div>

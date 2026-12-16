@@ -2,6 +2,7 @@ import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/Q
 import { withTaskContext } from '~/src/server/task-list/task-list.helper.js'
 import { getParcelIdsFromPayload } from '~/src/server/land-grants/utils/parcel-request.utils.js'
 import { fetchActionsForParcel, fetchParcels } from '~/src/server/land-grants/services/land-grants.service.js'
+import { fetchAuthorisedParcelIds } from '~/src/server/land-grants/services/parcel-cache.js'
 import { buildParcelList } from './parcel-list.view-model.js'
 import { attempt } from '~/src/server/common/helpers/attempt.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
@@ -21,6 +22,7 @@ import {
 // fetchParcels combines the DAL parcel lookup with the land-grants parcel sizes.
 const PARCELS_UPSTREAM_ENDPOINT = 'Land parcels lookup'
 const SERVICE_LAND_GRANTS = 'land-grants-api'
+const PARCEL_SELECTION_ERROR_HREF = '#land-parcels'
 const DEFAULT_PARCEL_PAGE_SIZE = 20
 
 /** @param {string} selectedParcelId */
@@ -54,6 +56,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     // Grant-level config: when only a single land parcel is allowed in state, multiple selection is always disabled.
     this.singleParcelSubmission = metadata.singleParcelSubmission === true
     this.multiSelect = !this.singleParcelSubmission && Boolean(config.multiSelect)
+    this.showParcelDetails = config.showParcelDetails !== false
 
     const { parcelPageSize } = config
     this.parcelPageSize =
@@ -67,6 +70,25 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
   get keys() {
     // The parcel picker represents the accumulated land and actions in the submission context.
     return [...new Set([...super.keys, 'landParcels'])]
+  }
+
+  /**
+   * @param {FormContext['state']} state
+   * @param {{ id: string }[]} [parcels] Omitted when the parcel lookup failed.
+   * @returns {Record<string, unknown>}
+   */
+  getSavedSelection(state, parcels) {
+    if (!this.multiSelect) {
+      return {}
+    }
+    const byPage = /** @type {Record<string, unknown> | undefined} */ (state.multiSelectParcelIdsByPage)
+    const savedIds = byPage?.[this.pageDef.path]
+    const availableIds = parcels && new Set(parcels.map(({ id }) => id))
+    return {
+      selectedParcelIds: Array.isArray(savedIds)
+        ? savedIds.filter((id) => typeof id === 'string' && (!availableIds || availableIds.has(id)))
+        : []
+    }
   }
 
   makeGetRouteHandler() {
@@ -90,6 +112,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     return {
       ...super.getViewModel(request, context),
       multiSelect: this.multiSelect,
+      showParcelDetails: this.showParcelDetails,
       enabledLandActions: this.enabledLandActions,
       formAction: fromConfirmLandAndActions ? withConfirmLandAndActionsOrigin(request.path) : request.path,
       cancelHref: fromConfirmLandAndActions ? this.getHref(CONFIRM_LAND_AND_ACTIONS_PATH) : undefined,
@@ -114,8 +137,15 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @param {FormResponseToolkit} h
    * @param {Record<string, unknown>} [extra]
    */
-  async renderSelection(request, context, h, extra = {}) {
+  async renderSelection(request, context, h, extra) {
     const result = await attempt(() => fetchParcels(request, getLandGrantsUserContext(request)))
+    const { parcels, totalArea } = buildParcelList(result.ok ? result.value : [], context.state)
+    const selection =
+      request.method === 'post' && extra
+        ? extra
+        : { ...this.getSavedSelection(context.state, result.ok ? parcels : undefined), ...extra }
+    // Keep any POST validation errors alongside a failure to load the list.
+    const errors = [.../** @type {Array<Record<string, unknown>>} */ (selection.errors ?? [])]
     if (!result.ok) {
       const err = /** @type {Error & { code?: unknown, status?: unknown }} */ (result.error)
       logUpstreamError(
@@ -127,17 +157,13 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
         },
         request
       )
-    }
-    const { parcels, totalArea } = buildParcelList(result.ok ? result.value : [], context.state)
-    // Keep any POST validation errors alongside a failure to load the list.
-    const errors = [.../** @type {Array<Record<string, unknown>>} */ (extra.errors ?? [])]
-    if (!result.ok) {
       errors.push({ text: 'Unable to load your land parcels. Try again later.' })
-    }
-    if (result.ok && !parcels.length) {
+    } else if (!parcels.length) {
       errors.push({ text: 'No land parcels were found for your account.' })
+    } else {
+      // A successful lookup with parcels adds no errors to the form.
     }
-    return h.view(this.viewName, this.buildParcelPage(request, context, parcels, totalArea, { ...extra, errors }))
+    return h.view(this.viewName, this.buildParcelPage(request, context, parcels, totalArea, { ...selection, errors }))
   }
 
   /**
@@ -154,9 +180,10 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     const requestedParcel = parcels.find(({ id }) => id === requestedParcelId)
     return this.buildViewModel(request, context, {
       ...extra,
-      ...(requestedParcel && { selectedParcelIds: [requestedParcel.id] }),
+      ...(!this.multiSelect && requestedParcel && { selectedParcelIds: [requestedParcel.id] }),
       parcels,
       totalArea,
+      ...(this.multiSelect && { parcelAreas: JSON.stringify(parcels.map(({ id, areaHa }) => [id, areaHa])) }),
       parcelRange: { first: total ? 1 : 0, last: total, total },
       ...(paginated && {
         parcelPagination: { pageSize: this.parcelPageSize },
@@ -261,15 +288,21 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    */
   async handlePost(request, context, h) {
     const { state } = context
-    const selectedParcelIds = getParcelIdsFromPayload(request)
+    const submittedIds = [...new Set(getParcelIdsFromPayload(request).filter(Boolean))]
+    const selectedParcelIds = this.multiSelect ? submittedIds : submittedIds.slice(0, 1)
 
     if (selectedParcelIds.length === 0) {
       const errorText = this.multiSelect
         ? 'Select at least one land parcel before you continue.'
         : 'Select a land parcel before you continue.'
       return this.renderSelection(request, context, h, {
-        errors: [{ text: errorText, href: '#land-parcels' }]
+        errors: [{ text: errorText, href: PARCEL_SELECTION_ERROR_HREF }]
       })
+    }
+
+    const authorisationError = await this.checkMultiSelectAuthorisation(request, selectedParcelIds)
+    if (authorisationError) {
+      return this.renderSelection(request, context, h, authorisationError)
     }
 
     const parcelsWithNoActions = await this.findParcelsWithNoActions(request, selectedParcelIds)
@@ -279,7 +312,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       return this.renderSelection(request, context, h, {
         errors: parcelsWithNoActions.map((selectedParcelId) => ({
           html: noEligibleActionsError(selectedParcelId),
-          href: '#land-parcels'
+          href: PARCEL_SELECTION_ERROR_HREF
         })),
         selectedParcelIds
       })
@@ -289,9 +322,15 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
 
     // In single-parcel-submission mode, selecting a parcel clears any previously selected parcel and its actions.
     const clearedParcels = this.singleParcelSubmission ? { landParcels: {} } : {}
+    const selectionsByPage = /** @type {Record<string, unknown> | undefined} */ (state.multiSelectParcelIdsByPage)
 
     const newState = this.multiSelect
-      ? { ...state, selectedParcelIds, selectedParcelsDisplay, ...clearedParcels }
+      ? {
+          ...state,
+          selectedParcelIds,
+          selectedParcelsDisplay,
+          multiSelectParcelIdsByPage: { ...selectionsByPage, [this.pageDef.path]: selectedParcelIds }
+        }
       : {
           ...state,
           selectedParcelId: selectedParcelIds[0],
@@ -303,6 +342,47 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     await this.setState(request, /** @type {FormSubmissionState} */ (/** @type {unknown} */ (newState)))
 
     return this.proceed(request, h, this.getPostRedirect(request, context, selectedParcelIds))
+  }
+
+  /**
+   * @param {FormRequestPayload} request
+   * @param {string[]} selectedParcelIds
+   */
+  async checkMultiSelectAuthorisation(request, selectedParcelIds) {
+    if (!this.multiSelect) {
+      return null
+    }
+    const authorisedIds = await fetchAuthorisedParcelIds(request)
+    const sbi = request.auth?.credentials?.sbi
+    if (!authorisedIds) {
+      log(
+        LogCodes.LAND_GRANTS.PARCEL_AUTH_CHECK_FAILED,
+        { sbi, method: request.method, path: request.path, requestedParcelIds: selectedParcelIds },
+        request
+      )
+      return {
+        errors: [
+          { text: 'Unable to check your selected land parcels. Try again later.', href: PARCEL_SELECTION_ERROR_HREF }
+        ],
+        selectedParcelIds
+      }
+    }
+
+    const authorisedIdSet = new Set(authorisedIds)
+    const unauthorisedId = selectedParcelIds.find((id) => !authorisedIdSet.has(id))
+    if (unauthorisedId === undefined) {
+      return null
+    }
+
+    log(
+      LogCodes.LAND_GRANTS.UNAUTHORISED_PARCEL,
+      { sbi, selectedLandParcel: unauthorisedId, landParcelsForSbi: authorisedIds },
+      request
+    )
+    return {
+      errors: [{ text: 'Select land parcels available to your business.', href: PARCEL_SELECTION_ERROR_HREF }],
+      selectedParcelIds: selectedParcelIds.filter((id) => authorisedIdSet.has(id))
+    }
   }
 
   /**

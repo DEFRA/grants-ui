@@ -10,14 +10,31 @@ import { CLASS_TOOLTIP, LAYER_ID_FILL, LAYER_ID_LABEL_CLUSTER } from './config.j
  * Adds the parcel tooltip and its MapLibre hover listeners, registering
  * each `off` into `cleanups` so teardown removes every one. Returns the tooltip
  * element (or undefined if the map wrapper isn't present).
- * @param {Pick<MapContext, 'ml' | 'store' | 'mapEl' | 'cleanups'>} context
+ * @param {Pick<MapContext, 'ml' | 'store' | 'mapEl' | 'cleanups'> & { multiSelect?: boolean }} context
  * @returns {HTMLElement | undefined}
  */
-export function attachTooltip({ ml, store, mapEl, cleanups }) {
+export function attachTooltip({ ml, store, mapEl, cleanups, multiSelect }) {
   const wrapper = mapEl?.parentElement
   if (!wrapper) {
     return undefined
   }
+  const onMouseEnter = () => {
+    ml.getCanvas().style.cursor = 'pointer'
+  }
+  const onMouseLeave = () => {
+    ml.getCanvas().style.cursor = ''
+  }
+  ml.on('mouseenter', LAYER_ID_FILL, onMouseEnter)
+  ml.on('mouseleave', LAYER_ID_FILL, onMouseLeave)
+  cleanups.push(
+    () => ml.off('mouseenter', LAYER_ID_FILL, onMouseEnter),
+    () => ml.off('mouseleave', LAYER_ID_FILL, onMouseLeave)
+  )
+
+  if (multiSelect) {
+    return undefined
+  }
+
   const { metaIndex } = store
 
   const tooltip = document.createElement('div')
@@ -43,22 +60,12 @@ export function attachTooltip({ ml, store, mapEl, cleanups }) {
     const point = ml.project(e.lngLat)
     showTooltip(tooltip, id, props, point.x, point.y, mapEl)
   }
-  const onMouseEnter = () => {
-    ml.getCanvas().style.cursor = 'pointer'
-  }
-  const onMouseLeave = () => {
-    ml.getCanvas().style.cursor = ''
-    hideTooltip(tooltip)
-  }
-
+  const onTooltipLeave = () => hideTooltip(tooltip)
   ml.on('mousemove', LAYER_ID_FILL, onTooltipMove)
-  ml.on('mouseenter', LAYER_ID_FILL, onMouseEnter)
-  ml.on('mouseleave', LAYER_ID_FILL, onMouseLeave)
-
+  ml.on('mouseleave', LAYER_ID_FILL, onTooltipLeave)
   cleanups.push(
     () => ml.off('mousemove', LAYER_ID_FILL, onTooltipMove),
-    () => ml.off('mouseenter', LAYER_ID_FILL, onMouseEnter),
-    () => ml.off('mouseleave', LAYER_ID_FILL, onMouseLeave)
+    () => ml.off('mouseleave', LAYER_ID_FILL, onTooltipLeave)
   )
 
   return tooltip

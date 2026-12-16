@@ -638,6 +638,93 @@ describe('parcel-map web component', () => {
       expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_FILL, 'fill-opacity', expect.arrayContaining(['match']))
     })
 
+    it('keeps added parcels highlighted while another parcel is inspected or its inspection is cleared', async () => {
+      const el = await mountReady({ 'multi-select': 'true' })
+      const added = ['SD7148-9160', 'SD7148-9161']
+      el.highlightSelection(added)
+      expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_OUTLINE, 'line-color', [
+        'match',
+        ['get', 'id'],
+        added,
+        '#003078',
+        '#1d70b8'
+      ])
+      expect(ml.setPaintProperty).toHaveBeenLastCalledWith(
+        LAYER_ID_FILL,
+        'fill-opacity',
+        expect.arrayContaining([added])
+      )
+
+      ml.setPaintProperty.mockClear()
+      emitSelectionChange([{ featureId: 'SD7148-9162' }])
+      emitSelectionChange([])
+      expect(ml.setPaintProperty).not.toHaveBeenCalled()
+    })
+
+    it('uses the same base colour before adding and after removing a parcel in multi-select', async () => {
+      const el = await mountReady({ 'multi-select': 'true' })
+      expect(ml.addLayer).toHaveBeenCalledWith(
+        expect.objectContaining({ id: LAYER_ID_FILL, paint: expect.objectContaining({ 'fill-color': '#1d70b8' }) })
+      )
+
+      el.highlightSelection(['SD7148-9160'])
+      el.highlightSelection([])
+      expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_OUTLINE, 'line-color', '#1d70b8')
+      expect(ml.setPaintProperty.mock.calls.filter(([, property]) => property === 'fill-color').at(-1)).toEqual([
+        LAYER_ID_FILL,
+        'fill-color',
+        '#1d70b8'
+      ])
+    })
+
+    it('uses yellow fill and a black outline when inspecting an added parcel', async () => {
+      const el = await mountReady({ 'multi-select': 'true' })
+      const inspected = 'SD7148-9161'
+      const added = ['SD7148-9160', inspected]
+      el.highlightSelection(added)
+      el.highlightInspection(inspected)
+      expect(ml.setLayoutProperty).toHaveBeenLastCalledWith(LAYER_ID_OUTLINE, 'line-sort-key', [
+        'case',
+        ['==', ['get', 'id'], inspected],
+        1,
+        0
+      ])
+
+      expect(ml.setPaintProperty).toHaveBeenCalledWith(
+        LAYER_ID_FILL,
+        'fill-color',
+        expect.arrayContaining(['case', ['==', ['get', 'id'], inspected], '#ffdd00'])
+      )
+      expect(ml.setPaintProperty).toHaveBeenLastCalledWith(
+        LAYER_ID_FILL,
+        'fill-opacity',
+        expect.arrayContaining([1, expect.arrayContaining([added])])
+      )
+      expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_OUTLINE, 'line-color', [
+        'case',
+        ['==', ['get', 'id'], inspected],
+        '#000000',
+        ['match', ['get', 'id'], added, '#003078', '#1d70b8']
+      ])
+
+      ml.setPaintProperty.mockClear()
+      el.highlightInspection()
+      expect(ml.setLayoutProperty).toHaveBeenLastCalledWith(LAYER_ID_OUTLINE, 'line-sort-key', 0)
+      expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_FILL, 'fill-color', '#1d70b8')
+      expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_OUTLINE, 'line-color', [
+        'match',
+        ['get', 'id'],
+        added,
+        '#003078',
+        '#1d70b8'
+      ])
+      expect(ml.setPaintProperty).toHaveBeenLastCalledWith(
+        LAYER_ID_FILL,
+        'fill-opacity',
+        expect.arrayContaining(['match', added])
+      )
+    })
+
     it('selectParcels() emits an interact selection carrying the parcel properties', async () => {
       const el = await mountReady()
       attachInteractListener()
@@ -779,6 +866,17 @@ describe('parcel-map web component', () => {
       })
     })
 
+    it('does not show a parcel tooltip on hover in multi-select', async () => {
+      const el = await mountReady({ 'multi-select': 'true' })
+
+      ml._emitLayer('mousemove', LAYER_ID_FILL, {
+        features: [makeFeature('SD7148', '9160')],
+        lngLat: { lng: 0, lat: 0 }
+      })
+
+      expect(el.querySelector('[role="tooltip"]')).toBeNull()
+    })
+
     it('hides the tooltip when the selection is cleared', async () => {
       const el = await mountReady()
 
@@ -797,6 +895,78 @@ describe('parcel-map web component', () => {
       await cleared
 
       expect(tooltip.hidden).toBe(true)
+    })
+  })
+
+  describe('focusParcel', () => {
+    const id = 'SD7148-9160'
+    const bbox = { minLng: -3, minLat: 54, maxLng: -2, maxLat: 55 }
+
+    it.each([
+      ['beside the card', 800, 350, 200, { left: 390, top: 40 }],
+      ['below the card', 320, 280, 200, { left: 40, top: 240 }],
+      ['centred when neither side has room', 320, 280, 470, { left: 40, top: 40 }]
+    ])('fits the parcel %s', async (_name, width, cardRight, cardBottom, expectedPadding) => {
+      const el = await mountReady()
+      const card = document.createElement('section')
+      ml.getContainer().getBoundingClientRect = () => ({ left: 0, top: 0, right: width, bottom: 500, width })
+      card.getBoundingClientRect = () => ({ right: cardRight, bottom: cardBottom, width: cardRight })
+      const camera = { center: [-2.5, 54.5], zoom: 16 }
+      ml.cameraForBounds.mockReturnValue(camera)
+      global.fetch = fetchOk({ bbox })
+      const { signal } = new AbortController()
+
+      await el.focusParcel(id, card, signal)
+
+      expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining(id), { signal })
+      expect(ml.cameraForBounds).toHaveBeenCalledWith(
+        [
+          [-3, 54],
+          [-2, 55]
+        ],
+        { padding: { right: 40, bottom: 40, ...expectedPadding }, maxZoom: 18 }
+      )
+      expect(ml.easeTo).toHaveBeenCalledWith(camera)
+    })
+
+    it.each(['cancelled', 'disconnected', 'missing bounds', 'hidden map', 'hidden card', 'no camera'])(
+      'leaves the camera alone when %s',
+      async (condition) => {
+        const el = await mountReady()
+        const card = document.createElement('section')
+        const request = new AbortController()
+        ml.getContainer().getBoundingClientRect = () => ({
+          left: 0,
+          top: 0,
+          right: 800,
+          bottom: 500,
+          width: condition === 'hidden map' ? 0 : 800
+        })
+        card.getBoundingClientRect = () => ({ right: 300, bottom: 200, width: condition === 'hidden card' ? 0 : 300 })
+        global.fetch = vi.fn(async () => {
+          if (condition === 'cancelled') {
+            request.abort()
+          }
+          if (condition === 'disconnected') {
+            el.remove()
+          }
+          return { ok: true, json: async () => (condition === 'missing bounds' ? {} : { bbox }) }
+        })
+
+        await el.focusParcel(id, card, request.signal)
+
+        expect(ml.easeTo).not.toHaveBeenCalled()
+        expect(ml.cameraForBounds).toHaveBeenCalledTimes(condition === 'no camera' ? 1 : 0)
+      }
+    )
+
+    it('skips the lookup before the map is ready', async () => {
+      const el = await mountElement({ 'defer-loading': '' })
+      global.fetch = vi.fn()
+
+      await el.focusParcel(id, document.createElement('section'), new AbortController().signal)
+
+      expect(global.fetch).not.toHaveBeenCalled()
     })
   })
 
