@@ -69,21 +69,60 @@ jobs:
             exit 0
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
-
-          node scripts/remove-dependabot-ignore.mjs $(echo "$NAMES" | tr ',' ' ')
+          IFS=',' read -r -a DEPENDENCIES <<< "$NAMES"
+          CONFIG=.github/dependabot.yml
+          node scripts/remove-dependabot-ignore.mjs "${DEPENDENCIES[@]}"
 
           # If the rules were already gone, there's nothing to open a PR for.
-          if git diff --quiet -- .github/dependabot.yml; then
+          if git diff --quiet -- "$CONFIG"; then
             echo "No matching ignore rules left to remove — skipping PR."
             exit 0
           fi
 
-          git add .github/dependabot.yml
-          git commit -m "chore(deps): remove dependabot ignore rule(s) for $NAMES"
-          git push --force-with-lease origin "$BRANCH"
+          BASE_SHA=$(git rev-parse HEAD)
+          REF="refs/heads/$BRANCH"
+          REMOTE_REF=$(git ls-remote origin "$REF")
+          BRANCH_SHA=${REMOTE_REF%%$'\t'*}
+
+          if [ -z "$BRANCH_SHA" ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$REF" -f sha="$BASE_SHA" >/dev/null
+            BRANCH_SHA=$BASE_SHA
+          fi
+
+          if [ "$BRANCH_SHA" = "$BASE_SHA" ]; then
+            # GitHub signs commits created by this mutation. The expected head guards against concurrent updates.
+            SIGNATURE=$(
+              jq -n \
+                --arg repository "$GITHUB_REPOSITORY" --arg ref "$REF" --arg sha "$BASE_SHA" \
+                --arg message "chore(deps): remove dependabot ignore rule(s) for $NAMES" \
+                --arg path "$CONFIG" --arg contents "$(base64 < "$CONFIG" | tr -d '\n')" \
+                '{
+                  query: "mutation ($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { signature { isValid } } } }",
+                  variables: {input: {
+                    branch: {repositoryNameWithOwner: $repository, refName: $ref},
+                    expectedHeadOid: $sha,
+                    message: {headline: $message},
+                    fileChanges: {additions: [{path: $path, contents: $contents}]}
+                  }}
+                }' |
+                gh api graphql --input - --jq '.data.createCommitOnBranch.commit.signature.isValid'
+            )
+          else
+            # Reuse the commit if a previous run created it but failed to open the PR.
+            git fetch --no-tags --depth=2 origin "$BRANCH_SHA"
+            if [ "$(git rev-list --parents -n 1 "$BRANCH_SHA")" != "$BRANCH_SHA $BASE_SHA" ] ||
+              [ "$(git diff --name-only "$BASE_SHA" "$BRANCH_SHA")" != "$CONFIG" ] ||
+              [ "$(git rev-parse "$BRANCH_SHA:$CONFIG")" != "$(git hash-object "$CONFIG")" ]; then
+              echo "::error::Branch $BRANCH contains unexpected changes. Inspect it before retrying."
+              exit 1
+            fi
+            SIGNATURE=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$BRANCH_SHA" --jq '.verification.verified')
+          fi
+
+          if [ "$SIGNATURE" != true ]; then
+            echo "::error::The commit on $BRANCH does not have a verified signature."
+            exit 1
+          fi
 
           BODY=$(printf '%s\n\n---\nOne or more upstream blockers have lifted, so the matching `ignore` rule(s) in `.github/dependabot.yml` have been removed in this PR. Merge it to let Dependabot re-open the version bump(s).\n\nDetected by `.github/workflows/check-blocked-deps.yml`.' "$REPORT")
           gh pr create --base main --head "$BRANCH" --title "chore(deps): unblock $NAMES" --body "$BODY"

@@ -139,6 +139,26 @@ describe('print-application-service', () => {
       expect(result.sections[0].questions).toEqual([{ label: 'Real field', answer: 'actual answer' }])
     })
 
+    test('uses the first question title as the section heading for an untitled page', () => {
+      const result = buildPrintViewModel({
+        ...baseParams,
+        definition: {
+          pages: [
+            {
+              title: '',
+              components: [
+                { type: 'Markdown', name: 'info', title: 'Guidance' },
+                { type: 'TextField', name: 'realField', title: 'Real field' }
+              ]
+            }
+          ]
+        },
+        answers: { realField: 'actual answer' }
+      })
+
+      expect(result.sections[0].title).toBe('Real field')
+    })
+
     test('should exclude components with $$-prefixed names', () => {
       const result = buildPrintViewModel({
         ...baseParams,
