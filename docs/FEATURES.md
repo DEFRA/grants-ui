@@ -368,6 +368,13 @@ configured on multiple Check answers pages appear once, and `totalPayment` is om
 - **Full developer guide**: [docs/MAPS.md](./MAPS.md)
 - **Example**: [Example Grant with Map journey](../compose/config-broker/example-grants/example-grant-with-map/grants-ui/example-grant-with-map.yaml)
 
+### Multi-page Repeaters
+
+- **Purpose**: Ask the questions for each item of a repeater over several pages
+- **Controllers**: `RepeatPageController` followed by one or more `RepeatItemPageController` pages
+- **Full guide**: [docs/MULTI-PAGE-REPEATERS.md](./MULTI-PAGE-REPEATERS.md)
+- **Example**: [Example grant with multi-page repeater](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater/grants-ui/example-grant-with-multi-page-repeater.yaml)
+
 ### Conditional Pages
 
 - **Purpose**: Show content based on previous answers

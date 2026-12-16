@@ -1,0 +1,155 @@
+{
+  "code": "example-grant-with-multi-page-repeater",
+  "metadata": {
+    "description": "Example grant with multi-page repeater",
+    "startDate": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    }
+  },
+  "actions": [],
+  "phases": [
+    {
+      "code": "PRE_AWARD",
+      "name": "Pre-award",
+      "description": "Pre-award phase",
+      "questions": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ExampleGrantWithMultiPageRepeaterApplicationPayload",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["referenceNumber", "projectName", "vehicles"],
+        "properties": {
+          "referenceNumber": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "vehicles": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Each vehicle holds the answers from /vehicles, /vehicle-use and /vehicle-cost",
+            "items": {
+              "type": "object",
+              "required": [
+                "itemId",
+                "vehicleType",
+                "vehicleRegistration",
+                "vehicleUses",
+                "vehicleHoursPerWeek",
+                "vehicleCost"
+              ],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "vehicleType": {
+                  "type": "string",
+                  "enum": ["TRACTOR", "QUAD_BIKE", "TRAILER"]
+                },
+                "vehicleRegistration": {
+                  "type": "string"
+                },
+                "vehicleUses": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": ["LIVESTOCK", "CROPS", "WOODLAND"]
+                  }
+                },
+                "vehicleHoursPerWeek": {
+                  "type": "number"
+                },
+                "vehicleCost": {
+                  "type": "number"
+                },
+                "vehicleCostNotes": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          }
+        }
+      },
+      "stages": [
+        {
+          "code": "REVIEW_APPLICATION",
+          "name": "Review Application",
+          "description": "Review the application for eligibility",
+          "statuses": [
+            {
+              "code": "APPLICATION_RECEIVED",
+              "validFrom": []
+            },
+            {
+              "code": "IN_REVIEW",
+              "validFrom": [
+                {
+                  "code": "APPLICATION_RECEIVED",
+                  "processes": []
+                }
+              ]
+            },
+            {
+              "code": "APPLICATION_AMEND",
+              "validFrom": [
+                {
+                  "code": "APPLICATION_RECEIVED",
+                  "processes": []
+                },
+                {
+                  "code": "IN_REVIEW",
+                  "processes": []
+                }
+              ]
+            },
+            {
+              "code": "APPLICATION_WITHDRAWN",
+              "validFrom": [
+                {
+                  "code": "APPLICATION_RECEIVED",
+                  "processes": []
+                },
+                {
+                  "code": "IN_REVIEW",
+                  "processes": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "externalStatusMap": {
+    "phases": [
+      {
+        "code": "PRE_AWARD",
+        "stages": [
+          {
+            "code": "REVIEW_APPLICATION",
+            "statuses": [
+              {
+                "code": "PRE_AWARD:REVIEW_APPLICATION:IN_REVIEW",
+                "source": "CW",
+                "mappedTo": "PRE_AWARD:REVIEW_APPLICATION:IN_REVIEW"
+              },
+              {
+                "code": "PRE_AWARD:REVIEW_APPLICATION:APPLICATION_AMEND",
+                "source": "CW",
+                "mappedTo": "PRE_AWARD:REVIEW_APPLICATION:APPLICATION_AMEND"
+              },
+              {
+                "code": "PRE_AWARD:REVIEW_APPLICATION:APPLICATION_WITHDRAWN",
+                "source": "CW",
+                "mappedTo": "PRE_AWARD:REVIEW_APPLICATION:APPLICATION_WITHDRAWN"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "amendablePositions": ["PRE_AWARD:REVIEW_APPLICATION:APPLICATION_AMEND"]
+}

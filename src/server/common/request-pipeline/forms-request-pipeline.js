@@ -7,6 +7,7 @@ import { persistFormatting } from '../helpers/state/persist-formatting.js'
 import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
 import { enableRepeatPageItemNames } from '../helpers/repeat-page-item-names.js'
 import { enableRepeatNumberFormatting } from '../helpers/repeat-page-number-formatting.js'
+import { enableMultiPageRepeat } from '../helpers/multi-page-repeat.js'
 
 /**
  * Pipeline handler that delegates to forms status redirect, then enforces page permissions.
@@ -48,6 +49,8 @@ export async function formsRequestPipeline(request, h, context) {
     enableRepeatPageItemNames(request)
     enableRepeatNumberFormatting(request)
     enableRepeatTaskContext(request)
+    // Last, so it wraps the repeat decorations above.
+    enableMultiPageRepeat(request)
   }
   return permissionResult
 }

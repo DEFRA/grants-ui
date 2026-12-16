@@ -1,0 +1,238 @@
+engine: V2
+name: Example grant with multi-page repeater in a task list
+metadata:
+  id: 60d4eead-7214-4826-9c39-490752b0186b
+  surveyLabel: Example grant with multi-page repeater in a task list
+  enabledInProd: false
+  referenceNumberPrefix: EGMT
+  tasklist:
+    returnAfterSection: true
+    showCompletionStatus: true
+    showQuestions: true
+  grantRedirectRules:
+    preSubmission:
+      - toPath: '/tasks'
+    postSubmission:
+      - fromGrantsStatus: SUBMITTED,REOPENED
+        gasStatus: APPLICATION_WITHDRAWN
+        toGrantsStatus: CLEARED
+        toPath: /start
+      - fromGrantsStatus: SUBMITTED
+        gasStatus: APPLICATION_AMEND
+        toGrantsStatus: REOPENED
+        toPath: /tasks
+      - fromGrantsStatus: REOPENED
+        gasStatus: default
+        toGrantsStatus: REOPENED
+        toPath: /tasks
+      - fromGrantsStatus: default
+        gasStatus: default
+        toGrantsStatus: SUBMITTED
+        toPath: /confirmation
+    excludedPaths: ['print-submitted-application']
+  permissions:
+    enforce: false
+sections:
+  - name: project
+    title: Your project
+    id: 3e618955-d864-4c1e-a1a3-ac6be3137ec0
+  - name: vehicles
+    title: Vehicles
+    id: 1c427b36-ae9d-4528-a04b-d969752da9db
+  - name: check-and-submit
+    title: Check and submit
+    id: 4d2c0020-ef25-4184-9637-31df030fb0c1
+
+pages:
+  - title: Apply for Example Grant with Multi-page Repeater in a Task List
+    path: /start
+    controller: StartPageController
+    id: 02069511-3092-4575-8a82-f5a22b40e82e
+    components:
+      - name: startInfo
+        id: 2ac65305-dcfc-4975-8e98-569de4187e7e
+        type: Html
+        content: |
+          <p class="govuk-body">This example grant asks about each vehicle over three pages, within a task list.</p>
+          <p class="govuk-body">The Vehicles task is complete when every vehicle has answers on all of its pages.</p>
+
+  - title: Example task list
+    path: /tasks
+    controller: TaskListPageController
+    id: 10ec28ba-0524-492d-91e3-a22cebbb0c7d
+
+  - title: What is the name of your project?
+    path: /project-name
+    section: 3e618955-d864-4c1e-a1a3-ac6be3137ec0
+    controller: TaskPageController
+    id: a557ff72-eaaf-40f6-a3ef-a74c67b61dc3
+    components:
+      - name: projectName
+        id: b1889e81-7616-4811-b01c-572780cb6227
+        title: What is the name of your project?
+        type: TextField
+        options:
+          required: true
+        shortDescription: Project name
+
+  # Owns the list: each vehicle starts here. Its item pages must follow it.
+  - title: Vehicle details
+    path: /vehicles
+    section: 1c427b36-ae9d-4528-a04b-d969752da9db
+    controller: RepeatPageController
+    id: 512a9374-69e6-4c48-852b-d045d42f3665
+    repeat:
+      options:
+        name: vehicles
+        title: Vehicle
+      schema:
+        min: 1
+        max: 5
+    components:
+      - name: vehicleType
+        id: 5ade7ae7-3e2e-433e-bca9-131c0a0c793e
+        title: What type of vehicle is it?
+        type: RadiosField
+        list: 88f57c46-bc4a-45d6-a6ed-e95d9bdb4d21
+        options:
+          required: true
+        shortDescription: Vehicle type
+      - name: vehicleRegistration
+        id: 5608d2a9-4bb9-459c-b08a-5b38a7069295
+        title: Registration number
+        type: TextField
+        options:
+          required: true
+          classes: govuk-input--width-10
+        schema:
+          max: 10
+        shortDescription: Registration number
+
+  - title: How will the vehicle be used?
+    path: /vehicle-use
+    section: 1c427b36-ae9d-4528-a04b-d969752da9db
+    controller: RepeatItemPageController
+    id: 259d671c-5d6e-4c2a-a07d-ba790aa63826
+    config:
+      repeatPage: /vehicles
+    components:
+      - name: vehicleUses
+        id: 955f124f-8e97-4b82-abb9-4988a1e7e531
+        title: What will the vehicle be used for?
+        hint: Select all that apply.
+        type: CheckboxesField
+        list: b2716373-c773-4376-9b5f-6878a72eb15a
+        options:
+          required: true
+        shortDescription: Uses
+      - name: vehicleHoursPerWeek
+        id: f4717b25-984e-4496-98fc-afd8329c5a7d
+        title: Hours used each week
+        type: NumberField
+        options:
+          required: true
+          suffix: hours
+          classes: govuk-input--width-5
+        schema:
+          min: 1
+          max: 168
+        shortDescription: Hours each week
+
+  - title: How much will the vehicle cost?
+    path: /vehicle-cost
+    section: 1c427b36-ae9d-4528-a04b-d969752da9db
+    controller: RepeatItemPageController
+    id: 18261b55-5867-4a2c-84f2-5744ce02979e
+    config:
+      repeatPage: /vehicles
+    components:
+      - name: vehicleCost
+        id: 648bcba9-b620-485f-8cdd-264c587f15e0
+        title: Cost
+        type: NumberField
+        options:
+          required: true
+          prefix: £
+          format: currency:gbp
+          classes: govuk-input--width-10
+          customValidationMessages:
+            any.required: Enter the cost of the vehicle
+            number.min: Enter a cost of £1 or more
+        schema:
+          min: 1
+          precision: 2
+        shortDescription: Cost
+      - name: vehicleCostNotes
+        id: 5cb74f1f-432f-40ab-a937-517ec42da481
+        title: Anything else about the cost
+        type: MultilineTextField
+        options:
+          required: false
+        schema:
+          max: 500
+        shortDescription: Cost notes
+
+  - title: Check your answers
+    path: /summary
+    section: 4d2c0020-ef25-4184-9637-31df030fb0c1
+    controller: CheckResponsesPageController
+    id: 00de1109-28d3-4c12-8f23-6bb1c17e18bd
+
+  - title: Confirm and send
+    path: /declaration
+    section: 4d2c0020-ef25-4184-9637-31df030fb0c1
+    controller: DeclarationPageController
+    id: 481c5001-1bbd-4c55-8efa-86ffb8427a5f
+
+  - title: Confirmation
+    path: /confirmation
+    controller: ConfirmationPageController
+    id: e8d432b9-5033-4f60-9b88-c6f9c9aa48e0
+    config:
+      panelTitle: 'Application submitted'
+      panelText: 'Your reference number'
+    components:
+      - name: confirmationContent
+        id: d830d69b-cf4e-4f4f-b52c-3de4dd72701e
+        type: Html
+        content: |
+          <p class="govuk-body">This is an example grant with no real next steps.</p>
+
+          <p class="govuk-body"><a class="govuk-link" href="/{{SLUG}}/print-submitted-application" target="_blank">View / Print submitted application (opens in new tab)</a></p>
+
+  - title: PrintSubmittedApplication
+    path: /print-submitted-application
+    controller: PrintSubmittedApplicationController
+    id: 8d8a2fbd-b73d-4a78-9c39-f5c56f6fde35
+
+lists:
+  - title: Vehicle types
+    name: vehicleTypes
+    type: string
+    id: 88f57c46-bc4a-45d6-a6ed-e95d9bdb4d21
+    items:
+      - text: Tractor
+        value: TRACTOR
+        id: 4ee40b19-6b87-45b8-9d6c-2c4e27f693b5
+      - text: Quad bike
+        value: QUAD_BIKE
+        id: c1ea503c-b27f-4d46-b9aa-7be98293f060
+      - text: Trailer
+        value: TRAILER
+        id: 2fe814bc-992d-4dc6-8795-81b4622b59c6
+  - title: Vehicle uses
+    name: vehicleUses
+    type: string
+    id: b2716373-c773-4376-9b5f-6878a72eb15a
+    items:
+      - text: Livestock
+        value: LIVESTOCK
+        id: b5e78772-bf1a-4e79-9e44-8b53afaac946
+      - text: Crops
+        value: CROPS
+        id: 11d08f81-e844-456d-86cf-c6c71194c1ce
+      - text: Woodland
+        value: WOODLAND
+        id: 28e09074-1c0f-42ca-9593-68ed8d022ecb
+conditions: []
+schema: 2

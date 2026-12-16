@@ -1,0 +1,194 @@
+engine: V2
+name: Example grant with multi-page repeater
+metadata:
+  id: 0f567640-c7ed-43dd-86e6-1e7f7f1ab932
+  surveyLabel: Example grant with multi-page repeater
+  enabledInProd: false
+  referenceNumberPrefix: EGMR
+  grantRedirectRules:
+    excludedPaths: ['print-submitted-application']
+  permissions:
+    enforce: false
+pages:
+  - title: Apply for Example Grant with Multi-page Repeater
+    path: /start
+    controller: StartPageController
+    id: 4b2d2cf0-1fe2-47ea-96b2-505abe9ab2d2
+    components:
+      - name: startInfo
+        id: 80e8c424-b755-49cf-a32a-9ee45b8a89af
+        type: Html
+        content: |
+          <p class="govuk-body">This example grant asks about each vehicle over three pages.</p>
+          <p class="govuk-body">The <code>/vehicles</code> page uses <code>RepeatPageController</code>: it owns the list of vehicles, its limits, the list of added vehicles and removing a vehicle. The <code>/vehicle-use</code> and <code>/vehicle-cost</code> pages use <code>RepeatItemPageController</code> with <code>config.repeatPage: /vehicles</code>, so their answers are saved into the same vehicle.</p>
+
+  - title: What is the name of your project?
+    path: /project-name
+    id: 0d1a5c92-3954-41d3-a1da-b1dc1b3e0b8e
+    components:
+      - name: projectName
+        id: cd895fea-af01-43aa-a9c9-74eccf0a4101
+        title: What is the name of your project?
+        type: TextField
+        options:
+          required: true
+        shortDescription: Project name
+
+  # Owns the list: each vehicle starts here. Its item pages must follow it.
+  - title: Vehicle details
+    path: /vehicles
+    controller: RepeatPageController
+    id: 2adf7d60-7fab-4db3-b1eb-c72636574d02
+    repeat:
+      options:
+        name: vehicles
+        title: Vehicle
+      schema:
+        min: 1
+        max: 5
+    components:
+      - name: vehicleType
+        id: b34a0ae3-355e-409e-821a-8780e7cc7b6f
+        title: What type of vehicle is it?
+        type: RadiosField
+        list: 0b2911af-b1fa-40ab-b1de-cf2fa9da9378
+        options:
+          required: true
+        shortDescription: Vehicle type
+      - name: vehicleRegistration
+        id: 2019525c-8697-4d39-827d-55d72fd99016
+        title: Registration number
+        type: TextField
+        options:
+          required: true
+          classes: govuk-input--width-10
+        schema:
+          max: 10
+        shortDescription: Registration number
+
+  # Item pages: answers are saved into the vehicle being added or changed.
+  - title: How will the vehicle be used?
+    path: /vehicle-use
+    controller: RepeatItemPageController
+    id: 5ff3973c-9d31-498c-b99b-e905c2ddbe5a
+    config:
+      repeatPage: /vehicles
+    components:
+      - name: vehicleUses
+        id: 344fdc14-b5ea-4489-93dd-f6c927fe67eb
+        title: What will the vehicle be used for?
+        hint: Select all that apply.
+        type: CheckboxesField
+        list: e138360e-1047-46d0-bd0d-c6f5bef2fa86
+        options:
+          required: true
+        shortDescription: Uses
+      - name: vehicleHoursPerWeek
+        id: f67803c0-646d-469a-bb3b-f462df2eacae
+        title: Hours used each week
+        type: NumberField
+        options:
+          required: true
+          suffix: hours
+          classes: govuk-input--width-5
+        schema:
+          min: 1
+          max: 168
+        shortDescription: Hours each week
+
+  - title: How much will the vehicle cost?
+    path: /vehicle-cost
+    controller: RepeatItemPageController
+    id: e987f9ac-ea67-4019-b611-55a5fa81841d
+    config:
+      repeatPage: /vehicles
+    components:
+      - name: vehicleCost
+        id: 086abbd3-3dff-4db4-b8ee-c45ccefbf643
+        title: Cost
+        type: NumberField
+        options:
+          required: true
+          prefix: £
+          format: currency:gbp
+          classes: govuk-input--width-10
+          customValidationMessages:
+            any.required: Enter the cost of the vehicle
+            number.min: Enter a cost of £1 or more
+        schema:
+          min: 1
+          precision: 2
+        shortDescription: Cost
+      - name: vehicleCostNotes
+        id: aa06a639-dcf8-48e2-8407-b7c4a5eaf65c
+        title: Anything else about the cost
+        type: MultilineTextField
+        options:
+          required: false
+        schema:
+          max: 500
+        shortDescription: Cost notes
+
+  - title: Check your answers
+    path: /summary
+    controller: CheckResponsesPageController
+    id: 3491939b-720a-4497-9371-0b3b7766a356
+
+  - title: Confirm and send
+    path: /declaration
+    controller: DeclarationPageController
+    id: 0e553fe3-1fbb-410d-8168-3198f40db8df
+
+  - title: Confirmation
+    path: /confirmation
+    controller: ConfirmationPageController
+    id: 17114615-5245-4dcc-93d9-c06d4afedd0d
+    config:
+      panelTitle: 'Application submitted'
+      panelText: 'Your reference number'
+    components:
+      - name: confirmationContent
+        id: ae6bd4ec-e1d2-4b2b-adf6-13506bf3949c
+        type: Html
+        content: |
+          <p class="govuk-body">This is an example grant with no real next steps.</p>
+
+          <p class="govuk-body"><a class="govuk-link" href="/{{SLUG}}/print-submitted-application" target="_blank">View / Print submitted application (opens in new tab)</a></p>
+
+  - title: PrintSubmittedApplication
+    path: /print-submitted-application
+    controller: PrintSubmittedApplicationController
+    id: 40ec2d06-9efe-4d78-94da-2f3423fcaca7
+
+lists:
+  - title: Vehicle types
+    name: vehicleTypes
+    type: string
+    id: 0b2911af-b1fa-40ab-b1de-cf2fa9da9378
+    items:
+      - text: Tractor
+        value: TRACTOR
+        id: 846dd52f-0284-4219-b112-5dd7d4f89cd4
+      - text: Quad bike
+        value: QUAD_BIKE
+        id: 919322f1-4430-4efc-8804-780926f2e31b
+      - text: Trailer
+        value: TRAILER
+        id: b81a091a-d1ca-43d5-8d50-5c7cad9e4ea0
+  - title: Vehicle uses
+    name: vehicleUses
+    type: string
+    id: e138360e-1047-46d0-bd0d-c6f5bef2fa86
+    items:
+      - text: Livestock
+        value: LIVESTOCK
+        id: 1d61cf85-704c-4b9a-b6f2-161c81a71ec7
+      - text: Crops
+        value: CROPS
+        id: 5760e09a-4bca-4f83-b61c-a8b7652e2299
+      - text: Woodland
+        value: WOODLAND
+        id: 405ff6ae-bb82-4c0d-b3b2-19cdcbb4028b
+sections: []
+conditions: []
+schema: 2
