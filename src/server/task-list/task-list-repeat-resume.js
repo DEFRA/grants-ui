@@ -20,13 +20,19 @@ export function getRepeatTaskResume(model, state) {
   return page?.section ? { page, resumeUrl } : undefined
 }
 
-/** @param {object} request @param {FormSubmissionState} state */
+/**
+ * @param {object} request
+ * @param {FormSubmissionState} state
+ */
 export function deferRepeatTaskResume(request, state) {
   deferredDrafts.set(request, {
     referenceNumber: state.$$__referenceNumber,
     draft: state[STATE_NOT_YET_VALIDATED]
   })
-  return Object.assign({}, state, { [STATE_NOT_YET_VALIDATED]: undefined })
+  // Keep the engine's undefined marker so persistence can restore the draft.
+  const contextState = { ...state }
+  contextState[STATE_NOT_YET_VALIDATED] = undefined
+  return contextState
 }
 
 /**
@@ -43,7 +49,9 @@ export function preserveDeferredRepeatDraft(request, state) {
     Object.hasOwn(state, STATE_NOT_YET_VALIDATED) &&
     state[STATE_NOT_YET_VALIDATED] === undefined
   ) {
-    return Object.assign({}, state, { [STATE_NOT_YET_VALIDATED]: deferred.draft })
+    const stateWithDraft = { ...state }
+    stateWithDraft[STATE_NOT_YET_VALIDATED] = deferred.draft
+    return stateWithDraft
   }
   return state
 }

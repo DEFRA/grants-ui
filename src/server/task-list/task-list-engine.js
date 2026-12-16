@@ -1,6 +1,6 @@
 import { getPage } from '@defra/forms-engine-plugin/engine/helpers.js'
 import { evaluateCondition, getTaskListConfig, getTaskRule, hasTaskListRules } from './task-list-config.js'
-import { canAccessTaskPage, getTaskProgress, isTaskListCheckpoint } from './task-list.helper.js'
+import { canAccessTaskPage, getTaskProgress, isTaskListCheckpoint } from './task-list-progress.js'
 import { resetInvalidEvaluationValues } from './task-list-validation.js'
 import { deferRepeatTaskResume, getRepeatTaskResume } from './task-list-repeat-resume.js'
 
@@ -63,29 +63,18 @@ export function enableTaskListRules(model, taskListPath) {
 
     // Check persisted answers before the engine merges the current POST payload.
     const progress = getTaskProgress(model.def, model, state, config)
-    const { tasks } = progress
-    const task = tasks.get(pageDef.section)
-    const entry = task?.pages.find(({ page }) => page === pageDef)
     const available = !checksAccess || canAccessTaskPage(progress, pageDef)
-
-    // The engine copies pending input into the request before the request
-    // pipeline runs and may redirect to that repeat item before saving a POST.
-    // Only offer to resume an accessible item, and let edits on other pages save.
-    const suppressResume =
-      resume &&
-      (!canAccessTaskPage(progress, resume.page) ||
-        (request.method === 'post' && request.url.pathname !== resume.resumeUrl))
-    const contextState = suppressResume ? deferRepeatTaskResume(request, state) : state
+    const contextState = shouldDeferRepeatResume(progress, request, resume)
+      ? deferRepeatTaskResume(request, state)
+      : state
 
     // The engine builds and validates context synchronously. Waive validation of
     // unfinished peers for this walk only so a user can answer this page first.
     // The normal whole-journey validation still runs for Check answers and submission.
     const previousSkippedPaths = skippedPaths
-    skippedPaths =
-      available && task && !isTaskListCheckpoint(pageDef) ? getUnfinishedPeers(tasks, task, entry) : undefined
+    skippedPaths = getSkippedPaths(progress, pageDef, available)
     try {
-      const contextRequest =
-        !available && request.payload ? Object.create(request, { payload: { value: undefined } }) : request
+      const contextRequest = getContextRequest(request, available)
       const context = getFormContext(contextRequest, contextState, errors)
       if (!available && !context.isForceAccess) {
         blockedContexts.set(context, currentPage.getHref(taskListPath))
@@ -95,6 +84,21 @@ export function enableTaskListRules(model, taskListPath) {
       skippedPaths = previousSkippedPaths
     }
   }
+}
+
+function getContextRequest(request, available) {
+  // The forms engine's form-params schema defaults an undefined payload to {}.
+  return !available && request.payload ? Object.create(request, { payload: { value: undefined } }) : request
+}
+
+function shouldDeferRepeatResume(progress, request, resume) {
+  // The engine copies pending input before the request pipeline runs and can
+  // redirect to the repeat item before saving a POST from another page.
+  return (
+    resume &&
+    (!canAccessTaskPage(progress, resume.page) ||
+      (request.method === 'post' && request.url.pathname !== resume.resumeUrl))
+  )
 }
 
 function installTaskConditions(model, config) {
@@ -113,23 +117,21 @@ function installTaskConditions(model, config) {
   }
 }
 
-function getUnfinishedPeers(tasks, task, entry) {
-  const paths = new Set()
-  for (const peer of tasks.values()) {
-    if (peer !== task && peer.group === task.group) {
-      for (const page of peer.pages) {
-        if (page.completed === false) {
-          paths.add(page.page.path)
-        }
-      }
-    }
+function getSkippedPaths({ tasks }, pageDef, available) {
+  const task = tasks.get(pageDef.section)
+  if (!available || !task || isTaskListCheckpoint(pageDef)) {
+    return undefined
   }
-  for (const page of task.pages) {
-    if (page !== entry && page.group === entry?.group && page.completed === false) {
-      paths.add(page.page.path)
-    }
-  }
-  return paths
+
+  const entry = task.pages.find(({ page }) => page === pageDef)
+  const peerTaskPages = [...tasks.values()]
+    .filter((peer) => peer !== task && peer.group === task.group)
+    .flatMap((peer) => peer.pages)
+  const peerPages = task.pages.filter((page) => page !== entry && page.group === entry?.group)
+
+  return new Set(
+    [...peerTaskPages, ...peerPages].filter(({ completed }) => completed === false).map(({ page }) => page.path)
+  )
 }
 
 export function getBlockedTaskPageRedirect(context) {
