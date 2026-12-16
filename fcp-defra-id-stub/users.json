@@ -465,18 +465,6 @@
           "name": "Test Wychwood Grange"
         }
       ]
-    },
-    {
-      "crn": 9000000045,
-      "firstName": "Ada",
-      "lastName": "Test-Fenwick",
-      "organisations": [
-        {
-          "organisationId": "7410035",
-          "sbi": 800000035,
-          "name": "Test Hawthorn Vale Farm"
-        }
-      ]
     }
   ]
 }

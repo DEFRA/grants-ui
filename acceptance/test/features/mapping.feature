@@ -69,11 +69,11 @@ Feature: Mapping
         Then the user should be at URL "select-land-parcel"
 
     Scenario: User selects land parcels from the paginated text list alternative to the map
-        Given there is no application data for SBI "800000035" and grant "example-grant-with-map"
+        Given there is no application data for SBI "800000032" and grant "example-grant-with-map"
 
         # start
         Given the user navigates to "/example-grant-with-map"
-        And logs in as CRN "9000000045"
+        And logs in as CRN "9000000041"
         Then the user should see heading "Apply for Example Grant with Map"
         When the user clicks on "Start now"
 
@@ -107,7 +107,7 @@ Feature: Mapping
             | SD6251 7174 | 8.9349 ha   |        |
             | SD6251 7605 | 0.7098 ha   |        |
         And should see "Showing 1 to 20 of 45 parcels"
-        And should see "Test Hawthorn Vale Farm" has 45 available land parcels totalling "1444.2670" hectares
+        And should see "Test Hawthorn Gill Farm" has 45 available land parcels totalling "1444.2670" hectares
 
         # selecting a parcel expands its details
         When the user selects "NY1215 1016"
