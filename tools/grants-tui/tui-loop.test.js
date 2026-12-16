@@ -335,6 +335,9 @@ test.each([
   ['when the worktree has a .env or the checkout has none', false]
 ])('the .env is neither offered nor copied %s', async (_, dryRun) => {
   // canCopyEnv defaults to false; a dry run must not copy even when it would be true.
+  if (dryRun) {
+    vi.mocked(canCopyEnv).mockReturnValue(true)
+  }
   onTestFinished(() => {
     vi.mocked(canCopyEnv).mockReturnValue(false)
   })
