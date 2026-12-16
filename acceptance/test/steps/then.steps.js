@@ -307,11 +307,25 @@ Then('(the user )should see {string} below the {string} task list heading', asyn
   await expect(section.getByText(hint, { exact: true })).toHaveCount(0)
 })
 
+Then('(the user )should not see {string} below the {string} task list heading', async function (hint, sectionName) {
+  const taskList = new TaskListPage(this.page)
+  const heading = this.page.getByRole('heading', { name: sectionName, exact: true })
+  const hintBelowHeading = heading
+    .locator('xpath=following-sibling::*[1]')
+    .and(this.page.getByText(hint, { exact: true }))
+  await expect(hintBelowHeading).toHaveCount(0)
+  await expect(taskList.sectionList(sectionName)).toHaveAccessibleDescription('')
+})
+
 Then('(the user )should see the following task {word}s in the same any-order group', async function (role, dataTable) {
   const group = this.page.locator('.app-task-list__group')
   await expect(group).toHaveCount(1)
   await expect(group).toHaveAccessibleName('You can complete these tasks in any order')
   await expect(group.getByRole(role)).toHaveText(dataTable.raw().flat())
+})
+
+Then('the task list should have no any-order task group', async function () {
+  await expect(this.page.locator('.app-task-list__group')).toHaveCount(0)
 })
 
 Then('(the user )should see the following task list without questions', async function (dataTable) {
