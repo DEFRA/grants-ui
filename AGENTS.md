@@ -15,7 +15,7 @@ Application code lives in `src`. Server routes, controllers, helpers, services, 
 - `npm test`: runs Vitest with coverage.
 - `npm run test:unit`: runs the unit-test Vitest config.
 - `npm run test:acceptance`: runs acceptance tests.
-- `npm run lint:js` runs ESLint, including the local SonarJS rules for application JavaScript.
+- `npm run lint:js`: runs ESLint, including the local SonarJS rules for application JavaScript.
 - `npm run lint`: runs JavaScript, SCSS, and type checks.
 
 ## Coding Style & Naming Conventions
