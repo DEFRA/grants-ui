@@ -303,6 +303,10 @@ async function processAuthenticatedSignIn(request, h) {
   await storeSessionData(request, profile, token, refreshToken)
   setCookieAuth(request, profile)
 
+  if (request.auth.credentials.query?.switchOrganisation === 'true') {
+    request.yar.clear(YarKeys.GRANT_APPLICATION_CONTEXT)
+  }
+
   logSuccessfulSignIn(profile)
 
   return redirectAfterSignIn(request, h)

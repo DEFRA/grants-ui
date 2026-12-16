@@ -1,4 +1,4 @@
-{% if params.sbi %}
+{% if params.sbi or params.showSignOut %}
   <section class="govuk-width-container" aria-label="Your account">
     <div class="defra-account-bar">
       <div class="govuk-grid-row govuk-!-padding-top-3">
@@ -7,9 +7,11 @@
             <span class="govuk-visually-hidden">Acting on behalf of </span>
             {{ params.organisationName }}
           {% endif %}
-          <div class="govuk-!-font-size-16 govuk-!-font-weight-regular govuk-!-margin-top-1">
-            Single business identifier (SBI): {{ params.sbi }}
-          </div>
+          {% if params.sbi %}
+            <div class="govuk-!-font-size-16 govuk-!-font-weight-regular govuk-!-margin-top-1">
+              Single business identifier (SBI): {{ params.sbi }}
+            </div>
+          {% endif %}
         </div>
 
         <div
