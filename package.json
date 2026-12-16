@@ -61,7 +61,7 @@
     "test:acceptance:rebuild": "docker compose -f compose.tests.yml build grants-ui-acceptance-tests",
     "test:watch": "vitest --watch",
     "server:watch": "nodemon --ext js,mjs,json,njk,html,yaml --exec tsx --enable-source-maps ./src",
-    "server:debug": "nodemon --ext js,mjs,json,njk,html,yaml --exec tsx --enable-source-maps --inspect=0.0.0.0:9229 ./src",
+    "server:debug": "nodemon --ext js,mjs,json,njk,html,yaml --exec tsx --enable-source-maps \"--inspect${NODE_INSPECT_ADDRESS:+=$NODE_INSPECT_ADDRESS}\" ./src",
     "snyk-test": "snyk test",
     "snyk-monitor": "snyk monitor",
     "prestart": "npm run build",

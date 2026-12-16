@@ -515,7 +515,7 @@ You can run the app in a Docker container with the Node.js inspector enabled and
 npm run docker:up
 ```
 
-2. Start the UI service in debug mode (exposes inspector on port 9229 and waits for a debugger to attach):
+2. Start the UI service in debug mode:
 
 ```bash
 npm run docker:debug
@@ -523,9 +523,10 @@ npm run docker:debug
 
 Notes:
 
-- The command above stops any running `grants-ui` container and starts a one-off foreground debug container with `--service-ports` so ports `3000` and `9229` are available on your host.
-- The underlying script (`tools/docker-debug.js`) detects the compose files used by the running stack and re-uses them, so addon overlays (GAS, Land Grants, etc.) remain active.
-- The server is started with `--inspect=0.0.0.0:9229` (via `npm run dev:debug` / `npm run server:debug`), so execution continues immediately — attach your debugger as soon as the container is up rather than waiting for a pause.
+- The command stops the running `grants-ui` container in the current Compose project and starts a one-off foreground debug container with the same add-ons.
+- Both Docker debug commands publish the inspector at `127.0.0.1:9229` on the host. Node starts immediately and you can attach once the container is up.
+- Recreate any containers started with the old Compose configuration to drop their existing port mapping. A normal stack start with the updated configuration leaves the inspector port unpublished.
+- For development directly on the host, `npm run dev:debug` uses Node’s default `--inspect` listener at `127.0.0.1:9229`.
 
 Alternatively, use the Grants TUI to restart `grants-ui` in debug mode without leaving the rest of the stack:
 
@@ -533,14 +534,14 @@ Alternatively, use the Grants TUI to restart `grants-ui` in debug mode without l
 gt debug
 ```
 
-- This restarts only the `grants-ui` container **detached** (returns immediately) with the inspector on port `9229`.
+- This restarts only the `grants-ui` container **detached**.
 - Use `gt down` to stop the stack when finished.
 
 Attach your IDE debugger:
 
 - IntelliJ IDEA / WebStorm (Node.js plugin):
   - Run | Edit Configurations... → Add New → Attach to Node.js.
-  - Host: `localhost`, Port: `9229` (do not enable "Reconnect automatically").
+  - Host: `127.0.0.1`, Port: `9229` (do not enable "Reconnect automatically").
   - Click Debug to attach. Breakpoints in `/src` should bind once the app starts.
 
 - VS Code:
@@ -554,7 +555,7 @@ Attach your IDE debugger:
           "type": "node",
           "request": "attach",
           "name": "Attach to Docker (9229)",
-          "address": "localhost",
+          "address": "127.0.0.1",
           "port": 9229,
           "protocol": "inspector",
           "localRoot": "${workspaceFolder}",
@@ -564,4 +565,4 @@ Attach your IDE debugger:
     }
     ```
 
-  - Start debugging with that configuration; execution will continue once attached.
+  - Start debugging with that configuration once the container is up.
