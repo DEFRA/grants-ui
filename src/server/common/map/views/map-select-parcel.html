@@ -134,9 +134,43 @@
           <div class="govuk-grid-row">
             <div class="govuk-grid-column-three-quarters-from-desktop parcel-selection-main">
               <p class="govuk-body" id="parcel-view-toggle-container" hidden>
-                <a class="govuk-link govuk-link--no-visited-state" href="{{ formAction }}" id="parcel-view-toggle"
-                  >View parcels as a list</a
+                <a
+                  class="govuk-link govuk-link--no-visited-state parcel-view-toggle"
+                  href="{{ formAction }}"
+                  id="parcel-view-toggle"
+                  data-target-view="list"
                 >
+                  <svg
+                    class="parcel-view-toggle__icon parcel-view-toggle__icon--list"
+                    aria-hidden="true"
+                    focusable="false"
+                    width="30"
+                    height="21"
+                    viewBox="0 0 30 21"
+                    fill="currentColor"
+                  >
+                    <rect width="30" height="3" />
+                    <rect y="6" width="30" height="3" />
+                    <rect y="12" width="30" height="3" />
+                    <rect y="18" width="30" height="3" />
+                  </svg>
+                  <svg
+                    class="parcel-view-toggle__icon parcel-view-toggle__icon--map"
+                    aria-hidden="true"
+                    focusable="false"
+                    width="26"
+                    height="32"
+                    viewBox="0 0 26 32"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="3"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M13 30.5C13 30.5 1.5 20 1.5 13a11.5 11.5 0 0 1 23 0c0 7-11.5 17.5-11.5 17.5z" />
+                    <circle cx="13" cy="13" r="5" />
+                  </svg>
+                  <span id="parcel-view-toggle-text">Show as a list</span>
+                </a>
               </p>
               <div id="parcel-search-empty" {% if not parcelSearch.noMatches %}hidden{% endif %}>
                 <p class="govuk-body govuk-!-font-weight-bold govuk-!-margin-bottom-1">No matching land parcels</p>

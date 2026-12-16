@@ -81,13 +81,13 @@ Then('(the user )should see the following requirements applied to the land parce
 Then('(the user )should see the land parcels on a map', async function () {
   await expect(this.page.locator('#parcel-map-view')).not.toHaveAttribute('hidden')
   await expect(this.page.locator('#land-parcels')).toBeHidden()
-  await expect(this.page.locator('#parcel-view-toggle')).toHaveText('View parcels as a list')
+  await expect(this.page.locator('#parcel-view-toggle')).toHaveText('Show as a list')
 })
 
 Then('(the user )should see the following land parcels as a list', async function (dataTable) {
   await expect(this.page.locator('#land-parcels')).toBeVisible()
   await expect(this.page.locator('#parcel-map-view')).toHaveAttribute('hidden')
-  await expect(this.page.locator('#parcel-view-toggle')).toHaveText('View parcels on a map')
+  await expect(this.page.locator('#parcel-view-toggle')).toHaveText('Show as a map')
   const rows = dataTable.hashes()
   // A paginated list keeps every parcel in the DOM and hides those on other pages.
   const items = this.page.locator('#land-parcels .parcel-list-item:visible')

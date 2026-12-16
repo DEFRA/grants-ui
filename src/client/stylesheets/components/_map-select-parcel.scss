@@ -118,6 +118,23 @@ $parcel-search-control-size: 40px;
   }
 }
 
+// The link names the view it switches to, so it shows that view's icon.
+.parcel-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: govuk-spacing(3);
+}
+
+.parcel-view-toggle__icon {
+  display: none;
+  flex: none;
+}
+
+.parcel-view-toggle[data-target-view='list'] .parcel-view-toggle__icon--list,
+.parcel-view-toggle[data-target-view='map'] .parcel-view-toggle__icon--map {
+  display: block;
+}
+
 // Server-rendered and browser searches both keep excluded parcels in the list.
 .parcel-list-item[data-search-excluded] {
   display: none;

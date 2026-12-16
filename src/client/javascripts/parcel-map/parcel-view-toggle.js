@@ -148,7 +148,8 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   const list = document.getElementById('land-parcels')
   const map = document.getElementById('parcel-map-view')
   const link = document.getElementById('parcel-view-toggle')
-  if (!list || !map || !link) {
+  const label = document.getElementById('parcel-view-toggle-text')
+  if (!list || !map || !link || !label) {
     return null
   }
   document.getElementById('parcel-selection-map-hint')?.removeAttribute('hidden')
@@ -181,7 +182,8 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     applyParcelViewVisibility(list, map, inputs, isMap)
     pagination?.setMap(isMap)
     syncSelection(getSelectedIds())
-    link.textContent = isMap ? 'View parcels as a list' : 'View parcels on a map'
+    link.dataset.targetView = isMap ? 'list' : 'map'
+    label.textContent = isMap ? 'Show as a list' : 'Show as a map'
     errorLinks.forEach((errorLink) => errorLink.setAttribute('href', isMap ? '#parcel-map' : '#land-parcels'))
     if (isMap) {
       onMapView()

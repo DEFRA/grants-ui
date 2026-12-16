@@ -83,7 +83,7 @@ Feature: Mapping
         And should see the land parcels on a map
 
         # switch to the list view
-        When the user clicks on "View parcels as a list"
+        When the user clicks on "Show as a list"
         Then the user should see the following land parcels as a list
             | PARCEL      | TOTAL AREA  | STATUS |
             | NY1215 1016 | 308.6793 ha |        |
