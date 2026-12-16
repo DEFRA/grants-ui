@@ -33,7 +33,7 @@ export default [
   },
   {
     files: ['src/**/*.js'],
-    ignores: ['**/*.test.js', '**/__mocks__/**', '**/map.mock.js'],
+    ignores: ['**/*.test.js', '**/__mocks__/**'],
     plugins: { sonarjs },
     rules: {
       'sonarjs/cyclomatic-complexity': ['error', { threshold: 10 }],
