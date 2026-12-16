@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,7 +20,14 @@ import { getGasGrant, listGasApplications, updateGasApplication } from './gas-st
 import { journeySteps, listJourneys, loadJourneyMetadata } from './journey.js'
 import { YELLOW } from './constants.js'
 import { promptText, radioMenu, setRuntimeStatusLine, toggleMenu } from './tui.js'
-import { getRunningComposeFiles, getRunningAppBaseUrl, getRunningServices, getUiBuildRoot } from './docker.js'
+import {
+  getBrokerBuildRoot,
+  getRunningComposeFiles,
+  getRunningAppBaseUrl,
+  getRunningServices,
+  getUiBuildRoot
+} from './docker.js'
+import { emptyState, loadState } from './cli-state.js'
 import { getGasStatus } from './gas.js'
 import { getLastRun, runInteractiveAction, setActionMenu } from './actions.js'
 import { viewOutput } from './output.js'
@@ -40,14 +47,24 @@ vi.mock('./tui.js', () => ({
   toggleMenu: vi.fn(),
   setRuntimeStatusLine: vi.fn()
 }))
-vi.mock('./docker.js', async (importOriginal) => ({
-  ...(await importOriginal()),
-  getRunningComposeFiles: vi.fn(),
-  getRunningServices: vi.fn(),
-  getRunningAppBaseUrl: vi.fn(() => 'https://test.example.ts.net'),
-  getUiBuildRoot: vi.fn(),
-  journeyBaseUrl: vi.fn(() => 'http://localhost:3000')
-}))
+vi.mock('./cli-state.js', async (importOriginal) => {
+  /** @type {typeof import('./cli-state.js')} */
+  const actual = await importOriginal()
+  return { ...actual, loadState: vi.fn(actual.loadState) }
+})
+vi.mock('./docker.js', async (importOriginal) => {
+  /** @type {typeof import('./docker.js')} */
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    getBrokerBuildRoot: vi.fn(actual.getBrokerBuildRoot),
+    getRunningComposeFiles: vi.fn(),
+    getRunningServices: vi.fn(),
+    getRunningAppBaseUrl: vi.fn(() => 'https://test.example.ts.net'),
+    getUiBuildRoot: vi.fn(),
+    journeyBaseUrl: vi.fn(() => 'http://localhost:3000')
+  }
+})
 vi.mock('./gas.js', async (importOriginal) => ({ ...(await importOriginal()), getGasStatus: vi.fn() }))
 vi.mock('./actions.js', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -245,25 +262,43 @@ test.each([false, true])('can pick a build worktree with containersRunning=%s', 
     expect.objectContaining({ initialKey: '/first' })
   )
   expect(await pickWorktree('/second')).toBeNull()
-  expect(runInteractiveAction).not.toHaveBeenCalled()
 })
 
-test('picking another worktree rebuilds the running UI from it', async () => {
-  vi.mocked(getUiBuildRoot).mockReturnValue('/first')
-  await switchRunningWorktree(false, '/second')
+/**
+ * @param {{ ui: string | null, broker?: string, published?: string | null }} roots
+ */
+function mockStackRoots({ ui, broker = '/second', published = '/second' }) {
+  vi.mocked(getUiBuildRoot).mockReturnValue(ui)
+  vi.mocked(getBrokerBuildRoot).mockReturnValue(broker)
+  vi.mocked(loadState).mockReturnValue({ ...emptyState(), publishedBrokerRoot: published })
+  onTestFinished(() => {
+    vi.mocked(getBrokerBuildRoot).mockReset()
+    vi.mocked(loadState).mockReset()
+  })
+}
+
+test.each([
+  ['runs from another worktree', { ui: '/first', broker: '/first', published: '/first' }, false],
+  ['runs from another worktree in a dry run', { ui: '/first', broker: '/first', published: '/first' }, true],
+  ['runs from it but the broker does not', { ui: '/second', broker: '/first' }, false],
+  ['runs from it but its config was never published', { ui: '/second', published: null }, false]
+])('picking a worktree rebuilds the UI from it when the UI %s', async (_, roots, dryRun) => {
+  mockStackRoots(roots)
+  await switchRunningWorktree(dryRun, '/second')
   expect(getUiBuildRoot).toHaveBeenCalledWith({ runningOnly: true, fallback: null })
   expect(runInteractiveAction).toHaveBeenCalledWith(
     'restart',
-    [['grants-ui'], false, '/second'],
+    [['grants-ui'], dryRun, '/second'],
     'Switching grants-ui to second'
   )
 })
 
 test.each([
-  ['the UI already runs from it', '/second'],
-  ['the UI is not running', null]
-])('picking a worktree leaves the stack alone when %s', async (_, runningRoot) => {
-  vi.mocked(getUiBuildRoot).mockReturnValue(runningRoot)
+  ['the stack has fully switched to it', { ui: '/second' }],
+  ['the UI label spells the same path differently', { ui: '/first/../second/' }],
+  ['the UI is not running', { ui: null }]
+])('picking a worktree leaves the stack alone when %s', async (_, roots) => {
+  mockStackRoots(roots)
   await switchRunningWorktree(false, '/second')
   expect(runInteractiveAction).not.toHaveBeenCalled()
 })

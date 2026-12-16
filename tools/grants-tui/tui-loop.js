@@ -1,6 +1,6 @@
 /* eslint-disable no-console, curly */
 
-import { basename } from 'node:path'
+import { basename, relative } from 'node:path'
 import {
   ADDONS,
   ALT_SCREEN_ENTER,
@@ -77,15 +77,26 @@ export async function pickWorktree(current) {
   return picked === '__quit__' ? null : picked
 }
 
+/** Compares paths, not strings: git and `resolve` format the same root differently on Windows. */
+const isSamePath = (/** @type {string | null | undefined} */ path, /** @type {string} */ root) =>
+  typeof path === 'string' && !relative(path, root)
+
 /**
- * Rebuild a running grants-ui from `buildRoot` when it runs from another worktree.
- * The restart also moves the config broker when its worktree differs.
+ * Rebuild a running grants-ui from `buildRoot` unless the stack has fully switched to it.
+ * The UI label alone is not enough: a switch can recreate the UI and then fail to
+ * publish the broker config, and picking the worktree again must retry it.
  * @param {boolean} dryRun
  * @param {string} buildRoot
+ * @returns {Promise<string>}
  */
 export async function switchRunningWorktree(dryRun, buildRoot) {
   const runningRoot = getUiBuildRoot({ runningOnly: true, fallback: null })
-  if (runningRoot && runningRoot !== buildRoot) {
+  if (!runningRoot) return ''
+  const switched =
+    isSamePath(runningRoot, buildRoot) &&
+    isSamePath(getBrokerBuildRoot(), buildRoot) &&
+    isSamePath(loadState()?.publishedBrokerRoot, buildRoot)
+  if (!switched) {
     await runInteractiveAction(
       'restart',
       [['grants-ui'], dryRun, buildRoot],
