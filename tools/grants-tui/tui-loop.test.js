@@ -13,7 +13,8 @@ import {
   handleTailscaleSharesCommand,
   handleToolsCommand,
   pickWorktree,
-  refreshRuntimeStatus
+  refreshRuntimeStatus,
+  switchRunningWorktree
 } from './tui-loop.js'
 import { getGasGrant, listGasApplications, updateGasApplication } from './gas-state.js'
 import { journeySteps, listJourneys, loadJourneyMetadata } from './journey.js'
@@ -243,7 +244,27 @@ test.each([false, true])('can pick a build worktree with containersRunning=%s', 
     expect.any(String),
     expect.objectContaining({ initialKey: '/first' })
   )
-  expect(await pickWorktree('/second')).toBe('/second')
+  expect(await pickWorktree('/second')).toBeNull()
+  expect(runInteractiveAction).not.toHaveBeenCalled()
+})
+
+test('picking another worktree rebuilds the running UI from it', async () => {
+  vi.mocked(getUiBuildRoot).mockReturnValue('/first')
+  await switchRunningWorktree(false, '/second')
+  expect(getUiBuildRoot).toHaveBeenCalledWith({ runningOnly: true, fallback: null })
+  expect(runInteractiveAction).toHaveBeenCalledWith(
+    'restart',
+    [['grants-ui'], false, '/second'],
+    'Switching grants-ui to second'
+  )
+})
+
+test.each([
+  ['the UI already runs from it', '/second'],
+  ['the UI is not running', null]
+])('picking a worktree leaves the stack alone when %s', async (_, runningRoot) => {
+  vi.mocked(getUiBuildRoot).mockReturnValue(runningRoot)
+  await switchRunningWorktree(false, '/second')
   expect(runInteractiveAction).not.toHaveBeenCalled()
 })
 

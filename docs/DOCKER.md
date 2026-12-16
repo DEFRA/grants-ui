@@ -23,9 +23,9 @@
 
 Run `npm link` in the checkout that owns your local stack. From any directory inside one of its Git worktrees, `gt up` builds `grants-ui` from that worktree, mounts its `src` for live edits, and prepares and mounts its `compose/config-broker-local` for the config broker. The linked checkout still supplies the Compose project, addons and saved settings. From outside the repository, the linked checkout is also the build target. Use `gt up --dry-run` to see the target path.
 
-To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. The switch publishes that worktree’s grant configs, including changed local allowlists, and reapplies the saved form-definition selection without deleting applications. If publication fails, rerun the same command; a running broker alone does not mean the switch finished. `gt refresh-examples` still publishes only examples. In the TUI, choose **worktree**, then **up** or **restart → grants-ui**. The picker applies for that TUI session.
+To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. The switch publishes that worktree’s grant configs, including changed local allowlists, and reapplies the saved form-definition selection without deleting applications. If publication fails, rerun the same command; a running broker alone does not mean the switch finished. `gt refresh-examples` still publishes only examples. In the TUI, choose **worktree**: while `grants-ui` is running from another worktree, the TUI restarts it from the picked one, as `restart → grants-ui` would. When the stack is down, the next **up** uses the picked worktree. The picker applies for that TUI session.
 
-The runtime status line shows `Worktree: <directory>` for the running `grants-ui` container. Picking another worktree does not change that label until the UI runs from it.
+The runtime status line shows `Worktree: <directory>` for the running `grants-ui` container, so it changes once the switch finishes.
 
 **Checks** (including **format**) use the selected worktree immediately; restarting the UI is not necessary. **Journey** uses the worktree behind the running UI for its journey list, sign-in options, steps and Playwright driver. To run a journey added in another worktree, restart `grants-ui` from that worktree first.
 

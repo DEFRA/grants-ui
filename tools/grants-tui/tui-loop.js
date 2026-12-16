@@ -64,13 +64,35 @@ import { listWorktrees } from './worktrees.js'
 
 const BACK_HINT = '↑ ↓  navigate    enter → select    esc → back'
 
+/**
+ * @param {string} current
+ * @returns {Promise<string | null>} the picked worktree, or null when cancelled
+ */
 export async function pickWorktree(current) {
   const items = listWorktrees().map(({ path, label }) => ({ key: path, label, description: path }))
   const picked = await radioMenu(items, 'Select the grants-ui and broker config worktree', {
     initialKey: current,
     hint: BACK_HINT
   })
-  return picked === '__quit__' ? current : picked
+  return picked === '__quit__' ? null : picked
+}
+
+/**
+ * Rebuild a running grants-ui from `buildRoot` when it runs from another worktree.
+ * The restart also moves the config broker when its worktree differs.
+ * @param {boolean} dryRun
+ * @param {string} buildRoot
+ */
+export async function switchRunningWorktree(dryRun, buildRoot) {
+  const runningRoot = getUiBuildRoot({ runningOnly: true, fallback: null })
+  if (runningRoot && runningRoot !== buildRoot) {
+    await runInteractiveAction(
+      'restart',
+      [['grants-ui'], dryRun, buildRoot],
+      `Switching grants-ui to ${basename(buildRoot)}`
+    )
+  }
+  return ''
 }
 
 /**
@@ -1533,7 +1555,11 @@ export async function runInteractiveLoop(dryRun, buildRoot) {
     statusLine = ''
 
     if (command === 'worktree') {
-      buildRoot = await pickWorktree(buildRoot)
+      const picked = await pickWorktree(buildRoot)
+      if (picked) {
+        buildRoot = picked
+        statusLine = await runCommandHandler(() => switchRunningWorktree(dryRun, picked), {}, lastRun)
+      }
     } else if (command === '__gas__') {
       statusLine = await handleGasCommand(gasStatus)
     } else if (command === '__quit__') {
