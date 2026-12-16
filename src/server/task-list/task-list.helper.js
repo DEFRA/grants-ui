@@ -23,14 +23,14 @@ import { getInvalidListAnswers, resetInvalidEvaluationValues } from './task-list
  * @property {string} [status.text] - Plain status text (e.g., "Completed", "Not started"), used when the status renders without a tag
  * @property {{ text: string, classes: string }} [status.tag] - Tag configuration (text and CSS classes) used when the status renders as a govuk-tag
  * @property {number} [orderGroup]
- * @property {boolean} [canComplete]
+ * @property {boolean} [countsForOrderHint]
  */
 /**
  * @typedef {object} Task
  * @property {string} title - The task title
  * @property {Array<TaskItem>} items - The task pages/questions for this task
  * @property {number} [orderGroup]
- * @property {boolean} [canComplete]
+ * @property {boolean} [countsForOrderHint]
  * @property {string} [pageAnyOrderHint]
  */
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
@@ -548,6 +548,7 @@ export function buildTaskListData(
   progress = getTaskProgress(model.page.def, formModel, state)
 ) {
   const { config } = progress
+  const { autoHideCompletionHints = false } = config
   const hasRules = hasTaskListRules(config)
   const pageAnyOrderHint = getPageAnyOrderHint(config)
   const taskList = [...progress.tasks.values()].filter((task) => task.visible)
@@ -563,7 +564,10 @@ export function buildTaskListData(
       const href = available ? hrefFor(destination.page) : undefined
       return {
         ...createTaskItem(task.title, status, href, config),
-        ...(task.anyOrder && { orderGroup: task.group, canComplete: available && !task.completed })
+        ...(task.anyOrder && {
+          orderGroup: task.group,
+          countsForOrderHint: available && (!autoHideCompletionHints || !task.completed)
+        })
       }
     })
     return [{ title: '', items }]
@@ -572,13 +576,17 @@ export function buildTaskListData(
   return taskList
     .map((task) => {
       const items = []
-      let availableQuestions = 0
+      const availableQuestionsByGroup = new Map()
+      let countsForOrderHint = false
       for (const entry of task.pages.filter((page) => page.completed !== null)) {
-        const { page, completed, available, started } = entry
+        const { page, completed, available, started, anyOrder, group } = entry
         const canOpen =
           (task.available && available && (!hasRules || canAccessTaskPage(progress, page))) || (completed && !hasRules)
-        if (canOpen && !completed) {
-          availableQuestions++
+        if (canOpen && (!autoHideCompletionHints || !completed)) {
+          countsForOrderHint = true
+          if (anyOrder) {
+            availableQuestionsByGroup.set(group, (availableQuestionsByGroup.get(group) ?? 0) + 1)
+          }
         }
         items.push(
           createTaskItem(
@@ -592,8 +600,9 @@ export function buildTaskListData(
       return {
         title: task.title,
         items,
-        ...(task.anyOrder && { orderGroup: task.group, canComplete: availableQuestions > 0 }),
-        ...(pageAnyOrderHint && availableQuestions > 1 && { pageAnyOrderHint })
+        ...(task.anyOrder && { orderGroup: task.group, countsForOrderHint }),
+        ...(pageAnyOrderHint &&
+          [...availableQuestionsByGroup.values()].some((count) => count > 1) && { pageAnyOrderHint })
       }
     })
     .filter(({ items }) => items.length)
@@ -602,6 +611,7 @@ export function buildTaskListData(
 /**
  * Groups adjacent task lists or task rows under a shared instruction.
  * @param {Task[]} tasks
+ * @param {{ showQuestions: boolean; }} config
  */
 export function groupTaskListData(tasks, config) {
   const hint = getAnyOrderHint(config)
@@ -612,11 +622,11 @@ export function groupTaskListData(tasks, config) {
         title: '',
         items: [item],
         orderGroup: item.orderGroup,
-        canComplete: item.canComplete
+        countsForOrderHint: item.countsForOrderHint
       }))
   const availableCounts = new Map()
-  for (const { orderGroup, canComplete } of entries) {
-    if (canComplete) {
+  for (const { orderGroup, countsForOrderHint } of entries) {
+    if (countsForOrderHint) {
       availableCounts.set(orderGroup, (availableCounts.get(orderGroup) ?? 0) + 1)
     }
   }

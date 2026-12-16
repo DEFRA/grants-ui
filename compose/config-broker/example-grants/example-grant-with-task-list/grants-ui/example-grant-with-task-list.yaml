@@ -122,6 +122,7 @@ pages:
         returnAfterSection: true # Optional, defaults to true - returns to task list after each section
         showCompletionStatus: false # Optional, defaults to true - show "X of Y" completion status
         showQuestions: true # Optional, defaults to true
+        autoHideCompletionHints: true # Optional, defaults to false - hides completion hint when all tasks are complete
         taskRules:
           e6cf973b-3ab2-4906-8807-6cdb81f3ea4d: # Example task two
             completionOrder: any

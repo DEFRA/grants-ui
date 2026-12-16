@@ -175,12 +175,12 @@ Feature: Task Lists Hiding Questions
         Then the user should be at URL "multiple-components-task-page"
         When the user clicks on "Back to task list"
 
-        # tasks - task one in progress, task two on hold
+        # tasks - task one in progress, task two cannot continue
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
         And should see the following task list without questions
           | Example task one              | In progress      |
-          | Example task two              | On hold          |
+          | Example task two              | Cannot continue  |
           | Project funding                | Cannot start yet |
           | Project delivery               | Cannot start yet |
           | Example check and submit task | Cannot start yet |

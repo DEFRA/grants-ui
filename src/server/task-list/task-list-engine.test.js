@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { FormModel } from '@defra/forms-engine-plugin/engine/models/FormModel.js'
 import { redirectOrMakeHandler } from '@defra/forms-engine-plugin/engine/routes/index.js'
 import { CURRENT_PAGE_PATH_KEY, STATE_NOT_YET_VALIDATED } from '@defra/forms-engine-plugin'
+import { createPageRenderer } from '~/src/server/common/test-helpers/component-helpers.js'
 import TaskListPageController from './task-list-page.controller.js'
 import TaskPageController from './task-page.controller.js'
 import { getBlockedTaskPageRedirect } from './task-list-engine.js'
 import { getTaskRelevantState } from './task-list-answers.js'
 import { preserveDeferredRepeatDraft } from './task-list-repeat-resume.js'
+import { getTaskListConfig } from './task-list-config.js'
 import { buildTaskListData, getCompletionStats, groupTaskListData } from './task-list.helper.js'
 
 vi.unmock('@defra/forms-model')
@@ -23,7 +25,8 @@ function createJourney(
     allPages = false,
     pageOrder,
     anyOrderHint,
-    pageAnyOrderHint
+    pageAnyOrderHint,
+    autoHideCompletionHints
   } = {}
 ) {
   const sections = Array.from({ length: 6 }, (_, index) => ({
@@ -77,6 +80,7 @@ function createJourney(
           '/tasks': {
             taskList: {
               showQuestions,
+              ...(autoHideCompletionHints !== undefined && { autoHideCompletionHints }),
               ...(anyOrderHint !== undefined && { anyOrderHint }),
               ...(pageAnyOrderHint !== undefined && { pageAnyOrderHint }),
               taskRules: {
@@ -149,7 +153,7 @@ function createJourney(
     },
     list,
     groups() {
-      return groupTaskListData(list(), { showQuestions, anyOrderHint })
+      return groupTaskListData(list(), getTaskListConfig(model.def))
     },
     stats() {
       return getCompletionStats({ page: { def: model.def } }, model, state)
@@ -182,11 +186,12 @@ function createJourney(
 const notStarted = 'Not started'
 const cannotStart = 'Cannot start yet'
 const completed = 'Completed'
-const onHold = 'On hold'
+const cannotContinue = 'Cannot continue'
 const taskOrderCopy = 'You can complete these tasks in any order'
 const questionOrderCopy = 'You can answer the available questions in any order'
 const statuses = ({ items }) => items.map(({ status }) => status.tag.text)
 const repeatAnswer = () => [{ third: 'one item', itemId: randomUUID() }]
+const renderTaskList = createPageRenderer(import.meta.url, 'views/task-list-page.html', { pageTitle: 'Tasks' })
 
 describe('task rules with the forms engine', () => {
   it('unlocks a group of tasks after its prerequisites and waits for the whole group before unlocking the next task', async () => {
@@ -207,24 +212,59 @@ describe('task rules with the forms engine', () => {
     expect(taskStatuses()).toEqual([completed, completed, completed, completed, completed, notStarted])
   })
 
-  it('lets pages in a sequential task be answered in either order and return to the list', async () => {
-    const journey = createJourney(true)
-    expect(journey.list()[1].pageAnyOrderHint).toBeUndefined()
-    journey.complete({ include: false })
-    expect(statuses(journey.list()[1])).toEqual([notStarted, notStarted])
-    expect(journey.list()[1].pageAnyOrderHint).toBe(questionOrderCopy)
-    expect(journey.groups()).toHaveLength(1)
-    expect(await journey.visit('more', { more: 'Done first' })).toEqual({ location: '/grant/tasks' })
-    expect(statuses(journey.list()[1])).toEqual([notStarted, completed])
-    expect(journey.list()[1].pageAnyOrderHint).toBeUndefined()
-    expect(statuses(journey.list()[2])).toEqual([cannotStart])
-    expect(await journey.visit('second', { second: 'Done second' })).toEqual({ location: '/grant/tasks' })
-    expect(statuses(journey.list()[2])).toEqual([notStarted])
-    const [, group] = journey.groups()
-    expect(group.hint).toBe(taskOrderCopy)
-    expect(group.lists.map(({ title }) => title)).toEqual(['Task 3', 'Task 5'])
-    expect(group.lists[0].pageAnyOrderHint).toBeUndefined()
-  })
+  it.each([undefined, false, true])(
+    'updates task and page order hints (autoHideCompletionHints=%s)',
+    async (autoHideCompletionHints) => {
+      const journey = createJourney(true, { autoHideCompletionHints })
+      const retainedQuestionHint = autoHideCompletionHints ? undefined : questionOrderCopy
+      const taskGroup = () => journey.groups().find(({ hint }) => hint === taskOrderCopy)
+
+      expect(journey.list()[1].pageAnyOrderHint).toBeUndefined()
+      expect(taskGroup()).toBeUndefined()
+      journey.complete({ include: false })
+      expect(statuses(journey.list()[1])).toEqual([notStarted, notStarted])
+      expect(journey.list()[1].pageAnyOrderHint).toBe(questionOrderCopy)
+      expect(journey.groups()).toHaveLength(1)
+      expect(await journey.visit('more', { more: 'Done first' })).toEqual({ location: '/grant/tasks' })
+      expect(statuses(journey.list()[1])).toEqual([notStarted, completed])
+      expect(journey.list()[1].pageAnyOrderHint).toBe(retainedQuestionHint)
+      expect(statuses(journey.list()[2])).toEqual([cannotStart])
+      expect(await journey.visit('second', { second: 'Done second' })).toEqual({ location: '/grant/tasks' })
+      expect(journey.list()[1].pageAnyOrderHint).toBe(retainedQuestionHint)
+      expect(statuses(journey.list()[2])).toEqual([notStarted])
+      expect(taskGroup()?.lists.map(({ title }) => title)).toEqual(['Task 3', 'Task 5'])
+      expect(taskGroup().lists[0].pageAnyOrderHint).toBeUndefined()
+
+      await journey.visit('fifth', { fifth: 'Done first' })
+      expect(taskGroup()?.hint).toBe(autoHideCompletionHints ? undefined : taskOrderCopy)
+      journey.complete({ items: repeatAnswer() })
+      expect(taskGroup()?.hint).toBe(autoHideCompletionHints ? undefined : taskOrderCopy)
+
+      const $ = renderTaskList({ tasks: journey.list(), taskGroups: journey.groups(), showCompletionStatus: false })
+      expect($('.app-task-list__group')).toHaveLength(autoHideCompletionHints ? 0 : 1)
+      expect($('.app-task-list__order-hint')).toHaveLength(autoHideCompletionHints ? 0 : 2)
+    }
+  )
+
+  it.each([false, true])(
+    'updates the any-order group in the task-only list (autoHideCompletionHints=%s)',
+    (autoHideCompletionHints) => {
+      const journey = createJourney(false, { autoHideCompletionHints })
+      journey.complete({ include: true, second: 'Second', more: 'More', fifth: 'Fifth' })
+      const groupedStatuses = () =>
+        journey
+          .groups()
+          .find(({ hint }) => hint === taskOrderCopy)
+          ?.lists.map(statuses)
+      expect(groupedStatuses()).toEqual([[notStarted, notStarted, completed]])
+
+      journey.complete({ details: false })
+      expect(groupedStatuses()).toEqual(autoHideCompletionHints ? undefined : [[notStarted, completed, completed]])
+
+      journey.complete({ items: repeatAnswer() })
+      expect(groupedStatuses()).toEqual(autoHideCompletionHints ? undefined : [[completed, completed, completed]])
+    }
+  )
 
   it('shows a custom hint once per section when its pages can be completed in any order', async () => {
     const journey = createJourney(true, { allPages: true, pageAnyOrderHint: 'Choose any available page' })
@@ -258,6 +298,7 @@ describe('task rules with the forms engine', () => {
     expect(journey.state().more).toBeUndefined()
     expect(await journey.visit('second', { second: 'Done first' })).toEqual({ location: '/grant/more' })
     expect(statuses(journey.list()[1])).toEqual([completed, notStarted])
+    expect(journey.list()[1].pageAnyOrderHint).toBeUndefined()
   })
 
   it('hides the section hint when disabled in the form definition', () => {
@@ -349,7 +390,7 @@ describe('task rules with the forms engine', () => {
       expect(await journey.visit('summary')).toEqual({ location: '/grant/tasks' })
       expect(await journey.visit('declaration', { action: 'continue' })).toEqual({ location: '/grant/tasks' })
       const laterTask = showQuestions ? journey.list().at(-1).items[0] : journey.list()[0].items.at(-1)
-      expect(laterTask.status.tag.text).toBe(onHold)
+      expect(laterTask.status.tag.text).toBe(cannotContinue)
       expect(laterTask.href).toBeUndefined()
       expect(await journey.visit('sixth', { sixth: 'Stale POST' })).toEqual({ location: '/grant/tasks' })
       expect(journey.state().sixth).toBe('Sixth')
@@ -373,7 +414,7 @@ describe('task rules with the forms engine', () => {
     await journey.visit('include', { include: 'false' })
 
     expect(statuses(journey.list()[1])).toEqual(['In progress', completed])
-    expect(statuses(journey.list()[2])).toEqual([onHold])
+    expect(statuses(journey.list()[2])).toEqual([cannotContinue])
     expect(await journey.visit('summary')).toEqual({ location: '/grant/tasks' })
     const peer = await journey.visit('more')
     expect(peer.relevantState).not.toHaveProperty('second')

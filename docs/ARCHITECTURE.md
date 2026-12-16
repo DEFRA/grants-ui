@@ -102,6 +102,7 @@ pages:
         showQuestions: true # Show one row per task page. Set to false for one row per task.
         returnAfterSection: true # Return to the task list after each task.
         showCompletionStatus: true # Show the completion count.
+        autoHideCompletionHints: false # Keep any-order hints and the task group border after completion.
         anyOrderHint: 'You can complete these tasks in any order' # Default for a group of tasks.
         pageAnyOrderHint: 'You can answer the available questions in any order' # Default for pages within a task.
         statuses: # Optional status display overrides.
@@ -254,10 +255,15 @@ With `pageCompletionOrder: any`, Continue opens the next available unfinished
 question later in the same task. If there are no later questions available,
 the task's usual exit applies.
 
-The `anyOrderHint` appears once above a group when at least two unfinished
-tasks in it are available. Both task list display modes show the group.
+The `anyOrderHint` appears above a group and the left border runs alongside it
+when at least two tasks in the group are available. Both task list display modes
+show the group.
 With `showQuestions: true`, `pageAnyOrderHint` appears below a task heading
-when at least two unfinished questions within that task are available.
+when at least two questions in the same any-order group are available.
+By default, completed tasks and questions still count toward these hints.
+Set `autoHideCompletionHints: true` to hide each hint when fewer than two
+unfinished items in its group are available. The left border hides with the task
+hint.
 Set `anyOrderHint: false` to hide both hints by default. Set `pageAnyOrderHint`
 to a string or `false` to override the question hint independently.
 An explicit `anyOrderHint: 'Complete in any order'` uses the current task group wording.

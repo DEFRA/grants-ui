@@ -190,6 +190,7 @@ Feature: Task Lists Showing Questions
         When the user enters "12" for "Project duration in months"
         And continues
         Then the user should be back at URL "tasks"
+        And should see "You can answer the available questions in any order" below the "Project delivery" task list heading
         When the user navigates to "/example-grant-with-task-list/project-location"
         Then the user should be back at URL "tasks"
         When the user selects task "Project start year"
@@ -202,6 +203,10 @@ Feature: Task Lists Showing Questions
         When the user enters "Northamptonshire" for "Project location"
         And continues
         Then the user should be back at URL "tasks"
+        And should see the following task headings in the same any-order group
+          | Example task two |
+          | Project delivery |
+        And should see "You can answer the available questions in any order" below the "Project delivery" task list heading
         When the user selects task "Check your answers"
 
         # summary

@@ -53,14 +53,14 @@ describe('task-list.helper', () => {
     it('should show cannotContinue for second task when it is inProgress but first task is not completed', () => {
       const state = { q3: 'val3' }
       const data = buildTaskListData(makeModel(), makeFormModel(), state)
-      expect(data[0].items[1].status.tag.text).toBe('On hold')
+      expect(data[0].items[1].status.tag.text).toBe('Cannot continue')
       expect(data[0].items[1].href).toBeUndefined()
     })
 
     it('should show cannotContinue for second task when it is completed but first task is not completed', () => {
       const state = { q1: 'val1', q3: 'val3' }
       const data = buildTaskListData(makeModel(), makeFormModel(), state)
-      expect(data[0].items[1].status.tag.text).toBe('On hold')
+      expect(data[0].items[1].status.tag.text).toBe('Cannot continue')
       expect(data[0].items[1].href).toBeUndefined()
     })
 
