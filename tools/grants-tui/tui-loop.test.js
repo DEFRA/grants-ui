@@ -12,6 +12,7 @@ import {
   handleTailscaleCommand,
   handleTailscaleSharesCommand,
   handleToolsCommand,
+  offerEnvCopy,
   pickWorktree,
   refreshRuntimeStatus,
   switchRunningWorktree
@@ -27,7 +28,8 @@ import {
   getRunningServices,
   getUiBuildRoot
 } from './docker.js'
-import { emptyState, loadState } from './cli-state.js'
+import { emptyState, loadState, saveAlwaysCopyEnv } from './cli-state.js'
+import { canCopyEnv, copyEnv } from './worktrees.js'
 import { getGasStatus } from './gas.js'
 import { getLastRun, runInteractiveAction, setActionMenu } from './actions.js'
 import { viewOutput } from './output.js'
@@ -35,6 +37,8 @@ import { inspectState } from './state-inspector.js'
 import { getTailscaleSharingPolicyStatus } from './tailscale-policy.js'
 
 vi.mock('./worktrees.js', () => ({
+  canCopyEnv: vi.fn(() => false),
+  copyEnv: vi.fn(),
   listWorktrees: () => [
     { path: '/first', label: 'main' },
     { path: '/second', label: 'feature' }
@@ -50,7 +54,7 @@ vi.mock('./tui.js', () => ({
 vi.mock('./cli-state.js', async (importOriginal) => {
   /** @type {typeof import('./cli-state.js')} */
   const actual = await importOriginal()
-  return { ...actual, loadState: vi.fn(actual.loadState) }
+  return { ...actual, loadState: vi.fn(actual.loadState), saveAlwaysCopyEnv: vi.fn() }
 })
 vi.mock('./docker.js', async (importOriginal) => {
   /** @type {typeof import('./docker.js')} */
@@ -301,6 +305,54 @@ test.each([
   mockStackRoots(roots)
   await switchRunningWorktree(false, '/second')
   expect(runInteractiveAction).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['yes', true, false],
+  ['always', true, true],
+  ['no', false, false],
+  ['__quit__', false, false]
+])('picking %s when offered the .env copies it=%s and remembers it=%s', async (choice, copies, remembers) => {
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce(emptyState())
+  vi.mocked(radioMenu).mockResolvedValueOnce(choice)
+  expect(await offerEnvCopy(false, '/second')).toBe('')
+  expect(radioMenu).toHaveBeenCalledWith(expect.any(Array), 'Copy your .env into second?', expect.any(Object))
+  expect(copyEnv).toHaveBeenCalledTimes(copies ? 1 : 0)
+  expect(saveAlwaysCopyEnv).toHaveBeenCalledTimes(remembers ? 1 : 0)
+})
+
+test('an always choice copies the .env without asking again', async () => {
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce({ ...emptyState(), alwaysCopyEnv: true })
+  await offerEnvCopy(false, '/second')
+  expect(radioMenu).not.toHaveBeenCalled()
+  expect(copyEnv).toHaveBeenCalledWith('/second')
+})
+
+test.each([
+  ['in a dry run', true],
+  ['when the worktree has a .env or the checkout has none', false]
+])('the .env is neither offered nor copied %s', async (_, dryRun) => {
+  // canCopyEnv defaults to false; a dry run must not copy even when it would be true.
+  onTestFinished(() => {
+    vi.mocked(canCopyEnv).mockReturnValue(false)
+  })
+  await offerEnvCopy(dryRun, '/second')
+  expect(radioMenu).not.toHaveBeenCalled()
+  expect(copyEnv).not.toHaveBeenCalled()
+})
+
+test('a failed .env copy is reported', async () => {
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce(emptyState())
+  vi.mocked(radioMenu).mockResolvedValueOnce('yes')
+  vi.mocked(copyEnv).mockImplementationOnce(() => {
+    throw new Error('EACCES: permission denied')
+  })
+  expect(stripVTControlCharacters(await offerEnvCopy(false, '/second'))).toBe(
+    '✖  Could not copy .env: EACCES: permission denied'
+  )
 })
 
 test('example refresh is available only while containers are running', () => {

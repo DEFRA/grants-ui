@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { launchWorktree, listWorktrees } from './worktrees.js'
+import { canCopyEnv, copyEnv, launchWorktree, listWorktrees } from './worktrees.js'
 
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'gt worktrees-')))
 const main = join(directory, 'main')
@@ -56,6 +56,25 @@ test.each([main, unrelated, directory])('defaults to the linked checkout from %s
 test('selects a registered worktree from any subdirectory even when linked from a secondary checkout', () => {
   expect(launchWorktree(main, join(worktree, 'src'))).toBe(worktree)
   expect(launchWorktree(worktree, main)).toBe(main)
+})
+
+test('copies the linked checkout .env into a worktree without one, owner-only and never over an existing file', () => {
+  const env = join(main, '.env')
+  expect(canCopyEnv(worktree, main)).toBe(false)
+  writeFileSync(env, 'LAND_MAPS_API_KEY=test-key\n')
+  chmodSync(env, 0o600)
+  expect(canCopyEnv(main, main)).toBe(false)
+  expect(canCopyEnv(worktree, main)).toBe(true)
+  copyEnv(worktree, main)
+  const copied = join(worktree, '.env')
+  expect(readFileSync(copied, 'utf8')).toBe('LAND_MAPS_API_KEY=test-key\n')
+  expect(statSync(copied).mode & 0o777).toBe(0o600)
+  expect(canCopyEnv(worktree, main)).toBe(false)
+  writeFileSync(copied, 'LAND_MAPS_API_KEY=worktree-key\n')
+  expect(() => copyEnv(worktree, main)).toThrow(/EEXIST/)
+  expect(readFileSync(copied, 'utf8')).toBe('LAND_MAPS_API_KEY=worktree-key\n')
+  rmSync(copied)
+  rmSync(env)
 })
 
 test('still offers the linked checkout when Git discovery is unavailable', () => {

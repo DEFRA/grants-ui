@@ -48,7 +48,7 @@ import { getSelectedFormDefIds, listOverrideSources } from './form-defs.js'
 import { GAS_DIVIDER, gasStatusSegment, getGasStatus, setGasStatus } from './gas.js'
 import { gasStatusChoices, getGasGrant, listGasApplications, updateGasApplication } from './gas-state.js'
 import { journeySteps, listJourneys, loadJourneyMetadata } from './journey.js'
-import { emptyState, getTailscaleShareIds, loadState, saveState } from './cli-state.js'
+import { emptyState, getTailscaleShareIds, loadState, saveAlwaysCopyEnv, saveState } from './cli-state.js'
 import { promptScale, promptText, promptTextWithOptions, radioMenu, setRuntimeStatusLine, toggleMenu } from './tui.js'
 import { tailscaleEnabled, tailscaleSharesStatusSegment, tailscaleStatusSegment } from './tailscale.js'
 import { TAILSCALE_SHARE_API_KEY } from './tailscale-share.js'
@@ -56,7 +56,7 @@ import { getTailscaleSharingPolicyStatus } from './tailscale-policy.js'
 import { getTailscaleAvailability } from './tailscale-serve.js'
 import { inspectState } from './state-inspector.js'
 import { getLocalServiceRepo } from './local-images.js'
-import { listWorktrees } from './worktrees.js'
+import { canCopyEnv, copyEnv, listWorktrees } from './worktrees.js'
 
 // ---------------------------------------------------------------------------
 // Main menu
@@ -75,6 +75,36 @@ export async function pickWorktree(current) {
     hint: BACK_HINT
   })
   return picked === '__quit__' ? null : picked
+}
+
+/**
+ * Offer the linked checkout's `.env` to a picked worktree without one, since
+ * Compose then reads the worktree's copy when the stack builds from it.
+ * @param {boolean} dryRun
+ * @param {string} worktree
+ * @returns {Promise<string>} a failure status line, or ''
+ */
+export async function offerEnvCopy(dryRun, worktree) {
+  if (dryRun || !canCopyEnv(worktree)) return ''
+  const choice = loadState()?.alwaysCopyEnv
+    ? 'yes'
+    : await radioMenu(
+        [
+          { key: 'yes', label: 'yes', description: `Copy ${ROOT}/.env` },
+          { key: 'no', label: 'no', description: 'Leave the worktree without a .env' },
+          { key: 'always', label: 'always', description: 'Copy it now and into every worktree picked later' }
+        ],
+        `Copy your .env into ${basename(worktree)}?`,
+        { hint: BACK_HINT }
+      )
+  if (choice !== 'yes' && choice !== 'always') return ''
+  try {
+    if (choice === 'always') saveAlwaysCopyEnv()
+    copyEnv(worktree)
+    return ''
+  } catch (error) {
+    return `${RED}✖${RESET_COLOR}  Could not copy .env: ${/** @type {Error} */ (error).message}`
+  }
 }
 
 /** Compares paths, not strings: git and `resolve` format the same root differently on Windows. */
@@ -1569,7 +1599,8 @@ export async function runInteractiveLoop(dryRun, buildRoot) {
       const picked = await pickWorktree(buildRoot)
       if (picked) {
         buildRoot = picked
-        statusLine = await runCommandHandler(() => switchRunningWorktree(dryRun, picked), {}, lastRun)
+        const envStatus = await offerEnvCopy(dryRun, picked)
+        statusLine = (await runCommandHandler(() => switchRunningWorktree(dryRun, picked), {}, lastRun)) || envStatus
       }
     } else if (command === '__gas__') {
       statusLine = await handleGasCommand(gasStatus)

@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
-import { basename, resolve } from 'node:path'
+import { basename, relative, resolve } from 'node:path'
 
 import { ADDONS, BOLD, DIM, LOCAL_SERVICES, LOCAL_COLOUR, RED, RESET_COLOR, ROOT } from './constants.js'
 import { getSelectedFormDefIds } from './form-defs.js'
@@ -99,8 +99,18 @@ export function tailscaleComposeArgs(runningFiles, enabled, localServices = []) 
   return files.flatMap((f) => ['-f', f])
 }
 
+/**
+ * Interpolate Compose variables from the build worktree's `.env` when it has one.
+ * Without the flag, Compose reads only the linked checkout's `.env`.
+ * @param {string} buildRoot
+ */
+export function composeEnvFileArgs(buildRoot) {
+  const envFile = resolve(buildRoot, '.env')
+  return relative(ROOT, buildRoot) && fs.existsSync(envFile) ? ['--env-file', envFile] : []
+}
+
 export function runCompose(args, dryRun = false, buildRoot = ROOT) {
-  const fullArgs = ['compose', ...args]
+  const fullArgs = ['compose', ...composeEnvFileArgs(buildRoot), ...args]
   const displayArgs = fullArgs.map((a) => {
     if (typeof a !== 'string') return a
     if (a.includes('grants-ui-cli-local-override-')) return '<local-override>'

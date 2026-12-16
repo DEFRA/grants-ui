@@ -28,6 +28,7 @@ export const STATE_VERSION = 1
  * @property {string[]} [tailscaleShareIds]  
  * @property {InspectorSelection} [stateInspector]  
  * @property {boolean} [localFormDefs]  
+ * @property {boolean} [alwaysCopyEnv]  Copy the linked checkout's `.env` into picked worktrees without asking
  */
 
 /** @returns {CliState} */
@@ -71,6 +72,7 @@ function normaliseState(raw) {
   if ('tailscaleShareIds' in state && !Array.isArray(state.tailscaleShareIds)) delete state.tailscaleShareIds
   if ('stateInspector' in state && !isPlainObject(state.stateInspector)) delete state.stateInspector
   if ('localFormDefs' in state && typeof state.localFormDefs !== 'boolean') delete state.localFormDefs
+  if ('alwaysCopyEnv' in state && typeof state.alwaysCopyEnv !== 'boolean') delete state.alwaysCopyEnv
   normaliseFormDefSelections(state)
   return /** @type {CliState} */ (state)
 }
@@ -91,6 +93,10 @@ function writeState(patch) {
     fs.rmSync(tmpFile, { force: true })
     throw error
   }
+}
+
+export function saveAlwaysCopyEnv() {
+  writeState({ alwaysCopyEnv: true })
 }
 
 /** @param {string | null} root */

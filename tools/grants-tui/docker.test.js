@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { beforeEach, expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { parse } from 'yaml'
 import {
@@ -25,6 +27,22 @@ const composePsArgs = ['compose', '-f', 'compose.infra.yml', '-f', 'compose.gran
 const result = (stdout = '', status = 0) => ({ stdout, status, stderr: '', pid: 1, signal: null, output: [] })
 
 beforeEach(() => vi.mocked(spawnSync).mockReset())
+
+test('interpolates Compose variables from the build worktree .env when it has one', () => {
+  const worktree = mkdtempSync(join(tmpdir(), 'gt env-'))
+  try {
+    vi.mocked(spawnSync).mockReturnValue(result())
+    runCompose(['up'], false, worktree)
+    expect(vi.mocked(spawnSync).mock.calls[0][1]).toEqual(['compose', 'up'])
+    writeFileSync(join(worktree, '.env'), 'LAND_MAPS_API_KEY=test-key\n')
+    runCompose(['up'], false, worktree)
+    expect(vi.mocked(spawnSync).mock.calls[1][1]).toEqual(['compose', '--env-file', join(worktree, '.env'), 'up'])
+    runCompose(['up'], false, ROOT)
+    expect(vi.mocked(spawnSync).mock.calls[2][1]).toEqual(['compose', 'up'])
+  } finally {
+    rmSync(worktree, { recursive: true, force: true })
+  }
+})
 
 test('passes the selected source directory to Compose while keeping the same project directory', () => {
   const worktree = '/checkouts/feature branch'

@@ -27,6 +27,8 @@ To switch a running stack, change directory to another worktree and run `gt rest
 
 The runtime status line shows `Worktree: <directory>` for the running `grants-ui` container, so it changes once the switch finishes.
 
+Compose reads variables such as `LAND_MAPS_API_KEY` from the `.env` of the worktree it builds from, or from the linked checkout's `.env` when that worktree has none. When you pick a worktree without a `.env` and the linked checkout has one, the TUI offers to copy it: **yes**, **no**, or **always**, which copies it into every worktree picked later without asking. The copy never overwrites an existing `.env`.
+
 **Checks** (including **format**) use the selected worktree immediately; restarting the UI is not necessary. **Journey** uses the worktree behind the running UI for its journey list, sign-in options, steps and Playwright driver. To run a journey added in another worktree, restart `grants-ui` from that worktree first.
 
 In a fresh worktree, run `npm ci --prefix acceptance` there before starting a journey. `gt journey` can install Chromium, but it needs that worktree’s Playwright package to launch the driver.
