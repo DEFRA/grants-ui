@@ -17,6 +17,7 @@ export const clearApplicationState = {
         {
           method: 'GET',
           path: '/{slug}/clear-application-state',
+          options: { app: { allowStageReference: true } },
           handler: clearApplicationStateHandler
         }
       ])

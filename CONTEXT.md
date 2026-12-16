@@ -16,6 +16,15 @@ _Avoid_: Claim, Case, Order, Ticket
 The end-to-end user flow for one grant, from start page through questions, review, declaration, submission, and post-submission pages.
 _Avoid_: Wizard, Survey, Questionnaire, Funnel
 
+**Application stage**
+A set of pages and saved answers within a grant application. A non-default stage has its own form definition, identified by its stage code.
+
+**Stage reference**
+The identifier used to reopen a specific non-default stage and load its form definition and saved answers. A stage reference appends a unique three-character suffix to the original application reference. Grants UI Backend assigns suffixes from a sequence shared by all stages of that application.
+
+**Original application reference**
+The default application's reference, which links each non-default stage to the grant application it belongs to.
+
 **Form definition**
 A grants-ui-backend supplied description of a grant journey, including pages, components, validation, task lists, redirects, and metadata.
 _Avoid_: Template, Schema, Form code, Screen config

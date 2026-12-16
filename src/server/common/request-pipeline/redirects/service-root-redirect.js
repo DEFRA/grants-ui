@@ -1,7 +1,7 @@
 import { getFormsCacheService } from '../../helpers/forms-cache/forms-cache.js'
 import { isApplicationWindowOpen } from '../../helpers/application-window.js'
 import { ApplicationStatus } from '../../constants/application-status.js'
-import { withReferenceNumber } from '../../helpers/state/get-cache-key-helper.js'
+import { getStageReference, withReferenceNumber } from '../../helpers/state/get-cache-key-helper.js'
 import {
   buildRedirectUrl,
   hasMeaningfulPreSubmissionState,
@@ -40,7 +40,7 @@ function isDispatchRedirect(response) {
 function resolvePreSubmissionCandidate(request) {
   const slug = request.params?.slug
 
-  if (request.method !== 'get' || request.route?.path !== SLUG_ROOT_ROUTE || !slug) {
+  if (request.method !== 'get' || request.route?.path !== SLUG_ROOT_ROUTE || !slug || getStageReference(request)) {
     return null
   }
 

@@ -1,11 +1,17 @@
 import { notFound } from '@hapi/boom'
 import { getAuthenticatedCrn, getAuthenticatedSbi } from '../../helpers/auth/get-auth-identifiers.js'
 import { getGrantCode } from '../../helpers/grant-code.js'
-import { getReferenceNumber, setReferenceNumber } from '../../helpers/state/get-cache-key-helper.js'
+import {
+  getReferenceNumber,
+  getRequestedStageReference,
+  setReferenceNumber
+} from '../../helpers/state/get-cache-key-helper.js'
 import { getStateWithDefinition } from '../../helpers/state/state-with-definition-context.js'
 import { tryRoutingDefinition, isUnscopedGrantRoot } from '../../helpers/definition/routing-definition.js'
 import { listApplicationsFromApi } from '../../helpers/state/fetch-saved-state-helper.js'
 import { applicationsSelectorPath } from '../../constants/applications-path.js'
+import { ApplicationStageError } from '../../utils/errors/ApplicationStageError.js'
+import { statusCodes } from '../../constants/status-codes.js'
 
 const UNKNOWN_REFERENCE = 'Unknown application reference'
 
@@ -18,14 +24,24 @@ const UNKNOWN_REFERENCE = 'Unknown application reference'
  *
  * @param {import('@defra/forms-engine-plugin/engine/types.js').AnyRequest} request
  * @param {import('@hapi/hapi').ResponseToolkit} h
+ * @param {boolean} [isFormsEngineRoute]
  * @returns {Promise<symbol | import('@hapi/hapi').ResponseObject>}
  */
-export async function multiApplicationRedirect(request, h) {
+export async function multiApplicationRedirect(request, h, isFormsEngineRoute = true) {
+  if (request.query?.stageRef !== undefined) {
+    return resumeStage(request, h, isFormsEngineRoute)
+  }
+
+  const ref = getReferenceNumber(request)
+  if (request.query?.stage !== undefined) {
+    assertStageJourneyRoute(request, isFormsEngineRoute)
+    return enterStage(request, h, ref)
+  }
+
   if (request.path === applicationsSelectorPath(request.params.slug)) {
     return h.continue
   }
 
-  const ref = getReferenceNumber(request)
   if (isUnscopedGrantRoot(request)) {
     const definition = await tryRoutingDefinition(request)
     if (allowsMultipleApplications(definition)) {
@@ -41,17 +57,144 @@ export async function multiApplicationRedirect(request, h) {
     return h.continue
   }
 
+  return resolveApplicationRoute(request, h, stateWithDef, ref)
+}
+
+/**
+ * @param {AnyRequest} request
+ * @param {ResponseToolkit} h
+ * @param {StateWithDefinitionEnvelope | null} envelope
+ * @param {string | undefined} ref
+ */
+function resolveApplicationRoute(request, h, envelope, ref) {
+  const routeApp = /** @type {{ allowStageReference?: boolean } | undefined} */ (request.route?.settings?.app)
+  if (routeApp?.allowStageReference === true && isUnknownReference(request, envelope, ref)) {
+    auditUnknownReference(request, ref)
+    throw notFound(UNKNOWN_REFERENCE)
+  }
+
   if (!ref && request.query?.ref) {
     // Present but not a reference number: unknown on a multi-application grant, ignored on a
     // single-application one like any other stray parameter.
-    if (isMultiApplication(stateWithDef)) {
+    if (isMultiApplication(envelope)) {
       auditUnknownReference(request)
       throw notFound(UNKNOWN_REFERENCE)
     }
     return ignoreReference(request, h)
   }
 
-  return ref ? resolveWithRef(request, h, stateWithDef, ref) : resolveWithoutRef(request, h, stateWithDef)
+  return ref ? resolveWithRef(request, h, envelope, ref) : resolveWithoutRef(request, h, envelope)
+}
+
+/**
+ * @param {AnyRequest} request
+ * @param {StateWithDefinitionEnvelope | null} envelope
+ * @param {string} [ref]
+ */
+function isUnknownReference(request, envelope, ref) {
+  return request.query?.ref !== undefined && (!ref || (!envelope?.state && !isMultiApplication(envelope)))
+}
+
+/**
+ * @param {AnyRequest} request
+ * @param {boolean} isFormsEngineRoute
+ */
+function assertStageJourneyRoute(request, isFormsEngineRoute) {
+  if (!isFormsEngineRoute) {
+    throw new ApplicationStageError(
+      {
+        message: 'Application stage page not found',
+        source: 'multiApplicationRedirect',
+        reason: 'Application stage links must target a grant journey page',
+        status: statusCodes.notFound
+      },
+      request
+    )
+  }
+}
+
+/**
+ * @param {AnyRequest} request
+ * @param {ResponseToolkit} h
+ * @param {boolean} isFormsEngineRoute
+ */
+async function resumeStage(request, h, isFormsEngineRoute) {
+  const routeApp = /** @type {{ allowStageReference?: boolean } | undefined} */ (request.route?.settings?.app)
+  assertStageJourneyRoute(request, isFormsEngineRoute || routeApp?.allowStageReference === true)
+
+  const stageRef = getRequestedStageReference(request)
+  if (!stageRef || request.query?.ref !== undefined || request.query?.stage !== undefined) {
+    throw new ApplicationStageError(
+      {
+        message: 'Invalid application stage link',
+        source: 'resumeStage',
+        reason: 'Stage resumption requires a single valid stage reference',
+        status: statusCodes.badRequest
+      },
+      request
+    )
+  }
+
+  const envelope = await getStateWithDefinition(request)
+  if (envelope?.state?.stageRef !== stageRef) {
+    throw unavailableStage(request, stageRef)
+  }
+  return h.continue
+}
+
+/**
+ * Resolves stage entry before the ordinary application selector can inspect the reference.
+ * @param {AnyRequest} request
+ * @param {ResponseToolkit} h
+ * @param {string} [ref]
+ */
+async function enterStage(request, h, ref) {
+  const stageCode = request.query?.stage
+  if (
+    !ref ||
+    request.method !== 'get' ||
+    typeof stageCode !== 'string' ||
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(stageCode)
+  ) {
+    throw new ApplicationStageError(
+      {
+        message: 'Invalid application stage link',
+        source: 'enterStage',
+        reason: 'Stage entry requires an original application reference and a valid stage code',
+        status: statusCodes.badRequest
+      },
+      request
+    )
+  }
+
+  const stage = (await getStateWithDefinition(request))?.state
+  if (!stage?.stageRef) {
+    throw unavailableStage(request, ref)
+  }
+
+  const params = new URLSearchParams(request.url.search)
+  params.delete('stage')
+  params.delete('ref')
+  params.set('stageRef', stage.stageRef)
+  // Let the forms engine choose the stage's start page at the grant root.
+  return h.redirect(`/${request.params.slug}?${params}`).takeover()
+}
+
+/**
+ * @param {AnyRequest} request
+ * @param {string} ref
+ */
+function unavailableStage(request, ref) {
+  auditUnknownReference(request, ref)
+  return new ApplicationStageError(
+    {
+      message: 'Application stage not found',
+      source: 'multiApplicationRedirect',
+      reason: 'No application stage matches this link for the authenticated business',
+      status: statusCodes.notFound
+    },
+    request
+  )
 }
 
 /**

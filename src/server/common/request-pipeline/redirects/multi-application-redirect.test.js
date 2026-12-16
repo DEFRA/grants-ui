@@ -48,14 +48,21 @@ describe('multiApplicationRedirect', () => {
     listApplicationsFromApi.mockResolvedValue([])
   })
 
-  const makeRequest = ({ query = {}, routePath = ROOT, path = '/test-grant', method = 'get', app = {} } = {}) => ({
+  const makeRequest = ({
+    query = {},
+    routePath = ROOT,
+    path = '/test-grant',
+    method = 'get',
+    app = {},
+    routeApp
+  } = {}) => ({
     params: { slug: 'test-grant' },
     query,
     path,
     url: new URL(`${path}?${new URLSearchParams(query)}`, 'http://localhost:3000'),
     method,
     app,
-    route: { path: routePath },
+    route: { path: routePath, settings: { app: routeApp } },
     sendAuditEventInBackground: vi.fn()
   })
 
@@ -63,6 +70,107 @@ describe('multiApplicationRedirect', () => {
     action: 'unauthorised',
     status: 'denied',
     details: { reason: 'unknown-reference', grant: 'test-grant', ...(referenceNumber && { referenceNumber }) }
+  })
+
+  describe('non-default stages', () => {
+    const stageRef = 'ABC-DEF-234-K7M'
+
+    it('redirects from a default application page to the stage root with its own reference', async () => {
+      getStateWithDefinition.mockResolvedValue({ state: { stageRef }, upgraded: false })
+      const request = makeRequest({
+        path: '/test-grant/summary',
+        routePath: SUB_PAGE,
+        query: { ref: 'REF-1', stage: 'supporting-evidence', language: 'en' }
+      })
+
+      expect(await multiApplicationRedirect(request, h)).toBe(takeover)
+      expect(h.redirect).toHaveBeenCalledWith(`/test-grant?language=en&stageRef=${stageRef}`)
+      expect(listApplicationsFromApi).not.toHaveBeenCalled()
+    })
+
+    it('opens a stage by reference on POST without redirecting to the applications selector', async () => {
+      getStateWithDefinition.mockResolvedValue({ state: { stageRef }, upgraded: false })
+      const request = makeRequest({ query: { stageRef }, method: 'post' })
+
+      expect(await multiApplicationRedirect(request, h)).toBe(h.continue)
+      expect(h.redirect).not.toHaveBeenCalled()
+      expect(listApplicationsFromApi).not.toHaveBeenCalled()
+    })
+
+    it('fails closed when the backend cannot open the requested stage', async () => {
+      const ref = 'ABC-DEF-234'
+      getStateWithDefinition.mockResolvedValue(null)
+      const request = makeRequest({ query: { ref, stage: 'supporting-evidence' } })
+
+      await expect(multiApplicationRedirect(request, h)).rejects.toMatchObject({ details: { status: 404 } })
+      expect(request.sendAuditEventInBackground).toHaveBeenCalledWith(unknownReferenceAudit(ref))
+      expect(listApplicationsFromApi).not.toHaveBeenCalled()
+    })
+
+    it.each([null, singleGrant(null)])(
+      'rejects an unavailable stage POST before reaching the default journey',
+      async (envelope) => {
+        const request = makeRequest({ query: { stageRef }, method: 'post' })
+        getStateWithDefinition.mockResolvedValue(envelope)
+
+        await expect(multiApplicationRedirect(request, h)).rejects.toMatchObject({ details: { status: 404 } })
+        expect(request.query.stageRef).toBe(stageRef)
+        expect(request.sendAuditEventInBackground).toHaveBeenCalledWith(unknownReferenceAudit(stageRef))
+        expect(h.redirect).not.toHaveBeenCalled()
+        expect(listApplicationsFromApi).not.toHaveBeenCalled()
+      }
+    )
+
+    it('rejects a resolved stage on a custom grant route', async () => {
+      getStateWithDefinition.mockResolvedValue({ state: { stageRef }, upgraded: false })
+      const request = makeRequest({ query: { stageRef }, path: '/test-grant/application-deleted' })
+
+      await expect(multiApplicationRedirect(request, h, false)).rejects.toMatchObject({ details: { status: 404 } })
+      expect(listApplicationsFromApi).not.toHaveBeenCalled()
+    })
+
+    it('allows a resolved stage reference on the clear-state route', async () => {
+      getStateWithDefinition.mockResolvedValue({ state: { stageRef }, upgraded: false })
+      const request = makeRequest({
+        query: { stageRef },
+        path: '/test-grant/clear-application-state',
+        routeApp: { allowStageReference: true }
+      })
+
+      expect(await multiApplicationRedirect(request, h, false)).toBe(h.continue)
+      expect(listApplicationsFromApi).not.toHaveBeenCalled()
+    })
+
+    it('rejects an old stage reference on the clear-state route of a single-application grant', async () => {
+      getStateWithDefinition.mockResolvedValue(null)
+      const request = makeRequest({
+        query: { stageRef },
+        path: '/test-grant/clear-application-state',
+        routeApp: { allowStageReference: true }
+      })
+
+      await expect(multiApplicationRedirect(request, h, false)).rejects.toMatchObject({ details: { status: 404 } })
+      expect(h.redirect).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      { stageRef: '', ref: 'REF-1' },
+      { stageRef, ref: 'REF-1' },
+      { stageRef, stage: 'supporting-evidence' },
+      { stageRef: [stageRef, stageRef] }
+    ])('rejects invalid stage selectors %j before reading state', async (query) => {
+      const request = makeRequest({ query })
+
+      await expect(multiApplicationRedirect(request, h)).rejects.toMatchObject({ details: { status: 400 } })
+      expect(getStateWithDefinition).not.toHaveBeenCalled()
+    })
+
+    it('requires an original reference to open a stage by code', async () => {
+      const request = makeRequest({ query: { stage: 'supporting-evidence' } })
+
+      await expect(multiApplicationRedirect(request, h)).rejects.toMatchObject({ details: { status: 400 } })
+      expect(getStateWithDefinition).not.toHaveBeenCalled()
+    })
   })
 
   describe('backend unavailable', () => {

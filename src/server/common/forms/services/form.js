@@ -192,7 +192,7 @@ function buildServiceInterface(sharedRules) {
 
       return {
         ...metadata,
-        id: slug,
+        id: body?.state?.stageCode ? `${slug}:${body.state.stageCode}` : slug,
         slug,
         title: definition.name ?? slug,
         metadata: { ...definition.metadata, version },
@@ -203,9 +203,8 @@ function buildServiceInterface(sharedRules) {
     },
 
     /**
-     * The engine calls this with the `id` it got from `getFormMetadata`, which
-     * is always the slug for backend-sourced forms — so the id is resolved
-     * directly, with no reverse lookup.
+     * The engine uses a stage-specific model ID while the slug stays the same
+     * for all stages. The request envelope already holds the selected definition.
      * @param {string} id
      * @param {import('@defra/forms-engine-plugin/types').FormStatus} _state
      */

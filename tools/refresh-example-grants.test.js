@@ -223,7 +223,7 @@ test('same-tag switches publish changed real configs, skip identical content and
   vi.stubEnv('GRANTS_UI_BUILD_ROOT', fixture.root)
   await refreshExampleGrants({ ...configRefresh, resetApplications: true })
   expect(uploads.get('s3://configs-bucket/woodland/1.2.7/grants-ui/allowlist.yaml')).toBe(original)
-  expect(deletions).toHaveLength(5)
+  expect(deletions).toHaveLength(6)
   expect(deletions.every(({ grantCode }) => grantCode.$in.join(',') === 'example-grant-with-auth')).toBe(true)
   const cache = join(fixture.root, 'compose/config-broker-local')
   const versions = JSON.parse(await readFile(join(cache, '.real-grants.json'), 'utf8'))
@@ -357,12 +357,14 @@ test('real publication is not ready until the backend has ingested the new allow
 
 test('the explicit reset script scopes every deletion to example grant codes', () => {
   const deleteMany = vi.fn((filter) => ({ deletedCount: filter.grantCode ? 2 : 0 }))
+  const getCollection = vi.fn(() => ({ deleteMany }))
   const print = vi.fn()
   runInNewContext(resetApplicationsScript(['example-grant-with-auth']), {
-    db: { getCollection: () => ({ deleteMany }) },
+    db: { getCollection },
     print
   })
-  expect(deleteMany).toHaveBeenCalledTimes(5)
+  expect(getCollection).toHaveBeenCalledWith('state__grant_application_stages')
+  expect(deleteMany).toHaveBeenCalledTimes(6)
   for (const [filter] of deleteMany.mock.calls) {
     expect(filter).toEqual({ grantCode: { $in: ['example-grant-with-auth'] } })
   }

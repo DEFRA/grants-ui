@@ -26,6 +26,21 @@ describe('#buildNavigation', () => {
     }
   )
 
+  test.each([true, false])('uses the grant setting on a stage page (%j)', (enabled) => {
+    const navigation = buildNavigation({
+      path: '/test-grant/evidence',
+      params: { slug: 'test-grant' },
+      app: {
+        stageGrantAllowsMultipleApplications: enabled,
+        model: { def: { metadata: { allowMultipleApplications: !enabled } } }
+      }
+    })
+
+    expect(navigation).toEqual(
+      enabled ? [{ text: 'Manage your applications', href: '/test-grant/applications', current: false }] : []
+    )
+  })
+
   test.each([undefined, null, {}, { params: { slug: 'test-grant' } }, { app: { model: { def: {} } } }])(
     'omits the link when request or definition context is missing (%j)',
     (request) => {

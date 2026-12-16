@@ -1,6 +1,6 @@
 import { rememberMultipleApplications } from '../definition/multiple-applications-cache.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { getCacheKey, buildSessionKey } from './get-cache-key-helper.js'
+import { getCacheKey, buildSessionKey, getRequestedStageReference, getStageReference } from './get-cache-key-helper.js'
 import { fetchStateWithDefinitionFromApi } from './fetch-saved-state-helper.js'
 import { mintLockToken } from '../lock/lock-token.js'
 
@@ -117,16 +117,27 @@ function buildReadLockToken(request) {
  * @returns {Promise<StateWithDefinitionEnvelope | null>}
  */
 export function getStateWithDefinition(request) {
-  const app = /** @type {{ stateWithDefinition?: Promise<StateWithDefinitionEnvelope | null> }} */ (request.app)
+  const app =
+    /** @type {{ stateWithDefinition?: Promise<StateWithDefinitionEnvelope | null>, stageReference?: string, stageGrantAllowsMultipleApplications?: boolean }} */ (
+      request.app
+    )
 
   if (!app.stateWithDefinition) {
     const cacheKey = getCacheKey(request)
     const key = buildSessionKey(cacheKey)
+    const stageRef = getStageReference(request) ?? getRequestedStageReference(request)
 
     app.stateWithDefinition = fetchStateWithDefinitionFromApi(key, request, {
-      lockToken: buildReadLockToken(request)
+      lockToken: buildReadLockToken(request),
+      ...(typeof request.query?.stage === 'string' && { stageCode: request.query.stage }),
+      ...(stageRef && { stageRef })
     }).then((envelope) => {
-      rememberMultipleApplications(cacheKey.grantCode, envelope?.definition)
+      if (envelope?.state?.stageRef) {
+        app.stageReference = envelope.state.stageRef
+        app.stageGrantAllowsMultipleApplications = envelope.definition?.allowMultipleApplications === true
+      } else {
+        rememberMultipleApplications(cacheKey.grantCode, envelope?.definition)
+      }
       return envelope
     })
   }

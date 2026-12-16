@@ -5,9 +5,8 @@ import { getAuthenticatedCrn, getAuthenticatedSbi } from '../auth/get-auth-ident
 /**
  * Generates a cache key from a Hapi request by extracting user, business, and grant identifiers.
  *
- * `referenceNumber` comes from the request (see {@link getReferenceNumber}),
- * never from session: a session is shared across tabs, so two applications
- * open at once would overwrite each other.
+ * The reference comes from the request so applications and stages opened in
+ * separate tabs have distinct cache keys.
  *
  * @param {import('@defra/forms-engine-plugin/engine/types.js').AnyRequest} request - The Hapi request object containing authentication credentials and route parameters.
  * @returns {{ sbi: string, grantCode: string, referenceNumber?: string }} An object containing identifiers to be used as a cache key.
@@ -23,7 +22,7 @@ export const getCacheKey = (request) => {
     throw BaseError.wrap(new Error('Missing grantCode'))
   }
 
-  const referenceNumber = getReferenceNumber(request)
+  const referenceNumber = getJourneyReference(request)?.value
 
   return { sbi, grantCode, referenceNumber }
 }
@@ -52,6 +51,39 @@ export function getReferenceNumber(request) {
 
 /** Reference numbers as the forms engine mints them: `PREFIX-XXX-XXX`, letters, digits and hyphens only. */
 export const REFERENCE_NUMBER_PATTERN = /^[A-Z0-9-]+$/i
+const STAGE_REFERENCE_PATTERN = /^[A-Za-z0-9-]+-[ABCDEFHJKLMNPRSTUVWXYZ23456789]{3}$/
+
+/**
+ * Reads a valid stage reference from the URL before the backend resolves it.
+ * @param {{ query?: unknown }} request
+ */
+export function getRequestedStageReference(request) {
+  const query = /** @type {{ stageRef?: string | string[] } | undefined} */ (request.query)
+  const stageRef = query?.stageRef
+  return typeof stageRef === 'string' && STAGE_REFERENCE_PATTERN.test(stageRef) ? stageRef : undefined
+}
+
+/**
+ * Returns the stage reference resolved by Grants UI Backend for this request.
+ * @param {{ app?: unknown }} request
+ */
+export function getStageReference(request) {
+  return /** @type {{ stageReference?: string } | undefined} */ (request.app)?.stageReference
+}
+
+/**
+ * Gives the selected journey's URL parameter and reference.
+ * @param {{ app?: unknown, query?: unknown }} request
+ */
+export function getJourneyReference(request) {
+  const stageRef = getStageReference(request) ?? getRequestedStageReference(request)
+  if (stageRef) {
+    return { name: 'stageRef', value: stageRef }
+  }
+
+  const ref = getReferenceNumber(request)
+  return ref ? { name: 'ref', value: ref } : null
+}
 
 /**
  * Re-scopes the request to another application (or none): updates the stash,
@@ -72,26 +104,28 @@ export function setReferenceNumber(request, ref) {
     delete mutableRequest.app.referenceNumber
   }
 
-  if (mutableRequest.query && 'ref' in mutableRequest.query) {
+  if (mutableRequest.query) {
     mutableRequest.query = { ...mutableRequest.query }
     delete mutableRequest.query.ref
+    delete mutableRequest.query.stageRef
   }
 
   delete mutableRequest.app.stateWithDefinition
+  delete mutableRequest.app.stageReference
+  delete mutableRequest.app.stageGrantAllowsMultipleApplications
 }
 
 /**
- * Appends the request's ref to a URL, keeping its query and fragment as they
- * are. A `ref` already on the target wins.
+ * Appends the application or stage reference to a URL, preserving the query
+ * and fragment. An explicit reference on the destination takes precedence.
  *
  * @param {Parameters<typeof getReferenceNumber>[0]} request
  * @param {string} url
  * @returns {string}
  */
 export function withReferenceNumber(request, url) {
-  const ref = getReferenceNumber(request)
-
-  if (!ref) {
+  const reference = getJourneyReference(request)
+  if (!reference) {
     return url
   }
 
@@ -103,12 +137,13 @@ export function withReferenceNumber(request, url) {
   const path = queryIndex === -1 ? beforeHash : beforeHash.slice(0, queryIndex)
   const query = queryIndex === -1 ? '' : beforeHash.slice(queryIndex + 1)
 
-  if (new URLSearchParams(query).has('ref')) {
+  const target = new URLSearchParams(query)
+  if (target.has('ref') || target.has('stageRef')) {
     return url
   }
 
   const params = query ? `${query}&` : ''
-  const refParam = new URLSearchParams({ ref }).toString()
+  const refParam = new URLSearchParams({ [reference.name]: reference.value }).toString()
 
   return `${path}?${params}${refParam}${hash}`
 }

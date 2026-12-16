@@ -317,6 +317,9 @@ if (url.pathname.endsWith('/tags')) {
     await cp(join(ROOT, EXAMPLES_DIRECTORY), join(root, source), { recursive: true })
     const bundles = await prepareExampleGrants({ root })
     expect(bundles.find((bundle) => bundle.grant === 'example-grant-with-auth')?.files).toContain('gas/gas.json')
+    expect(bundles.find((bundle) => bundle.grant === 'example-grant-with-stages')?.files).toContain(
+      'grants-ui/supporting-evidence.yaml'
+    )
     for (const { grant, directory } of bundles) {
       const allowlist = parse(await readFile(join(ROOT, EXAMPLES_DIRECTORY, grant, 'grants-ui/allowlist.yaml'), 'utf8'))
       expect(Object.keys(allowlist)).toEqual(['local'])

@@ -1,4 +1,5 @@
 import { formsStatusRedirect } from '~/src/server/common/request-pipeline/redirects/forms-status-redirect.js'
+import { getStageReference } from '../helpers/state/get-cache-key-helper.js'
 import { enforcePagePermission } from './permissions/enforce-page-permission.js'
 import { applicationDeletedRedirect } from './redirects/application-deleted-redirect.js'
 import { resolveApplicationWindowClosedPath } from './redirects/application-window-closed-redirect.js'
@@ -22,22 +23,22 @@ import { enableRepeatNumberFormatting } from '../helpers/repeat-page-number-form
  * @returns {Promise<*>} Hapi response or continuation result.
  */
 export async function formsRequestPipeline(request, h, context) {
-  const deletedResult = await applicationDeletedRedirect(request, h, context)
+  const isStage = getStageReference(request)
+  if (!isStage) {
+    const deletedResult = await applicationDeletedRedirect(request, h, context)
+    if (deletedResult !== h.continue) {
+      return deletedResult
+    }
 
-  if (deletedResult !== h.continue) {
-    return deletedResult
-  }
+    const windowClosedPath = resolveApplicationWindowClosedPath(request, context)
+    if (windowClosedPath) {
+      return h.redirect(windowClosedPath).takeover()
+    }
 
-  const windowClosedPath = resolveApplicationWindowClosedPath(request, context)
-
-  if (windowClosedPath) {
-    return h.redirect(windowClosedPath).takeover()
-  }
-
-  const redirectResult = await formsStatusRedirect(request, h, context)
-
-  if (redirectResult !== h.continue) {
-    return redirectResult
+    const redirectResult = await formsStatusRedirect(request, h, context)
+    if (redirectResult !== h.continue) {
+      return redirectResult
+    }
   }
 
   const permissionResult = await enforcePagePermission(request, h, context)

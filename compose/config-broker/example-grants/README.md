@@ -63,3 +63,18 @@ The allowlists in `../local-allowlists/` are now only for externally managed con
 Developer-local overrides in `../local-form-definitions/` remain optional.
 An old sibling `grants-config-example-grants` checkout is no longer discovered
 as an override source.
+
+## Multi-stage example
+
+`example-grant-with-stages` has a default form definition and a
+`supporting-evidence.yaml` stage in the same `grants-ui/` directory.
+To add a stage to a grant, put its form definition in that directory as
+`<stageCode>.yaml`. Use lowercase letters, digits and hyphens in the stage code.
+
+Start the example and give the application a name. Check your answers, confirm
+the declaration and send the application. Follow the supporting evidence link
+on the confirmation page. Grants UI opens or creates the stage using the
+original application's `ref` and the stage code, then redirects to a URL with
+`?stageRef=` for resuming the stage. Enter the evidence description and check it.
+For example, application reference `ABC-DEF-234` might have a stage reference
+of `ABC-DEF-234-K7M`. A new suffix is assigned when the stage is first opened or its saved answers are cleared.

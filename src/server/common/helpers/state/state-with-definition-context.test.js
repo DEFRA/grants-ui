@@ -64,11 +64,31 @@ describe('state-with-definition-context', () => {
     expect(isUnscopedGrantRoot(request)).toBe(true)
     expect(isUnscopedGrantRoot({ ...request, query: { ref: 'REF-1' } })).toBe(false)
     expect(isUnscopedGrantRoot({ ...request, query: { ref: '' } })).toBe(false)
+    expect(isUnscopedGrantRoot({ ...request, query: { stageRef: 'APP-ABC-DEF-HJK' } })).toBe(false)
     expect(isUnscopedGrantRoot({ ...request, method: 'post' })).toBe(false)
     expect(isUnscopedGrantRoot({ ...request, app: { referenceNumber: 'REF-1' } })).toBe(false)
   })
 
   describe('getStateWithDefinition (single-flight)', () => {
+    it('uses the requested stage reference and remembers the grant’s multiple-application setting', async () => {
+      const stageRef = 'APP-ABC-DEF-HJK'
+      const request = { ...makeRequest(), query: { stageRef } }
+      getCacheKey.mockReturnValue({ sbi: 'biz-1', grantCode: 'grant-a', referenceNumber: stageRef })
+      fetchStateWithDefinitionFromApi.mockResolvedValueOnce({
+        state: { stageRef },
+        definition: { allowMultipleApplications: true, definition: { metadata: {} } }
+      })
+
+      await getStateWithDefinition(request)
+
+      expect(fetchStateWithDefinitionFromApi).toHaveBeenCalledWith('biz-1:grant-a:APP-ABC-DEF-HJK', request, {
+        lockToken: 'READ-LOCK',
+        stageRef
+      })
+      expect(request.app.stageReference).toBe(stageRef)
+      expect(request.app.stageGrantAllowsMultipleApplications).toBe(true)
+    })
+
     it('learns the single-application flag from the existing combined state read', async () => {
       getCacheKey.mockReturnValue({ sbi: 'biz-1', grantCode: 'state-learned-single' })
       fetchStateWithDefinitionFromApi.mockResolvedValue({ definition: { allowMultipleApplications: false } })

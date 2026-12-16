@@ -1,6 +1,6 @@
 import { log, LogCodes } from '../logging/log.js'
 import { cachedMultipleApplications, rememberMultipleApplications } from './multiple-applications-cache.js'
-import { getCacheKey, getReferenceNumber } from '../state/get-cache-key-helper.js'
+import { getCacheKey, getReferenceNumber, getStageReference } from '../state/get-cache-key-helper.js'
 import { fetchLatestDefinitionFromApi } from '../state/fetch-saved-state-helper.js'
 import { ExternalApiError } from '../../utils/errors/ExternalApiError.js'
 import { statusCodes } from '../../constants/status-codes.js'
@@ -11,7 +11,9 @@ export function isUnscopedGrantRoot(request) {
     request.method === 'get' &&
     request.route?.path === '/{slug}' &&
     !getReferenceNumber(request) &&
-    !Object.hasOwn(request.query ?? {}, 'ref')
+    !getStageReference(request) &&
+    !Object.hasOwn(request.query ?? {}, 'ref') &&
+    !Object.hasOwn(request.query ?? {}, 'stageRef')
   )
 }
 
