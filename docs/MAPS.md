@@ -193,7 +193,7 @@ The server renders the full text list once. When the list exceeds `parcelPageSiz
 A single search above the map and the text list filters both views by parcel reference. Matching is partial, ignores case, spaces and hyphens, and starts at 3 characters; shorter input shows every parcel. The query lives in the URL as `parcelSearch`, so it survives the view toggle, a reload, a bookmark and a rejected Continue.
 
 - **Without JavaScript**, the search is a GET form. The controller flags the parcels the query excludes and counts only the matches in the list range.
-- **With JavaScript**, `parcel-search.js` filters the server-rendered list as the user types, after a 250 ms pause, and the page passes the matches to the map's `filterParcels()`. Pagination pages only the matches.
+- **With JavaScript**, `parcel-search.js` filters the server-rendered list as the user types, after a 300 ms pause (using the shared `debounce` helper in `src/shared/debounce.js`), and the page passes the matches to the map's `filterParcels()`. Pagination pages only the matches.
 - When nothing matches, both views are replaced by "No matching land parcels" and a link to clear the search.
 
 A selected parcel that the search excludes stays selected and is still submitted.

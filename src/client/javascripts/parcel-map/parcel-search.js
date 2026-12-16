@@ -1,3 +1,4 @@
+import { debounce } from '../../../shared/debounce.js'
 import { matchesParcelSearch, parcelSearchTerm } from '../../../shared/format-parcel.js'
 import { PARCEL_SEARCH_DEBOUNCE_MS } from './config.js'
 
@@ -57,8 +58,6 @@ export function initParcelSearch({ onSearch }) {
   }))
   let term = parcelSearchTerm(input.value)
   let hasMatches = true
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let timer
 
   const showMatches = () => {
     const count = rows.filter(({ row, id }) => {
@@ -73,8 +72,6 @@ export function initParcelSearch({ onSearch }) {
   }
 
   const apply = (fromHistory = false) => {
-    clearTimeout(timer)
-    timer = undefined
     const query = input.value.trim()
     updateUrls(query)
     const nextTerm = parcelSearchTerm(query)
@@ -88,43 +85,42 @@ export function initParcelSearch({ onSearch }) {
     }
     onSearch(term, { fromHistory })
   }
+  const applyWhenTypingPauses = debounce(apply, PARCEL_SEARCH_DEBOUNCE_MS)
+  const applyNow = (fromHistory = false) => {
+    applyWhenTypingPauses.cancel()
+    apply(fromHistory)
+  }
 
   const clearSearch = (/** @type {Event} */ event) => {
     event.preventDefault()
     input.value = ''
     clear?.toggleAttribute('hidden', true)
-    apply()
+    applyNow()
     input.focus()
   }
 
   input.addEventListener('input', () => {
     clear?.toggleAttribute('hidden', !input.value)
-    clearTimeout(timer)
-    timer = setTimeout(apply, PARCEL_SEARCH_DEBOUNCE_MS)
+    applyWhenTypingPauses()
   })
   form.addEventListener('submit', (event) => {
     event.preventDefault()
-    apply()
+    applyNow()
   })
   clear?.addEventListener('click', clearSearch)
   document.getElementById('parcel-search-empty-clear')?.addEventListener('click', clearSearch)
   // A click on the view toggle or a page link, or Continue, reads the query
   // from the URL or form action, so a search still waiting for the pause
   // must be applied first.
-  const applyPending = () => {
-    if (timer !== undefined) {
-      apply()
-    }
-  }
-  document.addEventListener('click', applyPending, true)
-  document.getElementById('parcel-select-form')?.addEventListener('submit', applyPending, true)
+  document.addEventListener('click', applyWhenTypingPauses.flush, true)
+  document.getElementById('parcel-select-form')?.addEventListener('submit', applyWhenTypingPauses.flush, true)
   // Pagination pushes history entries, each carrying the search it was made with.
   window.addEventListener('popstate', () => {
     const query = new URLSearchParams(window.location.search).get(PARCEL_SEARCH_QUERY_PARAM) ?? ''
     if (query !== input.value.trim()) {
       input.value = query
       clear?.toggleAttribute('hidden', !query)
-      apply(true)
+      applyNow(true)
     }
   })
 
