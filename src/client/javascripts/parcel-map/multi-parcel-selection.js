@@ -151,6 +151,7 @@ function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
   return {
     syncSelection,
     showAllParcels,
+    isOpen: () => !card.hidden,
     /** @param {string} id @param {number | undefined} hectares @param {boolean} focusParcel */
     show(id, hectares, focusParcel) {
       focusRequest?.abort()
@@ -182,12 +183,13 @@ function availableParcelArea(area) {
 /**
  * @param {import('./parcel-select-page.js').ParcelMapElement} map
  * @param {string[]} ids
+ * @param {boolean} fitParcels
  * @param {(ids: string[]) => void} [updateListDetails]
  */
-function showParcelMap(map, ids, updateListDetails) {
+function showParcelMap(map, ids, fitParcels, updateListDetails) {
   updateListDetails?.([])
   map.removeAttribute(DEFER_LOADING_ATTRIBUTE)
-  map.resize?.()
+  map.resize?.({ fitParcels })
   map.highlightSelection?.(ids)
 }
 
@@ -252,7 +254,7 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
       }
     },
     onListView: () => updateListDetails?.([...selected]),
-    onMapView: () => showParcelMap(map, [...selected], updateListDetails)
+    onMapView: () => showParcelMap(map, [...selected], !card.isOpen(), updateListDetails)
   })
 
   const render = () => {

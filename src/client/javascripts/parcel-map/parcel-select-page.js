@@ -507,7 +507,7 @@ initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))
  *   focusParcel?: (id: string, card: HTMLElement, signal: AbortSignal) => Promise<void>,
  *   focusParcels?: (animate?: boolean) => void,
  *   zoomOutToParcelArea?: () => void,
- *   resize?: () => void,
+ *   resize?: (options?: {fitParcels?: boolean}) => void,
  *   highlightSelection?: (ids: string[]) => void,
  *   highlightInspection?: (id?: string) => void,
  *   getLastEvent?: (type: string) => CustomEvent | null

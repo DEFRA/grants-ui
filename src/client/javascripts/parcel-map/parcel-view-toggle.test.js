@@ -999,6 +999,26 @@ describe('parcel map and list views', () => {
       expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
     })
 
+    it('preserves the map viewport when returning to an open parcel card from the paginated list', () => {
+      const page = setup({
+        ...multi,
+        parcelRange: { first: 1, last: 2, total: 2 },
+        parcelPagination: { pageSize: 1 }
+      })
+      page.ready()
+      page.selectOnMap([PARCEL_A])
+      expect(action().textContent).toBe('Add parcel')
+
+      expect(clickToggle()).toBe(false)
+      expect(radio(PARCEL_A).checked).toBe(false)
+      expect(clickToggle()).toBe(false)
+
+      expect(page.map.resize).toHaveBeenLastCalledWith({ fitParcels: false })
+      expect(document.getElementById('parcel-map-choice').hidden).toBe(false)
+      expect(page.map.highlightInspection).toHaveBeenLastCalledWith(PARCEL_A)
+      expect(submittedIds()).toEqual([])
+    })
+
     it('updates an open card when its parcel is removed from the summary', () => {
       const page = setup(multi)
       page.ready()

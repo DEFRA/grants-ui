@@ -376,9 +376,12 @@ export class ParcelMap extends HTMLElement {
   }
 
   // A map initialised in the hidden view must fit its parcels at its visible size.
-  resize() {
+  /** @param {{fitParcels?: boolean}} [options] */
+  resize({ fitParcels = true } = {}) {
     this.#ml?.resize()
-    fitToParcels(this.#ml, this.#store.bbox)
+    if (fitParcels) {
+      fitToParcels(this.#ml, this.#store.bbox)
+    }
   }
 
   // Keep the current area in view and stop before parcel outlines become badges.
