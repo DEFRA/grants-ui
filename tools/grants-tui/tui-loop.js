@@ -1,7 +1,6 @@
 /* eslint-disable no-console, curly */
 
 import { basename, relative } from 'node:path'
-import { stripVTControlCharacters } from 'node:util'
 import {
   ADDONS,
   ALT_SCREEN_ENTER,
@@ -57,7 +56,15 @@ import {
   savePendingSwitchRoot,
   saveState
 } from './cli-state.js'
-import { promptScale, promptText, promptTextWithOptions, radioMenu, setRuntimeStatusLine, toggleMenu } from './tui.js'
+import {
+  promptScale,
+  promptText,
+  promptTextWithOptions,
+  radioMenu,
+  setRuntimeStatusLine,
+  toggleMenu,
+  visibleLen
+} from './tui.js'
 import { tailscaleEnabled, tailscaleSharesStatusSegment, tailscaleStatusSegment } from './tailscale.js'
 import { TAILSCALE_SHARE_API_KEY } from './tailscale-share.js'
 import { getTailscaleSharingPolicyStatus } from './tailscale-policy.js'
@@ -90,7 +97,7 @@ export async function pickWorktree(current) {
  * run inside the worktree. Compose reads only the linked checkout's `.env`.
  * @param {boolean} dryRun
  * @param {string} worktree
- * @returns {Promise<string>} a failure status line, or ''
+ * @returns {Promise<string | null>} a status line (possibly empty), or null when cancelled
  */
 export async function offerEnvCopy(dryRun, worktree) {
   if (dryRun || !canCopyEnv(worktree)) return ''
@@ -105,20 +112,22 @@ export async function offerEnvCopy(dryRun, worktree) {
         `Copy your .env into ${basename(worktree)}?`,
         { hint: BACK_HINT }
       )
+  if (choice === '__quit__') return null
   if (choice !== 'yes' && choice !== 'always') return ''
   try {
-    if (choice === 'always') saveAlwaysCopyEnv()
     copyEnv(worktree)
-    return ''
   } catch (error) {
     // Only the error code: the message names both paths and would crowd the switch outcome off the line.
     const { code, message } = /** @type {NodeJS.ErrnoException} */ (error)
     return `${RED}✖${RESET_COLOR}  Could not copy .env (${code ?? message})`
   }
+  return choice === 'always' && !saveAlwaysCopyEnv()
+    ? `${YELLOW}⚠${RESET_COLOR}  Copied .env; could not save always`
+    : ''
 }
 
 /**
- * One status line for a worktree pick: a failed `.env` copy first, then the switch
+ * One status line for a worktree pick: any `.env` warning first, then the switch
  * outcome sized to fit the rest of the line.
  * @param {string} envStatus
  * @param {ReturnType<typeof getLastRun>} lastRun the run before the switch
@@ -129,7 +138,7 @@ export function worktreePickStatus(envStatus, lastRun) {
   if (completed === lastRun) return envStatus
   const prefix = envStatus ? `${envStatus}  ${GAS_DIVIDER}  ` : ''
   const switchStatus = completed.logPath
-    ? actionStatus(completed, stripVTControlCharacters(prefix).length)
+    ? actionStatus(completed, visibleLen(prefix))
     : `${RED}✖${RESET_COLOR}  Could not run action: ${completed.error}`
   return prefix + switchStatus
 }
@@ -139,31 +148,30 @@ const isSamePath = (/** @type {string | null | undefined} */ path, /** @type {st
   typeof path === 'string' && !relative(path, root)
 
 /**
- * Rebuild a running grants-ui from `buildRoot` unless the stack has fully switched to it.
- * The UI label alone is not enough: a switch can recreate the UI and then fail to
- * publish the broker config, or leave the UI stopped, and picking the worktree again
- * must retry it. A UI stopped by `down` is left for the next `up`.
+ * Rebuild grants-ui from `buildRoot` until both the UI and broker have switched.
+ * Retry a stopped UI after a failed switch only if the backend is still running.
  * @param {boolean} dryRun
  * @param {string} buildRoot
- * @returns {Promise<string>}
+ * @returns {Promise<void>}
  */
 export async function switchRunningWorktree(dryRun, buildRoot) {
   const runningRoot = getUiBuildRoot({ runningOnly: true, fallback: null })
   const state = loadState()
-  if (!runningRoot && !state?.pendingSwitchRoot) return ''
+  if (!runningRoot && !state?.pendingSwitchRoot) return
   const switched =
     isSamePath(runningRoot, buildRoot) &&
     isSamePath(getBrokerBuildRoot(), buildRoot) &&
     isSamePath(state?.publishedBrokerRoot, buildRoot)
-  if (switched) return ''
+  if (switched || (!runningRoot && !getRunningServices().includes('grants-ui-backend'))) {
+    if (!dryRun && state?.pendingSwitchRoot) savePendingSwitchRoot(null)
+    return
+  }
   if (!dryRun) savePendingSwitchRoot(buildRoot)
-  const status = await runInteractiveAction(
+  await runInteractiveAction(
     'restart',
     [['grants-ui'], dryRun, buildRoot],
     `Switching grants-ui to ${basename(buildRoot)}`
   )
-  if (status === 0 && !dryRun) savePendingSwitchRoot(null)
-  return ''
 }
 
 /**
@@ -1627,12 +1635,12 @@ export async function runInteractiveLoop(dryRun, buildRoot) {
 
     if (command === 'worktree') {
       const picked = await pickWorktree(buildRoot)
-      if (picked) {
-        buildRoot = picked
-        const envStatus = await offerEnvCopy(dryRun, picked)
-        await switchRunningWorktree(dryRun, picked)
-        statusLine = worktreePickStatus(envStatus, lastRun)
-      }
+      if (!picked) continue
+      const envStatus = await offerEnvCopy(dryRun, picked)
+      if (envStatus === null) continue
+      buildRoot = picked
+      await switchRunningWorktree(dryRun, buildRoot)
+      statusLine = worktreePickStatus(envStatus, lastRun)
     } else if (command === '__gas__') {
       statusLine = await handleGasCommand(gasStatus)
     } else if (command === '__quit__') {

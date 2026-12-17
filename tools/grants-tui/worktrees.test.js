@@ -68,7 +68,10 @@ test('copies the linked checkout .env into a worktree without one, owner-only an
   copyEnv(worktree, main)
   const copied = join(worktree, '.env')
   expect(readFileSync(copied, 'utf8')).toBe('LAND_MAPS_API_KEY=test-key\n')
-  expect(statSync(copied).mode & 0o777).toBe(0o600)
+  // Windows reports POSIX permission bits as 0o666 whatever the file's ACLs allow.
+  if (process.platform !== 'win32') {
+    expect(statSync(copied).mode & 0o777).toBe(0o600)
+  }
   expect(canCopyEnv(worktree, main)).toBe(false)
   writeFileSync(copied, 'LAND_MAPS_API_KEY=worktree-key\n')
   expect(() => copyEnv(worktree, main)).toThrow(/EEXIST/)

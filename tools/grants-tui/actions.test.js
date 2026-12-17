@@ -5,9 +5,12 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { stripVTControlCharacters } from 'node:util'
 import { captureAction, actionStatus, getLastRun, runInteractiveAction } from './actions.js'
+import { visibleLen } from './tui.js'
 
-vi.mock('./tui.js', () => ({
+vi.mock('./tui.js', async () => ({
+  ...(await vi.importActual('./tui.js')),
   showBusyMenu: () => Object.assign(() => {}, { update: () => {} })
 }))
 
@@ -214,4 +217,28 @@ test('completion statuses include failures and the output shortcut', () => {
   expect(actionStatus({ label: 'Unit tests', code: 0 })).toContain('completed')
   expect(actionStatus({ label: 'Unit tests', code: 130, cancelled: true })).toContain('cancelled (exit 130)')
   expect(actionStatus({ label: 'Unit tests', code: 1 })).toContain('l → output')
+})
+
+test('completion statuses fit wide labels without breaking characters or losing the output shortcut', ({
+  onTestFinished
+}) => {
+  const stdout = process.stdout
+  const originalColumns = Object.getOwnPropertyDescriptor(stdout, 'columns')
+  Object.defineProperty(stdout, 'columns', { configurable: true, value: 60 })
+  onTestFinished(() => {
+    if (originalColumns) {
+      Object.defineProperty(stdout, 'columns', originalColumns)
+    } else {
+      Reflect.deleteProperty(stdout, 'columns')
+    }
+  })
+
+  const reserved = 3
+  for (const label of ['切替'.repeat(30), `a${'🚀'.repeat(30)}`]) {
+    const status = stripVTControlCharacters(actionStatus({ label, code: 7 }, reserved))
+    expect(visibleLen(status)).toBeLessThanOrEqual(60 - reserved)
+    expect(status).toContain('… — failed (exit 7)')
+    expect(status).toContain('l → output')
+    expect(status).not.toMatch(/[\uD800-\uDFFF]/u)
+  }
 })

@@ -59,15 +59,26 @@ const savedState = (overrides) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(loadState).mockReset()
   vi.mocked(spawnSync).mockReturnValue({ status: 0, stdout: '', stderr: '', pid: 1, output: [], signal: null })
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
 
 test('up reports a failed override apply instead of success after Docker started', () => {
+  vi.mocked(loadState).mockReturnValue(savedState({ pendingSwitchRoot: '/checkouts/target' }))
   vi.mocked(getSelectedFormDefIds).mockReturnValueOnce(['example'])
   vi.mocked(runApplyFormDefs).mockReturnValueOnce(8)
   expect(cmdUp([], null, false, []).status).toBe(8)
   expect(runApplyFormDefs).toHaveBeenCalledTimes(1)
+  expect(savePendingSwitchRoot).not.toHaveBeenCalled()
+})
+
+test('up clears a pending worktree switch after starting and publishing the stack', () => {
+  const root = '/checkouts/target'
+  vi.mocked(loadState).mockReturnValue(savedState({ pendingSwitchRoot: root }))
+
+  expect(cmdUp([], null, false, [], root).status).toBe(0)
+  expect(savePendingSwitchRoot).toHaveBeenCalledExactlyOnceWith(null)
 })
 
 test('up publishes the worktree grants before reconciling overrides and returns publication failures', () => {
@@ -103,6 +114,7 @@ test('switching the UI worktree also prepares, remounts and publishes the broker
   )
   expect(publishWorktreeGrants).toHaveBeenCalledWith(root)
   expect(runApplyFormDefs).toHaveBeenCalledWith('reconcile', false, [], root)
+  expect(savePendingSwitchRoot).not.toHaveBeenCalled()
 })
 
 test('rebuilding the UI from the mounted broker worktree leaves the broker running', () => {
@@ -119,16 +131,67 @@ test('rebuilding the UI from the mounted broker worktree leaves the broker runni
 
 test('retrying a switch publishes even after Compose already mounted the target worktree', () => {
   const root = '/checkouts/target'
-  vi.mocked(loadState).mockReturnValueOnce(savedState({ publishedBrokerRoot: '/checkouts/previous' }))
+  vi.mocked(loadState).mockReturnValue(
+    savedState({ publishedBrokerRoot: '/checkouts/previous', pendingSwitchRoot: root })
+  )
   vi.mocked(publishWorktreeGrants).mockReturnValueOnce(6)
   expect(cmdRestart(['grants-ui'], false, root)).toBe(6)
   expect(savePublishedBrokerRoot).toHaveBeenCalledExactlyOnceWith(null)
+  expect(savePendingSwitchRoot).not.toHaveBeenCalled()
 
   vi.mocked(getBrokerBuildRoot).mockReturnValueOnce(root)
-  vi.mocked(loadState).mockReturnValueOnce(savedState({ publishedBrokerRoot: null }))
+  vi.mocked(loadState).mockReturnValue(savedState({ publishedBrokerRoot: null, pendingSwitchRoot: root }))
   expect(cmdRestart(['grants-ui'], false, root)).toBe(0)
   expect(publishWorktreeGrants).toHaveBeenCalledTimes(2)
   expect(savePublishedBrokerRoot).toHaveBeenLastCalledWith(root)
+  expect(savePendingSwitchRoot).toHaveBeenCalledExactlyOnceWith(null)
+})
+
+test('a failed UI restart leaves the worktree switch pending', () => {
+  const root = '/checkouts/target'
+  vi.mocked(loadState).mockReturnValue(savedState({ pendingSwitchRoot: root }))
+  vi.mocked(runCompose).mockReturnValueOnce(7)
+
+  expect(cmdRestart(['grants-ui'], false, root)).toBe(7)
+  expect(savePendingSwitchRoot).not.toHaveBeenCalled()
+})
+
+test.each([
+  { targets: ['grants-ui'], scales: ['--scale', 'grants-ui=3'] },
+  { targets: ['grants-ui-backend'], scales: ['--scale', 'grants-ui-backend=3'] },
+  {
+    targets: ['grants-ui', 'grants-ui-backend'],
+    scales: ['--scale', 'grants-ui=3', '--scale', 'grants-ui-backend=3']
+  }
+])('HA restart preserves the saved replica count for $targets', ({ targets, scales }) => {
+  const root = '/checkouts/running-broker'
+  vi.mocked(getRunningComposeFiles).mockReturnValueOnce(['compose.infra.yml', 'compose.ha.yml'])
+  vi.mocked(loadState).mockReturnValueOnce(savedState({ publishedBrokerRoot: root, scale: 3 }))
+
+  expect(cmdRestart(targets, false, root)).toBe(0)
+  const buildArgs = targets.includes('grants-ui') ? ['--build'] : []
+  expect(runCompose).toHaveBeenCalledWith(
+    ['up', '-d', '--no-deps', '--force-recreate', ...buildArgs, ...scales, ...targets],
+    false,
+    root
+  )
+})
+
+test.each([
+  { addons: [], scale: 3 },
+  { addons: ['compose.ha.yml'], scale: null },
+  { addons: ['compose.ha.yml'], scale: 1 }
+])('UI restart omits scale with overlays $addons and saved scale $scale', ({ addons, scale }) => {
+  const root = '/checkouts/running-broker'
+  vi.mocked(getRunningComposeFiles).mockReturnValueOnce(['compose.infra.yml', ...addons])
+  vi.mocked(loadState).mockReturnValueOnce(savedState({ publishedBrokerRoot: root, scale }))
+
+  expect(cmdRestart(['grants-ui'], false, root)).toBe(0)
+  expect(runCompose).toHaveBeenCalledWith(
+    ['up', '-d', '--no-deps', '--force-recreate', '--build', 'grants-ui'],
+    false,
+    root
+  )
 })
 
 test('a failed broker setup leaves the current stack untouched', () => {
@@ -139,13 +202,16 @@ test('a failed broker setup leaves the current stack untouched', () => {
   expect(publishWorktreeGrants).not.toHaveBeenCalled()
 })
 
-test('restarting another service skips the UI build', () => {
+test('restarting another service skips the UI build and leaves the switch pending', () => {
+  vi.mocked(loadState).mockReturnValue(savedState({ pendingSwitchRoot: '/checkouts/target' }))
+
   expect(cmdRestart(['redis'], false)).toBe(0)
   expect(runCompose).toHaveBeenCalledWith(
     ['up', '-d', '--no-deps', '--force-recreate', 'redis'],
     false,
     expect.any(String)
   )
+  expect(savePendingSwitchRoot).not.toHaveBeenCalled()
 })
 
 test('a fresh restart process resolves the hostname for a running Tailscale stack', () => {
@@ -188,8 +254,25 @@ test('down removes matching proxies after the containers stop', () => {
   expect(vi.mocked(disableTailscaleServe).mock.invocationCallOrder[0]).toBeGreaterThan(
     vi.mocked(runCompose).mock.invocationCallOrder[0]
   )
-  // A deliberate stop is not a failed switch for the worktree picker to retry.
-  expect(savePendingSwitchRoot).toHaveBeenCalledWith(null)
+  expect(savePendingSwitchRoot).not.toHaveBeenCalled()
+})
+
+test('down does not create state when no worktree switch is pending', () => {
+  expect(cmdDown(false)).toBe(0)
+  expect(savePendingSwitchRoot).not.toHaveBeenCalled()
+})
+
+test('down clears a pending worktree switch even if Tailscale Serve cleanup fails', () => {
+  vi.mocked(loadState).mockReturnValueOnce(
+    savedState({ addons: ['tailscale'], pendingSwitchRoot: '/checkouts/target' })
+  )
+  vi.mocked(disableTailscaleServe).mockReturnValueOnce(1)
+
+  expect(cmdDown(false)).toBe(1)
+  expect(savePendingSwitchRoot).toHaveBeenCalledExactlyOnceWith(null)
+  expect(vi.mocked(savePendingSwitchRoot).mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(disableTailscaleServe).mock.invocationCallOrder[0]
+  )
 })
 
 test('down omits the Tailscale environment overlay from Compose interpolation', () => {

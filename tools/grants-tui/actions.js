@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ANSI, DIM, GREEN, RED, RESET_COLOR, ROOT } from './constants.js'
-import { showBusyMenu } from './tui.js'
+import { showBusyMenu, truncateVisible } from './tui.js'
 import { createProgressTracker, followProgress } from './progress.js'
 
 let menuItems = []
@@ -43,9 +43,10 @@ export function actionStatus(run, reserved = 0) {
   const detail = run.signal ? run.signal : `exit ${run.code}`
   const suffix = run.code === 0 ? '' : ` (${detail})`
   const colour = run.code === 0 ? GREEN : RED
-  const available = Math.max(4, (process.stdout.columns || 100) - outcome.length - suffix.length - 23 - reserved)
-  const label = run.label.length > available ? run.label.slice(0, available - 1) + '…' : run.label
-  return `${colour}${run.code === 0 ? '✔' : '✖'}${RESET_COLOR}  ${label} — ${outcome}${suffix}  ${DIM}l → output${RESET_COLOR}`
+  const available = (process.stdout.columns || 100) - outcome.length - suffix.length - 23 - reserved
+  // Below 4 columns a label is only an ellipsis; keep the outcome and hint on the line instead.
+  const label = available < 4 ? '' : `${truncateVisible(run.label, available)} — `
+  return `${colour}${run.code === 0 ? '✔' : '✖'}${RESET_COLOR}  ${label}${outcome}${suffix}  ${DIM}l → output${RESET_COLOR}`
 }
 
 /**

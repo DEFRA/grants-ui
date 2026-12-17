@@ -29,7 +29,7 @@ export const STATE_VERSION = 1
  * @property {InspectorSelection} [stateInspector]  
  * @property {boolean} [localFormDefs]  
  * @property {boolean} [alwaysCopyEnv]  Copy the linked checkout's `.env` into picked worktrees without asking
- * @property {string | null} [pendingSwitchRoot]  Worktree a TUI switch started on and has not finished; cleared by `down`
+ * @property {string | null} [pendingSwitchRoot]  Worktree a TUI switch started on and has not finished; cleared by `down` and a successful `up` or `grants-ui` restart
  */
 
 /** @returns {CliState} */
@@ -97,8 +97,14 @@ function writeState(patch) {
   }
 }
 
+/** @returns {boolean} whether the preference was saved; a failed write is not fatal */
 export function saveAlwaysCopyEnv() {
-  writeState({ alwaysCopyEnv: true })
+  try {
+    writeState({ alwaysCopyEnv: true })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** @param {string | null} root */
