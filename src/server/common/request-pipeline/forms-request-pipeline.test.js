@@ -6,9 +6,14 @@ import { enforcePagePermission } from './permissions/enforce-page-permission.js'
 import { formsStatusRedirect } from './redirects/forms-status-redirect.js'
 import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
 import { enableRepeatPageItemNames } from '../helpers/repeat-page-item-names.js'
+import { enforceRepeatPageRules } from '../helpers/repeat-page-rules.js'
 
 vi.mock('../helpers/repeat-page-item-names.js', () => ({
   enableRepeatPageItemNames: vi.fn()
+}))
+
+vi.mock('../helpers/repeat-page-rules.js', () => ({
+  enforceRepeatPageRules: vi.fn()
 }))
 
 vi.mock('~/src/server/task-list/repeat-task-context.js', () => ({
@@ -114,11 +119,13 @@ describe('formsRequestPipeline', () => {
     expect(result).toBe(forbiddenResponse)
     expect(enableRepeatTaskContext).not.toHaveBeenCalled()
     expect(enableRepeatPageItemNames).not.toHaveBeenCalled()
+    expect(enforceRepeatPageRules).not.toHaveBeenCalled()
   })
 
   test('enables repeat task context after permissions allow the resolved page', async () => {
     vi.mocked(formsStatusRedirect).mockResolvedValue(h.continue)
     vi.mocked(enforcePagePermission).mockResolvedValue(h.continue)
+    vi.mocked(enforceRepeatPageRules).mockReturnValue(h.continue)
 
     const result = await formsRequestPipeline(request, h, context)
 
@@ -128,5 +135,16 @@ describe('formsRequestPipeline', () => {
     expect(enableRepeatPageItemNames).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
     expect(enforcePagePermission).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
     expect(result).toBe(h.continue)
+  })
+  test('returns the redirect when saved repeat items break a rule', async () => {
+    const redirectResponse = { statusCode: 302 }
+    vi.mocked(formsStatusRedirect).mockResolvedValue(h.continue)
+    vi.mocked(enforcePagePermission).mockResolvedValue(h.continue)
+    vi.mocked(enforceRepeatPageRules).mockReturnValue(redirectResponse)
+
+    const result = await formsRequestPipeline(request, h, context)
+
+    expect(enforceRepeatPageRules).toHaveBeenCalledExactlyOnceWith(request, h, context)
+    expect(result).toBe(redirectResponse)
   })
 })

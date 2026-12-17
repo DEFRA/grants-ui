@@ -1,5 +1,6 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
+import { leadsBackToReturnUrl } from '../common/helpers/repeat-page-rules.js'
 import { applyTaskPageViewModel, getTaskListPath, getTaskPageNextPath } from './task-list.helper.js'
 
 const decoratedPages = new WeakSet()
@@ -43,7 +44,7 @@ export function enableRepeatTaskContext(formRequest) {
     for (const action of actions) {
       action.href = redirectPath(action.href, { returnUrl })
     }
-    return applyTaskPageViewModel(viewModel, this.pageDef, !!request.query.returnUrl)
+    return applyTaskPageViewModel(viewModel, this.pageDef, leadsBackToReturnUrl(this, request, context))
   }
 
   page.proceed = function (request, h) {

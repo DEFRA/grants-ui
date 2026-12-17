@@ -18,6 +18,7 @@ import { TagClasses } from '../common/constants/tag-classes.js'
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
 import { hasAnyItemWithNonEmptyKey } from '~/src/server/common/utils/objects.js'
 import { getPageDisplayTitle } from '../common/helpers/page-display-title.js'
+import { findInvalidRepeatItem } from '../common/helpers/repeat-page-rules.js'
 
 const MAP_SELECT_PAGE_CONTROLLER = 'MapSelectPageController'
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'
@@ -217,7 +218,7 @@ function getRequiredRepeatFieldNames(fields) {
 }
 
 /**
- * Checks repeat answers in their list, including limits and required fields.
+ * Checks repeat answers in their list, including limits, required fields and configured rules.
  * @param {object} pageDef - The repeat page definition
  * @param {object} state - The current form state
  * @param {object} formModel - The resolved form model
@@ -238,6 +239,7 @@ function isRepeatPageCompleted(pageDef, state, formModel) {
   return (
     !error &&
     state[name].every((item) => allComponentsAnswered(componentNames, item)) &&
+    !findInvalidRepeatItem(page, state) &&
     isCompletionRequirementMet(pageDef, state, formModel)
   )
 }

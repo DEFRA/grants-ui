@@ -368,6 +368,62 @@ configured on multiple Check answers pages appear once, and `totalPayment` is om
 - **Full developer guide**: [docs/MAPS.md](./MAPS.md)
 - **Example**: [Example Grant with Map journey](../compose/config-broker/example-grants/example-grant-with-map/grants-ui/example-grant-with-map.yaml)
 
+### Repeat Pages
+
+- **Purpose**: Let the user add several items to a list, such as land parcels or actions
+- **Controller**: `RepeatPageController`
+
+#### Rules between items
+
+Use `config.uniqueBy` and `config.references` on a `RepeatPageController` page to check items against each other:
+
+```yaml
+- path: /land-parcels
+  controller: RepeatPageController
+  repeat:
+    options:
+      name: parcels
+      title: Land parcel
+  config:
+    uniqueBy:
+      fields: [parcelId, sheetId]
+      message: You have already added this parcel
+
+- path: /actions
+  controller: RepeatPageController
+  repeat:
+    options:
+      name: actions
+      title: Action
+  config:
+    uniqueBy:
+      fields: [actionCode, actionSheetId, actionParcelId]
+      message: You have already added this action to this parcel
+    references:
+      repeat: parcels
+      fields:
+        actionParcelId: parcelId
+        actionSheetId: sheetId
+      message: Select a parcel you have added
+```
+
+- `uniqueBy` refuses an item when another item in the same list has the same answers to all of `fields`.
+- `references` refuses an item unless an item in the list named by `repeat` has the same answers. `repeat` is the other
+  page's `repeat.options.name`, and that page must come earlier in the journey. `fields` maps each component on this page
+  to the component it must match on the other page.
+- Compared components must hold a single value, such as radios, selects and text fields. They are compared together, so
+  the same parcel number on two sheets is allowed. `message` shows against the first field.
+- List components named in `references.fields` offer only the values in the other list. Each component is filtered on its
+  own, so a combination that was not added can still be selected, and is then refused.
+- Invalid rules are rejected when the form definition is loaded, for example when a field is not a component on its page.
+
+Changing or removing an item that another list refers to is allowed. Saved items that break a rule, including items saved
+before the rule was added, send the user to the first one when they open a later page. They return to that page once it is
+fixed. A task list shows the page as not completed until then. Submitted applications are not checked again.
+
+Declare the same rules in the grant's GAS schema with `fgUniqueBy` and `fgReferences`, because GAS does not read this
+configuration.
+
 ### Conditional Pages
 
 - **Purpose**: Show content based on previous answers
