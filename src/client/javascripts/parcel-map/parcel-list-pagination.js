@@ -99,12 +99,8 @@ function updatePageTitle(originalTitle, page, lastPage, isMap) {
   document.title = isMap ? originalTitle : listTitle
 }
 
-/** @param {number} page @param {boolean} isMap @param {boolean} wasMap */
-function updateViewUrl(page, isMap, wasMap) {
-  if (isMap === wasMap) {
-    return
-  }
-
+/** @param {number} page @param {boolean} isMap */
+function updateViewUrl(page, isMap) {
   const url = new URL(window.location.href)
   if (isMap) {
     url.searchParams.delete(PARCEL_PAGE_QUERY_PARAM)
@@ -177,12 +173,14 @@ export function initParcelListPagination(list, focusedInput) {
     range.focus()
   })
   window.addEventListener('popstate', () => {
+    if (isMap) {
+      updateViewUrl(page, true)
+      return
+    }
     const destination = pageFromUrl(lastPage, defaultPage)
     if (destination !== page) {
       renderPage(destination)
-      if (!isMap) {
-        range.focus()
-      }
+      range.focus()
     }
   })
 
@@ -198,7 +196,9 @@ export function initParcelListPagination(list, focusedInput) {
   return {
     updateSelection,
     setMap(/** @type {boolean} */ active) {
-      updateViewUrl(page, active, isMap)
+      if (active !== isMap) {
+        updateViewUrl(page, active)
+      }
       isMap = active
       updateTitle()
     }
