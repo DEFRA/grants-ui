@@ -63,8 +63,9 @@ function initSelectionSummary(areaFor, removeParcel, clearSelection) {
  * @param {import('./parcel-select-page.js').ParcelMapElement} map
  * @param {(id: string) => void} toggleParcel
  * @param {(id: string) => boolean} isAdded
+ * @param {() => boolean} hasSingleSelection
  */
-function initParcelCard(map, toggleParcel, isAdded) {
+function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
   const card = document.getElementById('parcel-map-choice')
   const heading = document.getElementById('parcel-map-choice-heading')
   const reference = document.getElementById('parcel-map-choice-reference')
@@ -118,8 +119,16 @@ function initParcelCard(map, toggleParcel, isAdded) {
   action.addEventListener('click', () => {
     const id = inspected
     const removing = isAdded(id)
-    dismiss()
+    const removingLast = removing && hasSingleSelection()
+    if (!removingLast) {
+      dismiss()
+    }
     toggleParcel(id)
+    if (removingLast) {
+      focusRequest?.abort()
+      map.zoomOutToParcelArea?.()
+      return
+    }
     if (removing) {
       showAllParcels()
     }
@@ -179,7 +188,8 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
       }
       render()
     },
-    (id) => selected.has(id)
+    (id) => selected.has(id),
+    () => selected.size === 1
   )
   if (!card) {
     return false

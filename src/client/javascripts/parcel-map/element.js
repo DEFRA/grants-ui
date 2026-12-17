@@ -11,6 +11,7 @@ import { createParcelStore } from './store.js'
 import {
   COLOR_GOV_UK_BLUE,
   FIT_BOUNDS_PADDING,
+  PARCEL_DETAIL_ZOOM,
   SEARCH_FIT_MAX_ZOOM,
   MULTI_SELECT_ATTRIBUTE,
   ENABLED_LAND_ACTIONS_ATTRIBUTE,
@@ -378,6 +379,14 @@ export class ParcelMap extends HTMLElement {
   resize() {
     this.#ml?.resize()
     fitToParcels(this.#ml, this.#store.bbox)
+  }
+
+  // Keep the current area in view and stop before parcel outlines become badges.
+  zoomOutToParcelArea() {
+    const ml = this.#ml
+    if (ml) {
+      ml.easeTo({ zoom: Math.max(PARCEL_DETAIL_ZOOM, ml.getZoom() - 2) })
+    }
   }
 
   // Re-fits the viewport to every selectable parcel, undoing any pan/zoom.

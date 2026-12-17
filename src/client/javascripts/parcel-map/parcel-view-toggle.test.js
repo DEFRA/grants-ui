@@ -73,6 +73,7 @@ function setup(overrides = {}, { lastEvent, beforeInit } = {}) {
   map.highlightSelection = vi.fn()
   map.focusParcel = vi.fn()
   map.focusParcels = vi.fn()
+  map.zoomOutToParcelArea = vi.fn()
   map.highlightInspection = vi.fn()
   if (lastEvent) {
     map.getLastEvent = (type) => (lastEvent.type === type ? lastEvent : null)
@@ -1023,10 +1024,12 @@ describe('parcel map and list views', () => {
       action().click()
       expect(document.querySelector('#parcel-selection-items button')).toBeNull()
       expect(submittedIds()).toEqual([])
-      expect(document.getElementById('parcel-map-choice').hidden).toBe(true)
-      expect(page.map.highlightInspection).toHaveBeenLastCalledWith()
-      expect(page.map.focusParcels).toHaveBeenCalledTimes(2)
-      expect(page.map.focusParcels).toHaveBeenLastCalledWith(true)
+      expect(document.getElementById('parcel-map-choice').hidden).toBe(false)
+      expect(action().textContent).toBe('Add parcel')
+      expect(action().classList.contains('govuk-button--secondary')).toBe(false)
+      expect(page.map.highlightInspection).toHaveBeenLastCalledWith(PARCEL_A)
+      expect(page.map.focusParcels).toHaveBeenCalledOnce()
+      expect(page.map.zoomOutToParcelArea).toHaveBeenCalledOnce()
     })
 
     it('keeps a selection when its list row is hidden and supports individual removal and clear all', () => {

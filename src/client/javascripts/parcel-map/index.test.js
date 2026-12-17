@@ -970,6 +970,18 @@ describe('parcel-map web component', () => {
     })
   })
 
+  it.each([
+    [17, 15],
+    [12, 11]
+  ])('zooms out locally from %i to %i', async (currentZoom, expectedZoom) => {
+    const el = await mountReady()
+    ml.getZoom.mockReturnValue(currentZoom)
+
+    el.zoomOutToParcelArea()
+
+    expect(ml.easeTo).toHaveBeenLastCalledWith({ zoom: expectedZoom })
+  })
+
   describe('focusParcels', () => {
     it('re-fits the viewport to the parcels bounding box', async () => {
       const el = await mountReady()
