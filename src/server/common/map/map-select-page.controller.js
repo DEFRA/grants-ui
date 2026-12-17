@@ -64,6 +64,11 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     this.enabledLandActions = Array.isArray(metadata.enabledLandActions) ? metadata.enabledLandActions : []
   }
 
+  get keys() {
+    // The parcel picker represents the accumulated land and actions in the submission context.
+    return [...new Set([...super.keys, 'landParcels'])]
+  }
+
   makeGetRouteHandler() {
     /** @param {FormRequest} request @param {FormContext} context @param {FormResponseToolkit} h */
     return async (request, context, h) => this.handleGet(request, context, h)

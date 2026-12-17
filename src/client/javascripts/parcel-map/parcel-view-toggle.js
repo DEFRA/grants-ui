@@ -3,20 +3,29 @@ import { initParcelListPagination } from './parcel-list-pagination.js'
 export const PARCEL_VIEW_STORAGE_KEY = 'grants-ui-parcel-view'
 export const PARCEL_SELECTION_STORAGE_KEY = 'grants-ui-parcel-view-selection'
 
+function parcelPageSelectionKey() {
+  const url = new URL(window.location.href)
+  url.searchParams.delete('parcelPage')
+  return `grants-ui-parcel-page-selection:${url.pathname}${url.search}`
+}
+
 /**
- * Carry an unsubmitted selection across the toggle's GET navigation only.
- * Consume it once, scope it to this journey URL and ignore unavailable parcels.
+ * Restore an unsubmitted selection after toggling views or reopening a page of the list.
+ * Ignore parcel references that are no longer available.
  * @param {HTMLElement} mapEl
  */
 export function restoreParcelViewSelection(mapEl) {
   try {
     const saved = window.sessionStorage.getItem(PARCEL_SELECTION_STORAGE_KEY)
     window.sessionStorage.removeItem(PARCEL_SELECTION_STORAGE_KEY)
-    if (!saved) {
-      return
-    }
-    const { path, ids } = JSON.parse(saved)
-    if (path !== window.location.pathname + window.location.search || !Array.isArray(ids)) {
+    const navigationSelection = saved ? JSON.parse(saved) : null
+    const selectionForUrl =
+      navigationSelection?.path === window.location.pathname + window.location.search ? navigationSelection.ids : null
+    const isParcelPage = new URLSearchParams(window.location.search).has('parcelPage')
+    const ids =
+      selectionForUrl ??
+      (isParcelPage ? JSON.parse(window.sessionStorage.getItem(parcelPageSelectionKey()) ?? 'null') : null)
+    if (!Array.isArray(ids) || (isParcelPage && mapEl.dataset.selectedParcels)) {
       return
     }
     const inputs = [...document.querySelectorAll('#land-parcels input')].map(
@@ -107,6 +116,26 @@ function applyParcelViewVisibility(list, map, inputs, isMap) {
   })
 }
 
+/** @param {string[]} ids */
+function saveParcelPageSelection(ids) {
+  try {
+    window.sessionStorage.setItem(parcelPageSelectionKey(), JSON.stringify(ids))
+  } catch {
+    // Selection still works between pages in this document.
+  }
+}
+
+/** @param {HTMLElement} list */
+function clearParcelPageSelectionOnSubmit(list) {
+  list.closest('form')?.addEventListener('submit', () => {
+    try {
+      window.sessionStorage.removeItem(parcelPageSelectionKey())
+    } catch {
+      // Storage is optional.
+    }
+  })
+}
+
 /**
  * Enhance the server-rendered list without changing the form's field names.
  * Only the active view's inputs submit, so the selection cannot be duplicated.
@@ -137,6 +166,9 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   }
   let view = selectionChanged || focusedInput ? 'list' : initialParcelView(list)
   const pagination = initParcelListPagination(list, focusedInput)
+  if (pagination) {
+    clearParcelPageSelectionOnSubmit(list)
+  }
 
   /** @param {string[]} ids */
   const syncSelection = (ids) => {
@@ -160,6 +192,9 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     const ids = inputs.filter((input) => input.checked).map((input) => input.value)
     syncSelection(ids)
     onListSelection(ids)
+    if (pagination) {
+      saveParcelPageSelection(ids)
+    }
   })
   link.addEventListener('click', (event) => {
     view = view === 'map' ? 'list' : 'map'
@@ -176,7 +211,12 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
 
   return {
     errorLinks,
-    syncSelection,
+    syncSelection: (ids) => {
+      syncSelection(ids)
+      if (pagination) {
+        saveParcelPageSelection(ids)
+      }
+    },
     isList: () => view === 'list',
     showList: () => {
       view = 'list'

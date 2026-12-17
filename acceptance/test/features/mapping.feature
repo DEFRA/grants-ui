@@ -146,7 +146,9 @@ Feature: Mapping
             | SD6252 8442 | 3.6248 ha   |        |
         And should see "Showing 21 to 40 of 45 parcels"
         When the user selects "SD6251 8952"
-        And clicks "Next page" in the land parcel pagination
+        Given the user navigates to "/example-grant-with-map/select-land-parcel?parcelPage=2"
+        Then the user should see land parcel "SD6251 8952" selected in the list
+        When the user clicks "Next page" in the land parcel pagination
         Then the user should see the following land parcels as a list
             | PARCEL      | TOTAL AREA  | STATUS |
             | SD6252 9638 | 1.3588 ha   |        |
@@ -212,3 +214,20 @@ Feature: Mapping
             | SD6251 4796 | 1.8591 ha   |                      |
             | SD6251 7174 | 8.9349 ha   |                      |
             | SD6251 7605 | 0.7098 ha   |                      |
+
+        When the user selects "NY1215 1016"
+        And continues
+        Then the user should be at URL "select-actions-for-land-parcel"
+        When the user selects action "CLIG3_26"
+        And enters "1" hectares for action "CLIG3_26"
+        And continues
+        Then the user should be at URL "confirm-land-and-actions"
+        When the user continues
+        Then the user should be at URL "summary"
+        And should see "Parcel reference NY1215 1016"
+        And should see "Parcel reference SD5349 3815"
+        When the user continues
+        Then the user should be at URL "declaration"
+        When the user confirms and sends
+        Then the user should be at URL "confirmation"
+        And should see an "EGWM" reference number for their application

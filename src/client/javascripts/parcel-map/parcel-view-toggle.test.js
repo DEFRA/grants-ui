@@ -626,6 +626,27 @@ describe('parcel map and list views', () => {
     expect(radio(PARCEL_A).closest('.parcel-list-item').hidden).toBe(false)
   })
 
+  it('restores the selection when loading a paginated URL in the same tab and clears it on submit', () => {
+    const options = {
+      showParcelList: true,
+      parcelRange: { first: 1, last: 2, total: 2 },
+      parcelPagination: { pageSize: 1 }
+    }
+    window.history.replaceState(null, '', '/?parcelPage=2')
+    setup(options)
+    radio(PARCEL_B).click()
+
+    setup(options)
+    expect(radio(PARCEL_B).checked).toBe(true)
+
+    const form = document.getElementById('parcel-select-form')
+    form.addEventListener('submit', (event) => event.preventDefault())
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+
+    setup(options)
+    expect(submittedIds()).toEqual([])
+  })
+
   it('keeps a parcel selected before the single-page list is enhanced', () => {
     window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, 'list')
     setup(

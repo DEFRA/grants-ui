@@ -1,0 +1,48 @@
+{
+  "code": "example-grant-with-map",
+  "metadata": {
+    "description": "Example grant with map",
+    "startDate": {
+      "$date": "2026-03-16T00:00:00.000Z"
+    }
+  },
+  "actions": [],
+  "phases": [
+    {
+      "code": "PRE_AWARD",
+      "name": "Pre-award",
+      "description": "Pre-award phase",
+      "questions": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ExampleGrantWithMapApplicationPayload",
+        "type": "object",
+        "required": ["referenceNumber", "landParcels"],
+        "properties": {
+          "referenceNumber": {
+            "type": "string"
+          },
+          "selectedParcelsDisplay": {
+            "type": "string"
+          },
+          "landParcels": {
+            "type": "object",
+            "minProperties": 1
+          }
+        }
+      },
+      "stages": [
+        {
+          "code": "REVIEW_APPLICATION",
+          "name": "Review Application",
+          "description": "Review the application for eligibility",
+          "statuses": [
+            {
+              "code": "APPLICATION_RECEIVED",
+              "validFrom": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
