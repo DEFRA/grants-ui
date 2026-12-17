@@ -18,7 +18,7 @@ import { TagClasses } from '../common/constants/tag-classes.js'
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
 import { hasAnyItemWithNonEmptyKey } from '~/src/server/common/utils/objects.js'
 import { getPageDisplayTitle } from '../common/helpers/page-display-title.js'
-import { REPEAT_ITEM_PAGE_CONTROLLER, findIncompleteItemPage } from '../common/helpers/multi-page-repeat.js'
+import { findIncompleteItemPage, getRepeatPagePath } from '../common/helpers/multi-page-repeat.js'
 
 const MAP_SELECT_PAGE_CONTROLLER = 'MapSelectPageController'
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'
@@ -235,8 +235,7 @@ function isRepeatPageCompleted(pageDef, state, formModel) {
   const componentNames = getRequiredRepeatFieldNames(
     page.collection.fields.filter((field) => !optionalNames.has(field.name))
   )
-  // Items may also hold answers from the repeat page's item pages.
-  const { error } = page.collection.stateSchema.validate({ [name]: state[name] }, { allowUnknown: true })
+  const { error } = page.collection.stateSchema.validate({ [name]: state[name] })
   return (
     !error &&
     state[name].every((item) => allComponentsAnswered(componentNames, item) && !findIncompleteItemPage(page, item)) &&
@@ -513,11 +512,12 @@ function getTaskPages(model) {
   const excludedControllers = new Set([
     'TerminalPageController',
     'SelectActionsPageController',
-    'ConsentPageController',
-    // Item pages are part of their repeat page's task
-    REPEAT_ITEM_PAGE_CONTROLLER
+    'ConsentPageController'
   ])
-  return model.page.def.pages.filter((page) => page.section && !excludedControllers.has(page.controller))
+  // Item pages are part of their repeat page's task.
+  return model.page.def.pages.filter(
+    (page) => page.section && !excludedControllers.has(page.controller) && !getRepeatPagePath(model.page.def, page.path)
+  )
 }
 
 /**

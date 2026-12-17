@@ -1,64 +1,53 @@
 import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/QuestionPageController.js'
 import { proceed } from '@defra/forms-engine-plugin/engine/helpers.js'
 import Joi from 'joi'
-import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 import { applyTaskPageViewModel, getTaskListPath } from '~/src/server/task-list/task-list.helper.js'
 import {
+  enableItemPageAnswers,
   findIncompleteItemPage,
   getRepeatItemPageDefs,
   getRepeatItemPages,
   getRepeatListHref,
-  getRepeatPagePath,
   proceedToItemOrList
 } from '../helpers/multi-page-repeat.js'
 
 /**
- * Asks further questions for an item in a RepeatPageController list, so one
- * item can span several pages. Answers are saved into the item, never top-level
- * state, so they are submitted, removed and summarised with it.
- *
- * YAML usage, following the repeat page:
- *   - path: /vehicle-details
- *     controller: RepeatItemPageController
- *     config:
- *       repeatPage: /vehicles
- *
- * See src/server/common/helpers/multi-page-repeat.js.
+ * Asks further questions for an item in a RepeatPageController list and saves
+ * the answers into that item. See docs/MULTI-PAGE-REPEATERS.md.
  */
 export default class RepeatItemPageController extends QuestionPageController {
   /**
-   * @param {any} model - The form model
-   * @param {any} pageDef - The page definition
+   * @param {any} model
+   * @param {any} pageDef
    */
   constructor(model, pageDef) {
     super(model, pageDef)
-    const repeatPageDef = resolveRepeatPageDef(model.def, pageDef.path)
+    const { repeatPage: repeatPagePath } = model.def.metadata.pageConfig[pageDef.path]
+    const repeatPageDef = model.def.pages.find(({ path }) => path === repeatPagePath)
+    const { name, title } = repeatPageDef.repeat.options
 
-    this.repeatPagePath = repeatPageDef.path
+    this.repeatPagePath = repeatPagePath
     this.repeat = repeatPageDef.repeat
-    // Item pages are only asked when their repeat page is.
-    this.condition ??= repeatPageDef.condition ? model.conditions[repeatPageDef.condition] : undefined
+    this.condition = repeatPageDef.condition ? model.conditions[repeatPageDef.condition] : undefined
+    this.itemSchema = this.collection.stateSchema
 
     // Answers live in list items, so the journey's state checks must not expect
-    // them at the top level. The last item page is behind every item page in the
-    // walk, so it requires every item to be complete before later pages.
-    const itemPageDefs = getRepeatItemPageDefs(model.def, repeatPageDef.path)
-    const { name } = this.repeat.options
-    this.collection.stateSchema =
-      itemPageDefs.at(-1)?.path === pageDef.path
-        ? Joi.object({
-            [name]: Joi.array().custom((list, helpers) => {
-              const incompleteIndex = helpers.original.findIndex((item) =>
-                findIncompleteItemPage(this.repeatPage, item)
-              )
-              return incompleteIndex === -1
-                ? list
-                : helpers.message({
-                    custom: `Complete ${this.repeat.options.title.toLowerCase()} ${incompleteIndex + 1}`
-                  })
-            })
+    // them at the top level. The journey reaches the last item page after every
+    // other page of the repeater, so it holds the check that every item is finished.
+    const isLastItemPage = getRepeatItemPageDefs(model.def, repeatPagePath).at(-1)?.path === pageDef.path
+    this.collection.stateSchema = isLastItemPage
+      ? Joi.object({
+          [name]: Joi.array().custom((list, helpers) => {
+            const unfinishedIndex = helpers.original.findIndex((item) => findIncompleteItemPage(this.repeatPage, item))
+            return unfinishedIndex === -1
+              ? list
+              : helpers.message({ custom: `Complete ${title.toLowerCase()} ${unfinishedIndex + 1}` })
           })
-        : Joi.object()
+        })
+      : Joi.object()
+
+    // Runs once the model has all its pages, before any request.
+    queueMicrotask(() => enableItemPageAnswers(this.repeatPage))
   }
 
   /**
@@ -68,38 +57,18 @@ export default class RepeatItemPageController extends QuestionPageController {
     return /** @type {any} */ (this.model.pageMap.get(this.repeatPagePath))
   }
 
-  /**
-   * @param {Record<string, any>} state
-   * @returns {Record<string, any>[]}
-   */
-  getListFromState(state) {
-    const list = state[this.repeat.options.name]
-    return Array.isArray(list) ? list : []
-  }
-
-  /**
-   * @param {Record<string, any>[]} list
-   * @param {string} [itemId]
-   */
-  getItemFromList(list, itemId) {
-    return list.find((item) => item.itemId === itemId)
-  }
-
-  /**
-   * @param {any} request
-   * @param {Record<string, any>} state
-   */
   getItem(request, state) {
-    return this.getItemFromList(this.getListFromState(state), this.getItemId(request))
+    const { repeatPage } = this
+    return repeatPage.getItemFromList(repeatPage.getListFromState(state), this.getItemId(request))
   }
 
   /**
-   * Whether an item has an answer for each required question on this page.
-   * Answers were validated when saved.
+   * An item is complete for this page when its answers pass the page's own
+   * checks, which need every question to have been saved.
    * @param {Record<string, unknown>} item
    */
   isItemComplete(item) {
-    return getRequiredFields(this.collection.fields).every((field) => field.getFormValueFromState(item) !== undefined)
+    return !this.itemSchema.validate(item, { allowUnknown: true }).error
   }
 
   getFormDataFromState(request, state) {
@@ -110,14 +79,7 @@ export default class RepeatItemPageController extends QuestionPageController {
     }
   }
 
-  /**
-   * @param {FormContextRequest} request
-   * @param {FormSubmissionState} state
-   * @param {FormPayload} payload
-   * @returns {FormState}
-   */
   getStateFromValidForm(request, state, payload) {
-    const list = this.getListFromState(state)
     const item = this.getItem(request, state)
     if (!item) {
       // Handlers send requests for a missing item back to the list.
@@ -125,14 +87,15 @@ export default class RepeatItemPageController extends QuestionPageController {
     }
 
     const answers = this.collection.getStateFromValidForm(payload)
-    const updatedList = list.map((listItem) => (listItem === item ? { ...item, ...answers } : listItem))
-    // The engine's state types do not describe repeat lists.
-    return /** @type {FormState} */ (/** @type {unknown} */ ({ [this.repeat.options.name]: updatedList }))
+    const list = this.repeatPage.getListFromState(state)
+    return /** @type {any} */ ({
+      [this.repeat.options.name]: list.map((listItem) => (listItem === item ? { ...item, ...answers } : listItem))
+    })
   }
 
   getViewModel(request, context, translator) {
     const viewModel = super.getViewModel(request, context, translator)
-    const list = this.getListFromState(context.state)
+    const list = this.repeatPage.getListFromState(context.state)
     const itemId = this.getItemId(request)
     const itemCaption = `${this.repeat.options.title} ${list.findIndex((item) => item.itemId === itemId) + 1}`
     const itemViewModel = {
@@ -145,9 +108,6 @@ export default class RepeatItemPageController extends QuestionPageController {
       : itemViewModel
   }
 
-  /**
-   * Back to the item's previous page, or wherever the user came from to change an answer.
-   */
   getBackLink(request) {
     const { returnUrl } = request.query
     if (returnUrl) {
@@ -163,21 +123,11 @@ export default class RepeatItemPageController extends QuestionPageController {
 
   makeGetRouteHandler() {
     const handler = super.makeGetRouteHandler()
-    /**
-     * @param {FormRequest} request
-     * @param {FormContext} context
-     * @param {FormResponseToolkit} h
-     */
     return async (request, context, h) =>
       this.getItem(request, context.state) ? handler(request, context, h) : this.proceedToList(request, h)
   }
 
   makePostRouteHandler() {
-    /**
-     * @param {FormRequestPayload} request
-     * @param {FormContext} context
-     * @param {FormResponseToolkit} h
-     */
     return async (request, context, h) => {
       if (!this.getItem(request, context.state)) {
         return this.proceedToList(request, h)
@@ -189,65 +139,8 @@ export default class RepeatItemPageController extends QuestionPageController {
     }
   }
 
-  /**
-   * The list adds a first item when empty, so it is the entry point for a missing item.
-   */
+  // The list adds a first item when empty, so it is where a missing item is sent.
   proceedToList(request, h) {
     return proceed({ method: request.method, query: {} }, h, getRepeatListHref(this.repeatPage, request))
   }
 }
-
-/**
- * Required fields, including the required parts of compound fields.
- * @param {any[]} fields
- * @returns {any[]}
- */
-function getRequiredFields(fields) {
-  return fields
-    .filter((field) => field.options?.required !== false)
-    .flatMap((field) => (field.collection ? getRequiredFields(field.collection.fields) : [field]))
-}
-
-/**
- * Item pages must directly follow their repeat page: the journey walk reaches
- * them from it and its list summary continues after the last of them.
- * @param {any} def - The form definition
- * @param {string} path - The item page path
- */
-function resolveRepeatPageDef(def, path) {
-  const repeatPagePath = getRepeatPagePath(def, path)
-  const pageIndex = def.pages.findIndex((page) => page.path === path)
-  const repeatPageIndex = def.pages.findIndex((page) => page.path === repeatPagePath)
-  const repeatPageDef = def.pages[repeatPageIndex]
-
-  if (repeatPageDef?.controller !== 'RepeatPageController') {
-    throw configError(path, 'config.repeatPage must be the path of a RepeatPageController page')
-  }
-
-  const pagesBetween = def.pages.slice(repeatPageIndex + 1, pageIndex)
-  if (
-    repeatPageIndex > pageIndex ||
-    pagesBetween.some((page) => getRepeatPagePath(def, page.path) !== repeatPagePath)
-  ) {
-    throw configError(path, `item pages must directly follow their repeat page ${repeatPagePath}`)
-  }
-
-  return repeatPageDef
-}
-
-/**
- * @param {string} path
- * @param {string} detail
- */
-function configError(path, detail) {
-  return new SystemError({
-    message: `Invalid RepeatItemPageController config for ${path}: ${detail}`,
-    source: 'RepeatItemPageController',
-    reason: 'repeat_item_page_config_invalid',
-    status: 500
-  })
-}
-
-/**
- * @import { FormContext, FormContextRequest, FormPayload, FormRequest, FormRequestPayload, FormResponseToolkit, FormState, FormSubmissionState } from '@defra/forms-engine-plugin/types'
- */

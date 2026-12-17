@@ -101,17 +101,18 @@ function saveInputs(context, inputs, repeatName, itemId) {
 
 /**
  * The state a page's answers are saved in: a repeat item, or top-level state.
- * RepeatItemPageController saves into the same list items as its repeat page.
+ * Item pages save into the same list items as their repeat page.
  * @param {any} page
  * @param {FormContext} context
  * @param {string | undefined} itemId
  * @returns {{ repeatName?: string, state?: Record<string, unknown> }}
  */
 function getAnswerState(page, context, itemId) {
-  if (page instanceof RepeatPageController || 'repeatPagePath' in page) {
+  const repeatPage = page instanceof RepeatPageController ? page : page.repeatPage
+  if (repeatPage) {
     return {
-      repeatName: page.repeat.options.name,
-      state: page.getItemFromList(page.getListFromState(context.state), itemId)
+      repeatName: repeatPage.repeat.options.name,
+      state: repeatPage.getItemFromList(repeatPage.getListFromState(context.state), itemId)
     }
   }
   return { state: /** @type {Record<string, unknown>} */ (context.state) }

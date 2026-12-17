@@ -51,25 +51,45 @@ pages:
 
 ### Rules
 
-- `config.repeatPage` must be the path of a `RepeatPageController` page.
-- Item pages must follow their repeat page, with no other pages in between apart from item pages for the same repeater.
-- Component names must be unique across the repeat page and its item pages, because they share one list item.
-- Item pages have no conditions of their own. They are shown whenever their repeat page is shown.
+A page is an item page when it has `config.repeatPage`. The form fails to load with a configuration error if any of
+these rules is broken:
 
-The form fails to load with a configuration error if the first two rules are broken.
+- `config.repeatPage` must be the path of a `RepeatPageController` page.
+- Item pages must directly follow their repeat page, with no other pages in between apart from item pages for the same
+  repeater.
+- Item pages cannot have a `condition`. They are shown whenever their repeat page is shown, so put the condition on the
+  repeat page.
+- An item page must have at least one question.
+- An item page must have the same `section` as its repeat page.
+- Component names must be unique across the repeat page and its item pages, because they share one list item.
+
+### Limits
+
+- `RepeatItemPageController` asks ordinary questions. File upload and payment components need their own page
+  controller, so an item page that uploads files needs an item page controller built for it.
+- Conditions elsewhere in the form cannot use an item's answers. This is also true of a standard repeater.
+- The grant's GAS schema must list the answers from every item page, as each item is submitted as one object.
+- Adding item pages to a repeater that is already live makes saved items **Incomplete** until the user answers the new
+  pages.
 
 ## Journey behaviour
 
-- After the user saves any page of an item, they go to that item's first unanswered page. If every page is answered,
+- After the user saves any page of an item, they go to that item's first unfinished page. If every page is finished,
   they go to the list of added items.
+- A page is finished for an item when every question on it has been saved and the answers are still valid. A page with
+  only optional questions is finished once the user has continued past it.
+- Saving an earlier page of an item again keeps the answers from its other pages.
+- Back on an item page goes to the item's previous page. When the user came from the list to change an answer, Back
+  and Continue return to the list.
 - The list shows a card per item with all its answers. Each answer has a Change link to the page that asks it.
-- Items with unanswered required questions are tagged **Incomplete** and have a Continue link. The user cannot continue
-  past the list until every item is complete or removed.
-- Item pages are skipped when moving on from the list, and a user cannot reach later pages while an item is incomplete.
+- Items with an unfinished page are tagged **Incomplete** and have a Continue link. The user cannot continue past the
+  list until every item is complete or removed.
+- Item pages are skipped when moving on from the list. Check answers and later pages send the user to the list while an
+  item is incomplete.
+- An item page opened for an item that does not exist, such as one that was removed, sends the user to the list.
 - Check answers and print pages show each item's answers from every page in one card.
 - In a task list, the repeater's task is complete only when every item is complete. Item pages do not appear as tasks of
   their own.
-- Saving and returning part-way through an item brings the user back to the list, not to the page they left.
 
 ## Examples
 

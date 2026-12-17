@@ -7,17 +7,16 @@ import { buildRepeatItemRow, getRepeatItemContext } from './repeat-item-rows.js'
 import { getNumberFieldInputs } from './state/persist-formatting.js'
 
 /**
- * Multi-page repeaters: a RepeatPageController page owns the list (name, title,
- * limits, list summary and removal) and asks the first questions for an item.
- * Pages using RepeatItemPageController with `config.repeatPage` set to that
- * page's path ask the rest, saving their answers into the same list item.
- * Item pages follow their repeat page in the form definition.
+ * Multi-page repeaters: a RepeatPageController page owns the list and asks the
+ * first questions for an item. The item pages that follow it, each with
+ * `config.repeatPage` set to its path, save their answers into the same item.
  */
-export const REPEAT_ITEM_PAGE_CONTROLLER = 'RepeatItemPageController'
 
 const CONTINUE_ACTION = 'continue'
 const LINK_CLASSES = 'govuk-link--no-visited-state'
 const decoratedPages = new WeakSet()
+const pagesWithItemAnswers = new WeakSet()
+const getCardId = (index) => `item-${index + 1}`
 
 /**
  * @param {{ metadata?: Record<string, any> }} definition
@@ -29,18 +28,16 @@ export function getRepeatPagePath(definition, path) {
 }
 
 /**
- * @param {{ pages: { path: string, controller?: string }[], metadata?: Record<string, any> }} definition
+ * @param {{ pages: { path: string }[], metadata?: Record<string, any> }} definition
  * @param {string} repeatPagePath
  */
 export function getRepeatItemPageDefs(definition, repeatPagePath) {
-  return definition.pages.filter(
-    (page) =>
-      page.controller === REPEAT_ITEM_PAGE_CONTROLLER && getRepeatPagePath(definition, page.path) === repeatPagePath
-  )
+  return definition.pages.filter((page) => getRepeatPagePath(definition, page.path) === repeatPagePath)
 }
 
 /**
- * Duck-typed so modules that RepeatItemPageController depends on can recognise it.
+ * Duck-typed so any controller that saves into a repeat item counts, and so the
+ * modules those controllers depend on can recognise them.
  * @param {unknown} page
  * @returns {page is RepeatItemPage}
  */
@@ -77,6 +74,45 @@ export function getRepeatItemFields(repeatPage) {
  */
 export function findIncompleteItemPage(repeatPage, item) {
   return getRepeatItemPages(repeatPage).find((page) => !page.isItemComplete(item))
+}
+
+/**
+ * Lets a repeat page's items hold their item page answers. Applied when the
+ * model is built: the engine works out the state to save before the request
+ * pipeline runs.
+ * @param {RepeatPageController} repeatPage
+ */
+export function enableItemPageAnswers(repeatPage) {
+  if (pagesWithItemAnswers.has(repeatPage)) {
+    return
+  }
+  pagesWithItemAnswers.add(repeatPage)
+
+  const { name } = repeatPage.repeat.options
+  const { stateSchema } = repeatPage.collection
+  repeatPage.collection.stateSchema = stateSchema.keys({
+    [name]: stateSchema.extract(name).prefs({ allowUnknown: true })
+  })
+
+  const { getStateFromValidForm } = repeatPage
+  repeatPage.getStateFromValidForm = function (request, state, payload) {
+    const update = getStateFromValidForm.call(this, request, state, payload)
+    const savedItem = this.getItemFromList(this.getListFromState(state), this.getItemId(request))
+    if (!savedItem) {
+      return update
+    }
+
+    // The engine replaces a saved item with this page's answers.
+    const itemPageAnswers = Object.fromEntries(
+      getRepeatItemPages(this)
+        .flatMap((page) => page.collection.keys)
+        .filter((key) => key in savedItem)
+        .map((key) => [key, savedItem[key]])
+    )
+    return {
+      [name]: update[name].map((item) => (item.itemId === savedItem.itemId ? { ...itemPageAnswers, ...item } : item))
+    }
+  }
 }
 
 /**
@@ -122,13 +158,14 @@ export function proceedToItemOrList(repeatPage, request, context, h) {
  */
 export function mergeRepeatItemPageDefs(definition) {
   const pages = definition.pages ?? []
-  if (!pages.some((page) => page.controller === REPEAT_ITEM_PAGE_CONTROLLER)) {
+  const isItemPage = (page) => Boolean(getRepeatPagePath(definition, page.path))
+  if (!pages.some(isItemPage)) {
     return definition
   }
   return {
     ...definition,
     pages: pages
-      .filter((page) => page.controller !== REPEAT_ITEM_PAGE_CONTROLLER)
+      .filter((page) => !isItemPage(page))
       .map((page) => {
         const itemPages = getRepeatItemPageDefs({ ...definition, pages }, page.path)
         return itemPages.length
@@ -153,12 +190,6 @@ export function enableMultiPageRepeat(formRequest) {
   if (!(page instanceof RepeatPageController) || decoratedPages.has(page) || !getRepeatItemPages(page).length) {
     return
   }
-
-  // Items also hold item page answers. Allow them when the repeat page checks its
-  // list, while still checking its own answers.
-  const { name } = page.repeat.options
-  const { stateSchema } = page.collection
-  page.collection.stateSchema = stateSchema.keys({ [name]: stateSchema.extract(name).prefs({ allowUnknown: true }) })
 
   const { makePostRouteHandler, getListSummaryViewModel, makePostListSummaryRouteHandler } = page
 
@@ -189,7 +220,9 @@ export function enableMultiPageRepeat(formRequest) {
 
       if (incompleteIndex !== -1) {
         const itemName = `${this.repeat.options.title.toLowerCase()} ${incompleteIndex + 1}`
-        context.errors = [{ path: [], href: '', name: '', text: `Complete or remove ${itemName}` }]
+        context.errors = [
+          { path: [], href: `#${getCardId(incompleteIndex)}`, name: '', text: `Complete or remove ${itemName}` }
+        ]
         const translator = this.getTranslator(request)
         return h.view(this.listSummaryViewName, {
           ...this.getListSummaryViewModel(request, context, list, translator),
@@ -215,7 +248,7 @@ export function enableMultiPageRepeat(formRequest) {
  * @param {FormContext} context
  * @param {RepeatItemState} itemState
  * @param {number} index
- * @param {SummaryListRow} [engineRow] - The engine's row for the item, holding its Remove action
+ * @param {SummaryListRow} [engineRow] - The engine's row for the item, holding its Remove link
  * @returns {SummaryCard}
  */
 function buildItemCard(repeatPage, request, context, itemState, index, engineRow) {
@@ -230,38 +263,28 @@ function buildItemCard(repeatPage, request, context, itemState, index, engineRow
     return { card: { title: { text: itemTitle } }, rows: answers.map(({ row }) => row) }
   }
 
+  // GOV.UK summary cards add the card title to the hidden text of every link in the card.
   const changeRows = answers.map(({ page, row }) => ({
     ...row,
     actions: {
       items: [
-        {
-          href: getItemHref(page),
-          text: 'Change',
-          visuallyHiddenText: `${row.key?.text} for ${itemTitle}`,
-          classes: LINK_CLASSES
-        }
+        { href: getItemHref(page), text: 'Change', visuallyHiddenText: row.key.text ?? '', classes: LINK_CLASSES }
       ]
     }
   }))
-  const removeActions = engineRow?.actions?.items.filter(({ text }) => text === 'Remove') ?? []
+  const removeActions = (engineRow?.actions?.items ?? [])
+    .filter(({ href }) => href.includes('/confirm-delete'))
+    .map(({ visuallyHiddenText, ...action }) => action)
 
   return {
     card: {
+      attributes: { id: getCardId(index) },
       title: incompletePage
         ? { html: `${escapeText(itemTitle)} <strong class="govuk-tag ${TagClasses.YELLOW}">Incomplete</strong>` }
         : { text: itemTitle },
       actions: {
         items: [
-          ...(incompletePage
-            ? [
-                {
-                  href: getItemHref(incompletePage),
-                  text: 'Continue',
-                  visuallyHiddenText: itemTitle,
-                  classes: LINK_CLASSES
-                }
-              ]
-            : []),
+          ...(incompletePage ? [{ href: getItemHref(incompletePage), text: 'Continue', classes: LINK_CLASSES }] : []),
           ...removeActions
         ]
       }
@@ -290,7 +313,7 @@ function buildItemAnswers(repeatPage, context, itemState) {
  *   isItemComplete: (item: Record<string, unknown>) => boolean,
  *   getNextPath: (context: FormContext) => string | undefined
  * }} RepeatItemPage
- * @typedef {SummaryList & { card: { title: { text?: string, html?: string }, actions?: { items: object[] } } }} SummaryCard
+ * @typedef {SummaryList & { card: { attributes?: { id: string }, title: { text?: string, html?: string }, actions?: { items: object[] } } }} SummaryCard
  * @import { AnyFormRequest, FormContext, FormContextRequest, FormResponseToolkit, RepeatItemState, SummaryList, SummaryListRow } from '@defra/forms-engine-plugin/types'
  * @import { PageControllerClass } from '@defra/forms-engine-plugin/engine/pageControllers/helpers/pages.js'
  * @import { Field } from '@defra/forms-engine-plugin/engine/components/helpers/components.js'

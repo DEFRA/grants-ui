@@ -6,9 +6,19 @@ import { enforcePagePermission } from './permissions/enforce-page-permission.js'
 import { formsStatusRedirect } from './redirects/forms-status-redirect.js'
 import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
 import { enableRepeatPageItemNames } from '../helpers/repeat-page-item-names.js'
+import { enableRepeatNumberFormatting } from '../helpers/repeat-page-number-formatting.js'
+import { enableMultiPageRepeat } from '../helpers/multi-page-repeat.js'
 
 vi.mock('../helpers/repeat-page-item-names.js', () => ({
   enableRepeatPageItemNames: vi.fn()
+}))
+
+vi.mock('../helpers/repeat-page-number-formatting.js', () => ({
+  enableRepeatNumberFormatting: vi.fn()
+}))
+
+vi.mock('../helpers/multi-page-repeat.js', () => ({
+  enableMultiPageRepeat: vi.fn()
 }))
 
 vi.mock('~/src/server/task-list/repeat-task-context.js', () => ({
@@ -128,5 +138,17 @@ describe('formsRequestPipeline', () => {
     expect(enableRepeatPageItemNames).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
     expect(enforcePagePermission).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
     expect(result).toBe(h.continue)
+  })
+
+  test('adds item page behaviour to a repeat page after its other additions, which it wraps', async () => {
+    vi.mocked(formsStatusRedirect).mockResolvedValue(h.continue)
+    vi.mocked(enforcePagePermission).mockResolvedValue(h.continue)
+
+    await formsRequestPipeline(request, h, context)
+
+    expect(enableMultiPageRepeat).toHaveBeenCalledExactlyOnceWith(request)
+    expect(enableRepeatPageItemNames).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
+    expect(enableRepeatNumberFormatting).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
+    expect(enableRepeatTaskContext).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
   })
 })
