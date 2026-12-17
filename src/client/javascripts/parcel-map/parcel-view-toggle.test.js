@@ -628,6 +628,28 @@ describe('parcel map and list views', () => {
     expect(radio(PARCEL_A).closest('.parcel-list-item').hidden).toBe(false)
   })
 
+  it('keeps the last list page when browser Back changes the URL while the map is open', () => {
+    window.history.replaceState(null, '', '/select-land-parcel?origin=confirm-land-and-actions')
+    setup({
+      showParcelList: true,
+      parcelRange: { first: 1, last: 2, total: 2 },
+      parcelPagination: { pageSize: 1 }
+    })
+    document.querySelector('.govuk-pagination__next a').click()
+    radio(PARCEL_B).click()
+    clickToggle()
+
+    window.history.replaceState(null, '', '/select-land-parcel?origin=confirm-land-and-actions&parcelPage=1')
+    window.dispatchEvent(new window.PopStateEvent('popstate'))
+
+    expect(list().hidden).toBe(true)
+    expect(window.location.search).toBe('?origin=confirm-land-and-actions')
+    clickToggle()
+    expect(window.location.search).toBe('?origin=confirm-land-and-actions&parcelPage=2')
+    expect(radio(PARCEL_B).closest('.parcel-list-item').hidden).toBe(false)
+    expect(submittedIds()).toEqual([PARCEL_B])
+  })
+
   it('restores the selection when loading a paginated URL in the same tab and clears it on submit', () => {
     const options = {
       showParcelList: true,

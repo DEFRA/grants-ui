@@ -53,7 +53,16 @@ const submitSearch = () =>
   document.getElementById('parcel-search-form').dispatchEvent(new Event('submit', { cancelable: true }))
 
 describe('land parcel search', () => {
+  // Each setup initialises a page; remove its window listeners so an earlier
+  // page's popstate handling cannot change the URL in a later test.
+  let windowListeners
   beforeEach(() => {
+    windowListeners = []
+    const addEventListener = window.addEventListener.bind(window)
+    vi.spyOn(window, 'addEventListener').mockImplementation((...args) => {
+      windowListeners.push(args)
+      addEventListener(...args)
+    })
     vi.useFakeTimers()
     window.history.replaceState(null, '', '/select-land-parcel')
     window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, 'list')
@@ -61,6 +70,7 @@ describe('land parcel search', () => {
     global.fetch = vi.fn()
   })
   afterEach(() => {
+    windowListeners.forEach((args) => window.removeEventListener(...args))
     window.history.replaceState(null, '', '/')
     window.localStorage.clear()
     vi.clearAllTimers()

@@ -211,12 +211,14 @@ export function initParcelListPagination(list, focusedInput, onRender) {
     range.focus()
   })
   window.addEventListener('popstate', () => {
+    if (isMap) {
+      replaceUrlPage(null)
+      return
+    }
     const destination = pageFromUrl(lastPage, defaultPage)
     if (destination !== page) {
       renderPage(destination)
-      if (!isMap) {
-        range.focus()
-      }
+      range.focus()
     }
   })
 
