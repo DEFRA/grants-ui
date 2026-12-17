@@ -537,7 +537,7 @@ describe('auth router - /auth/sign-in-oidc', () => {
     const server = await buildServer({ credentials: bellCredentials() })
     try {
       const response = await server.inject({
-        url: '/auth/sign-in-oidc?error=server_error&error_description=AADB2C%3a+Sorry%2c+an+error+occurred!%0d%0aCorrelation+ID%3a+abc-123'
+        url: '/auth/sign-in-oidc?error=server_error&error_description=AADB2C%3a+Sorry%2c+an+error+occurred!%0d%0aCorrelation+ID%3a+0b5c6f1e-2d3a-4b8c-9e7f-1a2b3c4d5e6f%0d%0aTimestamp%3a+2026-12-17'
       })
 
       expect(response.statusCode).toBe(503)
@@ -548,9 +548,28 @@ describe('auth router - /auth/sign-in-oidc', () => {
       expect(log).toHaveBeenCalledWith(
         LogCodes.AUTH.SIGN_IN_FAILURE,
         expect.objectContaining({
-          errorMessage: 'Defra ID returned server_error: AADB2C: Sorry, an error occurred!\r\nCorrelation ID: abc-123',
-          step: 'defra_id_callback_error'
+          errorMessage: 'Defra ID returned server_error',
+          step: 'defra_id_callback_error',
+          correlationId: '0b5c6f1e-2d3a-4b8c-9e7f-1a2b3c4d5e6f'
         }),
+        expect.anything()
+      )
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('logs an unrecognised error code and malformed correlation ID as unknown', async () => {
+    const server = await buildServer({ credentials: bellCredentials() })
+    try {
+      const response = await server.inject({
+        url: '/auth/sign-in-oidc?error=%0d%0aforged&error_description=Correlation+ID%3a+%0d%0aforged'
+      })
+
+      expect(response.statusCode).toBe(503)
+      expect(log).toHaveBeenCalledWith(
+        LogCodes.AUTH.SIGN_IN_FAILURE,
+        expect.objectContaining({ errorMessage: 'Defra ID returned unknown', correlationId: undefined }),
         expect.anything()
       )
     } finally {

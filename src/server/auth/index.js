@@ -19,8 +19,29 @@ import { allowFormActionTo } from '~/src/plugins/content-security-policy.js'
 import { getOidcConfig } from '~/src/server/auth/get-oidc-config.js'
 import { clearAccountBarNames } from '../common/services/consolidated-view/account-bar-names.js'
 import { statusCodes } from '~/src/server/common/constants/status-codes.js'
+import { logHandledError } from '~/src/server/common/helpers/logging/handled-error.js'
 
 const UNKNOWN_USER = 'unknown'
+
+// OAuth 2.0 and OpenID Connect authorisation error codes; anything else is logged as unknown.
+const OAUTH_ERROR_CODES = new Set([
+  'invalid_request',
+  'unauthorized_client',
+  'unsupported_response_type',
+  'invalid_scope',
+  'server_error',
+  'temporarily_unavailable',
+  'interaction_required',
+  'login_required',
+  'account_selection_required',
+  'consent_required',
+  'invalid_request_uri',
+  'invalid_request_object',
+  'request_not_supported',
+  'request_uri_not_supported',
+  'registration_not_supported'
+])
+const CORRELATION_ID_PATTERN = /Correlation ID:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
 const USER_AGENT = 'user-agent'
 const HTTP_FOUND = 302
 
@@ -416,15 +437,14 @@ function handleProviderError(request, h) {
     return h.continue
   }
 
-  log(
-    LogCodes.AUTH.SIGN_IN_FAILURE,
-    {
-      userId: UNKNOWN_USER,
-      errorMessage: `Defra ID returned ${error}: ${errorDescription ?? 'no description'}`,
-      step: 'defra_id_callback_error'
-    },
-    request
-  )
+  // The callback is unauthenticated, so log only a known code and a well-formed correlation ID.
+  const errorCode = typeof error === 'string' && OAUTH_ERROR_CODES.has(error) ? error : 'unknown'
+  const correlationId =
+    typeof errorDescription === 'string' ? errorDescription.match(CORRELATION_ID_PATTERN)?.[1] : undefined
+  logHandledError(`Defra ID returned ${errorCode}`, request, {
+    fallbackCode: LogCodes.AUTH.SIGN_IN_FAILURE,
+    fallbackDetails: { userId: UNKNOWN_USER, step: 'defra_id_callback_error', correlationId }
+  })
 
   return h.view('sign-in-error').code(statusCodes.serviceUnavailable).takeover()
 }
