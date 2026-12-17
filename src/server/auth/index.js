@@ -440,7 +440,7 @@ function handleProviderError(request, h) {
   // The callback is unauthenticated, so log only a known code and a well-formed correlation ID.
   const errorCode = typeof error === 'string' && OAUTH_ERROR_CODES.has(error) ? error : 'unknown'
   const correlationId =
-    typeof errorDescription === 'string' ? errorDescription.match(CORRELATION_ID_PATTERN)?.[1] : undefined
+    typeof errorDescription === 'string' ? CORRELATION_ID_PATTERN.exec(errorDescription)?.[1] : undefined
   logHandledError(`Defra ID returned ${errorCode}`, request, {
     fallbackCode: LogCodes.AUTH.SIGN_IN_FAILURE,
     fallbackDetails: { userId: UNKNOWN_USER, step: 'defra_id_callback_error', correlationId }
