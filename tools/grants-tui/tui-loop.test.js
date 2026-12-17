@@ -48,12 +48,13 @@ vi.mock('./worktrees.js', () => ({
 
 vi.mock('./tui.js', async (importOriginal) => {
   /** @type {typeof import('./tui.js')} */
-  const { truncateVisible, visibleLen } = await importOriginal()
+  const { statusLineWidth, truncateVisible, visibleLen } = await importOriginal()
   return {
     promptText: vi.fn(),
     radioMenu: vi.fn(),
     toggleMenu: vi.fn(),
     setRuntimeStatusLine: vi.fn(),
+    statusLineWidth,
     truncateVisible,
     visibleLen
   }
@@ -354,7 +355,7 @@ test.each([
   vi.mocked(canCopyEnv).mockReturnValueOnce(true)
   vi.mocked(loadState).mockReturnValueOnce(emptyState())
   vi.mocked(radioMenu).mockResolvedValueOnce(choice)
-  expect(await offerEnvCopy(false, '/second')).toBe('')
+  expect(await offerEnvCopy(false, '/second')).toEqual({ status: '', brief: '' })
   expect(radioMenu).toHaveBeenCalledWith(expect.any(Array), 'Copy your .env into second?', expect.any(Object))
   expect(copyEnv).toHaveBeenCalledTimes(copies ? 1 : 0)
   expect(saveAlwaysCopyEnv).toHaveBeenCalledTimes(remembers ? 1 : 0)
@@ -376,7 +377,10 @@ test('a failed always preference save warns after copying the .env', async () =>
   vi.mocked(radioMenu).mockResolvedValueOnce('always')
   vi.mocked(saveAlwaysCopyEnv).mockReturnValueOnce(false)
 
-  expect(await offerEnvCopy(false, '/second')).toBe(`${YELLOW}⚠${RESET_COLOR}  Copied .env; could not save always`)
+  expect(await offerEnvCopy(false, '/second')).toEqual({
+    status: `${YELLOW}⚠${RESET_COLOR}  Copied .env; could not save always`,
+    brief: `${YELLOW}⚠${RESET_COLOR}  always not saved`
+  })
   expect(copyEnv).toHaveBeenCalledWith('/second')
   expect(vi.mocked(copyEnv).mock.invocationCallOrder[0]).toBeLessThan(
     vi.mocked(saveAlwaysCopyEnv).mock.invocationCallOrder[0]
@@ -399,7 +403,7 @@ test.each([
   onTestFinished(() => {
     vi.mocked(canCopyEnv).mockReturnValue(false)
   })
-  expect(await offerEnvCopy(dryRun, '/second')).toBe('')
+  expect(await offerEnvCopy(dryRun, '/second')).toEqual({ status: '', brief: '' })
   expect(radioMenu).not.toHaveBeenCalled()
   expect(copyEnv).not.toHaveBeenCalled()
 })
@@ -419,15 +423,17 @@ async function failedEnvCopy(error = copyFailure) {
   vi.mocked(copyEnv).mockImplementationOnce(() => {
     throw error
   })
-  const status = await offerEnvCopy(false, '/TGC-1981-tui-worktree-switch')
-  if (status === null) {
+  const notice = await offerEnvCopy(false, '/TGC-1981-tui-worktree-switch')
+  if (notice === null) {
     throw new Error('Expected an .env copy failure, not cancellation')
   }
-  return status
+  return notice
 }
 
 test('a failed .env copy reports its error code and does not save the always preference', async () => {
-  expect(stripVTControlCharacters(await failedEnvCopy())).toBe('✖  Could not copy .env (EACCES)')
+  const { status, brief } = await failedEnvCopy()
+  expect(stripVTControlCharacters(status)).toBe('✖  Could not copy .env (EACCES)')
+  expect(stripVTControlCharacters(brief)).toBe('✖  .env (EACCES)')
   expect(saveAlwaysCopyEnv).not.toHaveBeenCalled()
 })
 
@@ -435,14 +441,14 @@ test('the worktree status shows only the .env status when no switch ran', () => 
   const previousRun = { code: 0, label: 'Previous action', logPath: '/tmp/previous.log' }
   vi.mocked(getLastRun).mockReturnValueOnce(previousRun)
 
-  expect(worktreePickStatus('Could not copy .env', previousRun)).toBe('Could not copy .env')
+  expect(worktreePickStatus({ status: 'Could not copy .env', brief: '.env' }, previousRun)).toBe('Could not copy .env')
 })
 
 test('the worktree status shows the action status alone when there is no .env warning', () => {
   const completed = { code: 0, label: 'Switching grants-ui', logPath: '/tmp/switch.log' }
   vi.mocked(getLastRun).mockReturnValueOnce(completed)
 
-  expect(worktreePickStatus('', null)).toBe(actionStatus(completed))
+  expect(worktreePickStatus({ status: '', brief: '' }, null)).toBe(actionStatus(completed))
 })
 
 test('the worktree status reports when the switch could not start', () => {
@@ -453,37 +459,68 @@ test('the worktree status reports when the switch could not start', () => {
     error: 'permission denied'
   })
 
-  expect(stripVTControlCharacters(worktreePickStatus('', null))).toBe('✖  Could not run action: permission denied')
+  expect(stripVTControlCharacters(worktreePickStatus({ status: '', brief: '' }, null))).toBe(
+    '✖  Could not run action: permission denied'
+  )
+})
+
+const switchOutcomes = /** @type {const} */ ([
+  [0, 'completed'],
+  [1, 'failed (exit 1)'],
+  [130, 'cancelled (exit 130)']
+])
+
+/**
+ * The status line as the main menu shows it: indented two columns and truncated to columns - 1.
+ * @param {number} columns
+ * @param {import('./tui-loop.js').EnvNotice} notice
+ * @param {number} code
+ */
+function shownPickStatus(columns, notice, code) {
+  const previous = process.stdout.columns
+  process.stdout.columns = columns
+  onTestFinished(() => {
+    process.stdout.columns = previous
+  })
+  vi.mocked(getLastRun).mockReturnValueOnce({
+    code,
+    signal: null,
+    cancelled: code === 130,
+    label: 'Switching grants-ui to TGC-1981-tui-worktree-switch',
+    logPath: '/tmp/switch.log'
+  })
+  return stripVTControlCharacters(truncateVisible(`  ${worktreePickStatus(notice, null)}`, columns - 1))
+}
+
+test.each(
+  [80, 72, 64].flatMap((columns) =>
+    switchOutcomes.map(([code, outcome]) => /** @type {[number, number, string]} */ ([columns, code, outcome]))
+  )
+)('a %i-column status line keeps a failed .env copy and a switch that exited %i', async (columns, code, outcome) => {
+  const shown = shownPickStatus(columns, await failedEnvCopy(), code)
+  expect(shown).toMatch(/✖ {2}(Could not copy )?\.env \(EACCES\)/)
+  expect(shown).toContain(outcome)
+  expect(shown).toContain('l → output')
 })
 
 test.each([
-  [0, 'completed', copyFailure, 'EACCES'],
-  [1, 'failed (exit 1)', copyFailure, 'EACCES'],
-  [130, 'cancelled (exit 130)', new Error('権限外'), '権限外']
-])(
-  'an 80-column status line shows a failed .env copy and a switch that exited %i',
-  async (code, outcome, error, detail) => {
-    const columns = process.stdout.columns
-    process.stdout.columns = 80
-    onTestFinished(() => {
-      process.stdout.columns = columns
-    })
-    const envStatus = await failedEnvCopy(error)
-    vi.mocked(getLastRun).mockReturnValueOnce({
-      code,
-      signal: null,
-      cancelled: code === 130,
-      label: 'Switching grants-ui to TGC-1981-tui-worktree-switch',
-      logPath: '/tmp/switch.log'
-    })
-    const line = worktreePickStatus(envStatus, null)
-    // The main menu indents the status line and truncates it to columns - 1.
-    const shown = stripVTControlCharacters(truncateVisible(`  ${line}`, 79))
-    expect(shown).toContain(`✖  Could not copy .env (${detail})`)
-    expect(shown).toContain(outcome)
-    expect(shown).toContain('l → output')
-  }
-)
+  [80, 0, 'Could not copy .env (EACCES)'],
+  [64, 1, '.env (EACCES)']
+])('a %i-column line after a switch that exited %i names the copy failure as "%s"', async (columns, code, text) => {
+  expect(shownPickStatus(columns, await failedEnvCopy(), code)).toContain(`✖  ${text}  │`)
+})
+
+test('a CJK error message and a failed preference save keep the switch outcome at 64 columns', async () => {
+  expect(shownPickStatus(64, await failedEnvCopy(new Error('権限外')), 130)).toMatch(
+    /\.env \(権限外\).*cancelled \(exit 130\) {2}l → output/
+  )
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce(emptyState())
+  vi.mocked(radioMenu).mockResolvedValueOnce('always')
+  vi.mocked(saveAlwaysCopyEnv).mockReturnValueOnce(false)
+  const notice = /** @type {import('./tui-loop.js').EnvNotice} */ (await offerEnvCopy(false, '/second'))
+  expect(shownPickStatus(64, notice, 130)).toMatch(/⚠ {2}always not saved .*cancelled \(exit 130\) {2}l → output/)
+})
 
 test('example refresh is available only while containers are running', () => {
   expect(buildMainMenuItems(null, false).find((item) => item.key === 'refresh-examples')?.disabled).toBe(true)

@@ -62,6 +62,7 @@ import {
   promptTextWithOptions,
   radioMenu,
   setRuntimeStatusLine,
+  statusLineWidth,
   toggleMenu,
   visibleLen
 } from './tui.js'
@@ -93,14 +94,22 @@ export async function pickWorktree(current) {
 }
 
 /**
+ * @typedef {{ status: string, brief: string }} EnvNotice
+ * `brief` stands in for `status` when the status line is too narrow for both it and the switch outcome.
+ */
+
+/** @type {EnvNotice} */
+const NO_ENV_NOTICE = { status: '', brief: '' }
+
+/**
  * Offer the linked checkout's `.env` to a picked worktree without one, for tools
  * run inside the worktree. Compose reads only the linked checkout's `.env`.
  * @param {boolean} dryRun
  * @param {string} worktree
- * @returns {Promise<string | null>} a status line (possibly empty), or null when cancelled
+ * @returns {Promise<EnvNotice | null>} what to report about the copy, or null when cancelled
  */
 export async function offerEnvCopy(dryRun, worktree) {
-  if (dryRun || !canCopyEnv(worktree)) return ''
+  if (dryRun || !canCopyEnv(worktree)) return NO_ENV_NOTICE
   const choice = loadState()?.alwaysCopyEnv
     ? 'yes'
     : await radioMenu(
@@ -113,34 +122,42 @@ export async function offerEnvCopy(dryRun, worktree) {
         { hint: BACK_HINT }
       )
   if (choice === '__quit__') return null
-  if (choice !== 'yes' && choice !== 'always') return ''
+  if (choice !== 'yes' && choice !== 'always') return NO_ENV_NOTICE
   try {
     copyEnv(worktree)
   } catch (error) {
     // Only the error code: the message names both paths and would crowd the switch outcome off the line.
     const { code, message } = /** @type {NodeJS.ErrnoException} */ (error)
-    return `${RED}✖${RESET_COLOR}  Could not copy .env (${code ?? message})`
+    const icon = `${RED}✖${RESET_COLOR}`
+    return { status: `${icon}  Could not copy .env (${code ?? message})`, brief: `${icon}  .env (${code ?? message})` }
   }
-  return choice === 'always' && !saveAlwaysCopyEnv()
-    ? `${YELLOW}⚠${RESET_COLOR}  Copied .env; could not save always`
-    : ''
+  if (choice !== 'always' || saveAlwaysCopyEnv()) return NO_ENV_NOTICE
+  const icon = `${YELLOW}⚠${RESET_COLOR}`
+  return { status: `${icon}  Copied .env; could not save always`, brief: `${icon}  always not saved` }
 }
 
 /**
- * One status line for a worktree pick: any `.env` warning first, then the switch
- * outcome sized to fit the rest of the line.
- * @param {string} envStatus
+ * One status line for a worktree pick: any `.env` notice first, then the switch
+ * outcome sized to fit the rest of the line. A line too narrow for the full notice
+ * uses its brief form so the switch outcome stays visible.
+ * @param {EnvNotice} env
  * @param {ReturnType<typeof getLastRun>} lastRun the run before the switch
  * @returns {string}
  */
-export function worktreePickStatus(envStatus, lastRun) {
+export function worktreePickStatus(env, lastRun) {
   const completed = getLastRun()
-  if (completed === lastRun) return envStatus
-  const prefix = envStatus ? `${envStatus}  ${GAS_DIVIDER}  ` : ''
-  const switchStatus = completed.logPath
-    ? actionStatus(completed, visibleLen(prefix))
-    : `${RED}✖${RESET_COLOR}  Could not run action: ${completed.error}`
-  return prefix + switchStatus
+  if (completed === lastRun) return env.status
+  const line = (/** @type {string} */ notice) => {
+    const prefix = notice ? `${notice}  ${GAS_DIVIDER}  ` : ''
+    return (
+      prefix +
+      (completed.logPath
+        ? actionStatus(completed, visibleLen(prefix))
+        : `${RED}✖${RESET_COLOR}  Could not run action: ${completed.error}`)
+    )
+  }
+  const full = line(env.status)
+  return visibleLen(full) <= statusLineWidth() ? full : line(env.brief)
 }
 
 /** Compares paths, not strings: git and `resolve` format the same root differently on Windows. */
@@ -1636,11 +1653,11 @@ export async function runInteractiveLoop(dryRun, buildRoot) {
     if (command === 'worktree') {
       const picked = await pickWorktree(buildRoot)
       if (!picked) continue
-      const envStatus = await offerEnvCopy(dryRun, picked)
-      if (envStatus === null) continue
+      const envNotice = await offerEnvCopy(dryRun, picked)
+      if (envNotice === null) continue
       buildRoot = picked
       await switchRunningWorktree(dryRun, buildRoot)
-      statusLine = worktreePickStatus(envStatus, lastRun)
+      statusLine = worktreePickStatus(envNotice, lastRun)
     } else if (command === '__gas__') {
       statusLine = await handleGasCommand(gasStatus)
     } else if (command === '__quit__') {

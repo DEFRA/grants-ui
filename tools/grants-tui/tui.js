@@ -177,6 +177,11 @@ function screenLines(bodyLines, statusLine) {
     truncateVisible(line, width)
   )
 }
+/** Visible columns a status line can use before the menu's two-column indent and truncation cut it. */
+export function statusLineWidth() {
+  return (process.stdout.columns || 100) - 3
+}
+
 /**
  * Clear the screen and draw the header followed by the given body lines.
  * @param {string[]} bodyLines
