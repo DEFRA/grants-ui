@@ -184,12 +184,13 @@ async function uploadStatus({ sbi, submissionId, uploadId }) {
       return status
     default: {
       const form = rebuildForm(status.form, (entry) => !application.removed.has(entry.fileId))
-      if (application.submission) {
-        return { ...status, uploadStatus: 'success', stage: 'published', errors: null, form }
+      // An upload whose every file is deleted stays removed, even after the application is submitted
+      if (!upload.files.length) {
+        return { ...status, uploadStatus: 'removed', stage: 'removed', errors: null, form }
       }
-      return upload.files.length
-        ? { ...status, uploadStatus: 'held', stage: 'held', errors: null, form }
-        : { ...status, uploadStatus: 'removed', stage: 'removed', errors: null, form }
+      return application.submission
+        ? { ...status, uploadStatus: 'success', stage: 'published', errors: null, form }
+        : { ...status, uploadStatus: 'held', stage: 'held', errors: null, form }
     }
   }
 }
