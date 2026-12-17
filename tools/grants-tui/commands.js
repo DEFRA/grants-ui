@@ -10,6 +10,7 @@ import {
   BOLD,
   CHECK,
   CYAN,
+  DEBUG_COMPOSE_FILE,
   DEBUG_SERVICE,
   DIM,
   GREEN,
@@ -37,7 +38,6 @@ import { getSelectedFormDefIds, publishWorktreeGrants, runApplyFormDefs } from '
 import { cmdSonar } from './sonar.js'
 import { getTailscaleShareIds, loadState, saveState, savePublishedBrokerRoot, clearState } from './cli-state.js'
 import { cmdTest, testLogPath } from './tests.js'
-import { registerTempFile } from './temp-files.js'
 import { disableTailscaleServe, enableTailscaleServe, getTailscaleHostname } from './tailscale-serve.js'
 import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
 import { cmdTailscale, tailscaleEnabled } from './tailscale.js'
@@ -352,11 +352,7 @@ export function cmdDebug(dryRun = false) {
     return 1
   }
 
-  // Write a temp override that replaces the grants-ui command with dev:debug
-  const debugOverridePath = resolve(os.tmpdir(), `grants-ui-cli-debug-override-${process.pid}.yml`)
-  fs.writeFileSync(debugOverridePath, `services:\n  ${DEBUG_SERVICE}:\n    command: npm run dev:debug\n`, 'utf8')
-  registerTempFile(debugOverridePath)
-
+  if (addonKeys.includes('tailscale') && !process.env.TAILSCALE_HOSTNAME) getTailscaleHostname()
   const fileArgs = composeFileArgs(addonKeys)
   const buildRoot = getUiBuildRoot()
 
@@ -369,15 +365,15 @@ export function cmdDebug(dryRun = false) {
 
   // Start detached with the debug command override — returns immediately
   const status = runCompose(
-    [...fileArgs, '-f', debugOverridePath, 'up', '-d', '--no-deps', DEBUG_SERVICE],
+    [...fileArgs, '-f', DEBUG_COMPOSE_FILE, 'up', '-d', '--no-deps', DEBUG_SERVICE],
     false,
     buildRoot
   )
 
   if (status === 0) {
     console.log(
-      `\n  ${CYAN}🐛${RESET_COLOR}  ${DEBUG_SERVICE} running in debug mode on port 9229.\n` +
-        `  ${DIM}Use 'down' to stop, or attach your debugger to localhost:9229.${RESET_COLOR}\n`
+      `\n  ${CYAN}🐛${RESET_COLOR}  ${DEBUG_SERVICE} running in debug mode on 127.0.0.1:9229.\n` +
+        `  ${DIM}Use 'down' to stop, or attach your debugger to 127.0.0.1:9229.${RESET_COLOR}\n`
     )
   }
 

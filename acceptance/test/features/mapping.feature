@@ -68,7 +68,7 @@ Feature: Mapping
         # resume should return to select-land-parcel, not select-actions-for-land-parcel
         Then the user should be at URL "select-land-parcel"
 
-    Scenario: User selects land parcels from the text list alternative to the map
+    Scenario: User selects land parcels from the paginated text list alternative to the map
         Given there is no application data for SBI "800000032" and grant "example-grant-with-map"
 
         # start
@@ -88,8 +88,26 @@ Feature: Mapping
             | PARCEL      | TOTAL AREA  | STATUS |
             | NY1215 1016 | 308.6793 ha |        |
             | SD5349 3815 | 6.3614 ha   |        |
-            | SD6251 8952 | 0.7196 ha   |        |
-        And should see "Test Hawthorn Gill Farm" has 3 available land parcels totalling "315.7603" hectares
+            | SD5851 3232 | 42.2833 ha  |        |
+            | SD5949 6060 | 681.6199 ha |        |
+            | SD6049 5684 | 4.6830 ha   |        |
+            | SD6050 3851 | 2.0376 ha   |        |
+            | SD6050 9265 | 7.8436 ha   |        |
+            | SD6050 9840 | 0.8242 ha   |        |
+            | SD6150 4796 | 0.3067 ha   |        |
+            | SD6150 5078 | 2.8920 ha   |        |
+            | SD6150 8088 | 0.4432 ha   |        |
+            | SD6150 8778 | 0.2202 ha   |        |
+            | SD6150 8972 | 0.6489 ha   |        |
+            | SD6151 1717 | 233.4926 ha |        |
+            | SD6250 0998 | 1.7798 ha   |        |
+            | SD6251 2638 | 0.8531 ha   |        |
+            | SD6251 4625 | 1.0140 ha   |        |
+            | SD6251 4796 | 1.8591 ha   |        |
+            | SD6251 7174 | 8.9349 ha   |        |
+            | SD6251 7605 | 0.7098 ha   |        |
+        And should see "Showing 1 to 20 of 45 parcels"
+        And should see "Test Hawthorn Gill Farm" has 45 available land parcels totalling "1444.2670" hectares
 
         # selecting a parcel expands its details
         When the user selects "NY1215 1016"
@@ -102,7 +120,52 @@ Feature: Mapping
             | site of special scientific interest (SSSI) consent     |
             | a Historic Environment Farm Environment Record (HEFER) |
 
-        # select a different parcel
+        # page forward, selecting a parcel on page 2
+        When the user clicks "Next page" in the land parcel pagination
+        Then the user should see the following land parcels as a list
+            | PARCEL      | TOTAL AREA  | STATUS |
+            | SD6251 7889 | 0.3572 ha   |        |
+            | SD6251 8047 | 1.5728 ha   |        |
+            | SD6251 8726 | 8.3080 ha   |        |
+            | SD6251 8789 | 5.2698 ha   |        |
+            | SD6251 8868 | 0.1889 ha   |        |
+            | SD6251 8952 | 0.7196 ha   |        |
+            | SD6251 9215 | 0.2104 ha   |        |
+            | SD6251 9232 | 1.1608 ha   |        |
+            | SD6251 9456 | 0.1460 ha   |        |
+            | SD6251 9751 | 0.0359 ha   |        |
+            | SD6251 9949 | 0.0261 ha   |        |
+            | SD6252 2415 | 64.1389 ha  |        |
+            | SD6252 3622 | 0.5482 ha   |        |
+            | SD6252 5174 | 12.2583 ha  |        |
+            | SD6252 5509 | 1.8477 ha   |        |
+            | SD6252 6030 | 10.6865 ha  |        |
+            | SD6252 6685 | 18.1473 ha  |        |
+            | SD6252 7537 | 0.3361 ha   |        |
+            | SD6252 8023 | 0.4578 ha   |        |
+            | SD6252 8442 | 3.6248 ha   |        |
+        And should see "Showing 21 to 40 of 45 parcels"
+        When the user selects "SD6251 8952"
+        Given the user navigates to "/example-grant-with-map/select-land-parcel?parcelPage=2"
+        Then the user should see land parcel "SD6251 8952" selected in the list
+        When the user clicks "Next page" in the land parcel pagination
+        Then the user should see the following land parcels as a list
+            | PARCEL      | TOTAL AREA  | STATUS |
+            | SD6252 9638 | 1.3588 ha   |        |
+            | SD6351 0050 | 0.1118 ha   |        |
+            | SD6351 0161 | 2.4360 ha   |        |
+            | SD6351 0615 | 2.5984 ha   |        |
+            | SD6351 0839 | 0.2343 ha   |        |
+        And should see "Showing 41 to 45 of 45 parcels"
+
+        # page back, the selection on page 2 is kept
+        When the user clicks "Previous page" in the land parcel pagination
+        Then the user should see "Showing 21 to 40 of 45 parcels"
+        And should see land parcel "SD6251 8952" selected in the list
+
+        # select a different parcel on page 1
+        When the user clicks "Page 1" in the land parcel pagination
+        Then the user should see "Showing 1 to 20 of 45 parcels"
         When the user selects "SD5349 3815"
         Then the user should see the following details for land parcel "SD5349 3815" in the list
             | FIELD             | VALUE     |
@@ -133,4 +196,21 @@ Feature: Mapping
             | PARCEL      | TOTAL AREA  | STATUS               |
             | NY1215 1016 | 308.6793 ha |                      |
             | SD5349 3815 | 6.3614 ha   | Added to application |
-            | SD6251 8952 | 0.7196 ha   |                      |
+            | SD5851 3232 | 42.2833 ha  |                      |
+            | SD5949 6060 | 681.6199 ha |                      |
+            | SD6049 5684 | 4.6830 ha   |                      |
+            | SD6050 3851 | 2.0376 ha   |                      |
+            | SD6050 9265 | 7.8436 ha   |                      |
+            | SD6050 9840 | 0.8242 ha   |                      |
+            | SD6150 4796 | 0.3067 ha   |                      |
+            | SD6150 5078 | 2.8920 ha   |                      |
+            | SD6150 8088 | 0.4432 ha   |                      |
+            | SD6150 8778 | 0.2202 ha   |                      |
+            | SD6150 8972 | 0.6489 ha   |                      |
+            | SD6151 1717 | 233.4926 ha |                      |
+            | SD6250 0998 | 1.7798 ha   |                      |
+            | SD6251 2638 | 0.8531 ha   |                      |
+            | SD6251 4625 | 1.0140 ha   |                      |
+            | SD6251 4796 | 1.8591 ha   |                      |
+            | SD6251 7174 | 8.9349 ha   |                      |
+            | SD6251 7605 | 0.7098 ha   |                      |

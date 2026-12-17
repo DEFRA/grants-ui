@@ -25,8 +25,8 @@ export const STATE_FILE = resolve(ROOT, '.grants-ui-cli-state.json')
 // lists each as an individually selectable per-grant override.
 export const APPLY_FORM_DEFS_SCRIPT = resolve(ROOT, 'tools/apply-local-form-defs.mjs')
 
-// Service name used by the debug command
 export const DEBUG_SERVICE = 'grants-ui'
+export const DEBUG_COMPOSE_FILE = 'compose.debug.yml'
 
 // Compose service never shown in the restart sub-menu (one-shot readiness helper)
 export const RESTART_HIDDEN_SERVICE = 'mongo-ready'
