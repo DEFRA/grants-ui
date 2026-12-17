@@ -4,11 +4,11 @@ import Point from '@mapbox/point-geometry'
 import { CooperativeGesturesHandler } from 'maplibre-gl/src/ui/handler/cooperative_gestures.ts'
 import { TouchPanHandler } from 'maplibre-gl/src/ui/handler/touch_pan.ts'
 import { TwoFingersTouchZoomHandler } from 'maplibre-gl/src/ui/handler/two_fingers_touch.ts'
-import { makeMlMap } from './test-helpers.js'
 
 // Exercise the native handlers used by cooperativeGestures in parcel-map-init.
 describe('parcel map cooperative touch gestures', () => {
-  let ml
+  let container
+  let cooperativeGestures
   let pan
   let zoom
   const touches = [{ identifier: 0 }, { identifier: 1 }]
@@ -16,17 +16,17 @@ describe('parcel map cooperative touch gestures', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    ml = makeMlMap({ _getUIString: (key) => key, fire: vi.fn() })
-    ml.cooperativeGestures = new CooperativeGesturesHandler(ml, true)
-    ml.cooperativeGestures.enable()
-    pan = new TouchPanHandler({ clickTolerance: 1 }, ml)
+    container = document.createElement('div')
+    cooperativeGestures = new CooperativeGesturesHandler(container, {}, true)
+    cooperativeGestures.enable()
+    pan = new TouchPanHandler({ clickTolerance: 1 }, cooperativeGestures)
     pan.enable()
     zoom = new TwoFingersTouchZoomHandler()
     zoom.enable()
   })
 
   afterEach(() => {
-    ml.cooperativeGestures.disable()
+    cooperativeGestures.disable()
     vi.clearAllTimers()
     vi.useRealTimers()
   })
@@ -38,7 +38,7 @@ describe('parcel map cooperative touch gestures', () => {
 
     expect(move.defaultPrevented).toBe(false)
     expect(result).toBeUndefined()
-    expect(ml.getCanvasContainer().classList.contains('maplibregl-cooperative-gestures')).toBe(true)
+    expect(container.classList.contains('maplibregl-cooperative-gestures')).toBe(true)
   })
 
   it('pans with a two-finger drag and prevents page scrolling', () => {
