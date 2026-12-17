@@ -1,0 +1,114 @@
+import { createPageRenderer } from '../../test-helpers/component-helpers.js'
+
+const translations = {
+  'errors.title': 'There is a problem',
+  'pages.repeater.addAnother': 'Add another',
+  'pages.repeater.continue': 'Continue'
+}
+const linkClasses = 'govuk-link--no-visited-state'
+const normalise = (text) => text.replace(/\s+/g, ' ').trim()
+
+const render = createPageRenderer(import.meta.url, 'repeat-list-table.html', {
+  t: (key) => translations[key],
+  evaluate: (text) => text,
+  pageTitle: 'Other businesses you are sharing water with',
+  sectionTitle: 'About your project',
+  showTitle: true,
+  listTable: {
+    intro: 'Add information about a business you are sharing water with.',
+    addText: 'Add a business',
+    headings: ['Business name', 'Postcode'],
+    rows: [
+      {
+        id: 'item-1',
+        cells: [{ text: 'East Farm Ltd' }, { text: 'LS8 1AA' }],
+        incomplete: false,
+        actions: [
+          { text: 'Change', href: '/grant/businesses/1', classes: linkClasses, visuallyHiddenText: 'Business 1' },
+          {
+            text: 'Remove',
+            href: '/grant/businesses/1/confirm-delete',
+            classes: linkClasses,
+            visuallyHiddenText: 'Business 1'
+          }
+        ]
+      },
+      {
+        id: 'item-2',
+        cells: [{ html: 'West &amp; Sons' }, { text: 'WF1 2BB' }],
+        incomplete: true,
+        actions: [
+          { text: 'Change', href: '/grant/businesses/2', classes: linkClasses, visuallyHiddenText: 'Business 2' }
+        ]
+      }
+    ]
+  }
+})
+
+describe('repeat-list-table.html', () => {
+  it('shows the caption, heading and intro above the add button, table and Continue', () => {
+    const $ = render()
+
+    expect($('#section-title').text().trim()).toBe('About your project')
+    expect($('h1').text().trim()).toBe('Other businesses you are sharing water with')
+    expect($('h1').nextAll('p.govuk-body').first().text()).toBe(
+      'Add information about a business you are sharing water with.'
+    )
+    expect(
+      $('form')
+        .find('button, table')
+        .map((_, element) => (element.tagName === 'table' ? 'table' : $(element).text().trim()))
+        .get()
+    ).toEqual(['Add a business', 'table', 'Continue'])
+    expect($('button[value="add-another"]').hasClass('govuk-button--secondary')).toBe(true)
+    expect($('input[name="crumb"]').val()).toBe('test-crumb')
+  })
+
+  it('shows a header row and one row per item, with the first column as the row header', () => {
+    const $ = render()
+
+    expect(
+      $('thead th')
+        .map((_, heading) => $(heading).text().trim())
+        .get()
+    ).toEqual(['Business name', 'Postcode', 'Actions'])
+    expect(
+      $('tbody tr')
+        .map((_, row) => $(row).attr('id'))
+        .get()
+    ).toEqual(['item-1', 'item-2'])
+    expect($('#item-1 th[scope="row"]').text().trim()).toBe('East Farm Ltd')
+    expect($('#item-1 td').first().text().trim()).toBe('LS8 1AA')
+    expect(normalise($('#item-2 th[scope="row"]').text())).toBe('West & Sons Incomplete')
+    expect($('#item-1 .govuk-tag')).toHaveLength(0)
+  })
+
+  it('names each Change and Remove link after its item', () => {
+    const $ = render()
+
+    expect(
+      $('#item-1 a')
+        .map((_, link) => [[normalise($(link).text()), $(link).attr('href')]])
+        .get()
+    ).toEqual([
+      ['Change Business 1', '/grant/businesses/1'],
+      ['Remove Business 1', '/grant/businesses/1/confirm-delete']
+    ])
+    expect($('#item-2 a')).toHaveLength(1)
+  })
+
+  it('uses the standard add label when none is configured and omits a missing intro', () => {
+    const $ = render({ listTable: { headings: ['Business name'], rows: [] } })
+
+    expect($('button[value="add-another"]').text().trim()).toBe('Add another')
+    expect($('h1').nextAll('p.govuk-body')).toHaveLength(0)
+  })
+
+  it('links an error to the row it is about', () => {
+    const $ = render({ errors: [{ text: 'Complete or remove business 2', href: '#item-2' }] })
+
+    const link = $('.govuk-error-summary a')
+    expect(link.text().trim()).toBe('Complete or remove business 2')
+    expect($(link.attr('href'))).toHaveLength(1)
+  })
+})

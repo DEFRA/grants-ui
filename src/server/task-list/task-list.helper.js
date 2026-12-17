@@ -18,7 +18,7 @@ import { TagClasses } from '../common/constants/tag-classes.js'
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
 import { hasAnyItemWithNonEmptyKey } from '~/src/server/common/utils/objects.js'
 import { getPageDisplayTitle } from '../common/helpers/page-display-title.js'
-import { findIncompleteItemPage, getRepeatPagePath } from '../common/helpers/multi-page-repeat.js'
+import { findIncompleteItemPage, getRepeatPagePath } from '../common/repeater/multi-page-repeat.js'
 
 const MAP_SELECT_PAGE_CONTROLLER = 'MapSelectPageController'
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'

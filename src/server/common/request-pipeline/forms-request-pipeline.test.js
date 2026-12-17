@@ -5,19 +5,19 @@ import { formsRequestPipeline } from './forms-request-pipeline.js'
 import { enforcePagePermission } from './permissions/enforce-page-permission.js'
 import { formsStatusRedirect } from './redirects/forms-status-redirect.js'
 import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
-import { enableRepeatPageItemNames } from '../helpers/repeat-page-item-names.js'
-import { enableRepeatNumberFormatting } from '../helpers/repeat-page-number-formatting.js'
-import { enableMultiPageRepeat } from '../helpers/multi-page-repeat.js'
+import { enableRepeatPageItemNames } from '../repeater/repeat-page-item-names.js'
+import { enableRepeatNumberFormatting } from '../repeater/repeat-page-number-formatting.js'
+import { enableMultiPageRepeat } from '../repeater/multi-page-repeat.js'
 
-vi.mock('../helpers/repeat-page-item-names.js', () => ({
+vi.mock('../repeater/repeat-page-item-names.js', () => ({
   enableRepeatPageItemNames: vi.fn()
 }))
 
-vi.mock('../helpers/repeat-page-number-formatting.js', () => ({
+vi.mock('../repeater/repeat-page-number-formatting.js', () => ({
   enableRepeatNumberFormatting: vi.fn()
 }))
 
-vi.mock('../helpers/multi-page-repeat.js', () => ({
+vi.mock('../repeater/multi-page-repeat.js', () => ({
   enableMultiPageRepeat: vi.fn()
 }))
 

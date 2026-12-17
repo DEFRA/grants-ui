@@ -1,5 +1,5 @@
 import { validateMultiPageRepeaters } from './validate-multi-page-repeaters.js'
-import { configureFormDefinition, hoistPageConfig } from './services/form.js'
+import { configureFormDefinition, hoistPageConfig } from '../forms/services/form.js'
 import { SystemError } from '../utils/errors/SystemError.js'
 
 const question = (name) => ({ type: 'TextField', name, title: name })
@@ -8,25 +8,25 @@ const repeater = () => ({
   pages: [
     { path: '/start', components: [question('applicant')] },
     {
-      path: '/vehicles',
+      path: '/other-businesses',
       controller: 'RepeatPageController',
-      section: 'vehicles',
-      repeat: { options: { name: 'vehicles', title: 'Vehicle' }, schema: { min: 1, max: 5 } },
-      components: [question('vehicleType')]
+      section: 'other-businesses',
+      repeat: { options: { name: 'otherBusinesses', title: 'Business' }, schema: { min: 1, max: 4 } },
+      components: [question('businessName')]
     },
     {
-      path: '/vehicle-use',
+      path: '/business-crops',
       controller: 'RepeatItemPageController',
-      section: 'vehicles',
-      config: { repeatPage: '/vehicles' },
-      components: [question('vehicleUses')]
+      section: 'other-businesses',
+      config: { repeatPage: '/other-businesses' },
+      components: [question('cropsIrrigated')]
     },
     {
-      path: '/vehicle-cost',
+      path: '/business-irrigated-land',
       controller: 'RepeatItemPageController',
-      section: 'vehicles',
-      config: { repeatPage: '/vehicles' },
-      components: [{ type: 'Html', name: 'vehicleType', content: '<p>Guidance</p>' }, question('vehicleCost')]
+      section: 'other-businesses',
+      config: { repeatPage: '/other-businesses' },
+      components: [{ type: 'Html', name: 'businessName', content: '<p>Guidance</p>' }, question('irrigatedArea')]
     },
     { path: '/summary', components: [] }
   ]
@@ -74,13 +74,13 @@ describe('multi-page repeater configuration', () => {
       }
     ],
     [
-      'item pages must directly follow their repeat page /vehicles',
+      'item pages must directly follow their repeat page /other-businesses',
       (pages) => {
         pages.splice(3, 0, { path: '/between', components: [question('between')] })
       }
     ],
     [
-      'item pages must directly follow their repeat page /vehicles',
+      'item pages must directly follow their repeat page /other-businesses',
       (pages) => {
         const [itemPage] = pages.splice(3, 1)
         pages.unshift(itemPage)
@@ -105,9 +105,9 @@ describe('multi-page repeater configuration', () => {
       }
     ],
     [
-      'component name vehicleType is used more than once across the repeat page and its item pages',
+      'component name businessName is used more than once across the repeat page and its item pages',
       (pages) => {
-        pages[3].components[1].name = 'vehicleType'
+        pages[3].components[1].name = 'businessName'
       }
     ]
   ])('rejects a definition where %s', (reason, change) => {
@@ -120,7 +120,7 @@ describe('multi-page repeater configuration', () => {
     definition.pages[3].condition = 'isTractor'
 
     expect(() => configureFormDefinition(definition)).toThrow(
-      expect.objectContaining({ message: 'Invalid multi-page repeater on page /vehicle-cost' })
+      expect.objectContaining({ message: 'Invalid multi-page repeater on page /business-irrigated-land' })
     )
   })
 })

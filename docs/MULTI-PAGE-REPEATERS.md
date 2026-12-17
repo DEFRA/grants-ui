@@ -13,38 +13,38 @@ page are saved into the same list item, so they appear, are changed and are remo
 
 ```yaml
 pages:
-  - title: Vehicle details
-    path: /vehicles
+  - title: Business details
+    path: /other-businesses
     controller: RepeatPageController
     repeat:
       options:
-        name: vehicles
-        title: Vehicle
+        name: otherBusinesses
+        title: Business
       schema:
         min: 1
-        max: 5
+        max: 4
     components:
-      - name: vehicleType
-        type: RadiosField
+      - name: businessName
+        type: TextField
         # ...
 
-  - title: How will the vehicle be used?
-    path: /vehicle-use
+  - title: Business crops
+    path: /business-crops
     controller: RepeatItemPageController
     config:
-      repeatPage: /vehicles
+      repeatPage: /other-businesses
     components:
-      - name: vehicleUses
+      - name: cropsIrrigated
         type: CheckboxesField
         # ...
 
-  - title: How much will the vehicle cost?
-    path: /vehicle-cost
+  - title: Land this business will irrigate
+    path: /business-irrigated-land
     controller: RepeatItemPageController
     config:
-      repeatPage: /vehicles
+      repeatPage: /other-businesses
     components:
-      - name: vehicleCost
+      - name: irrigatedArea
         type: NumberField
         # ...
 ```
@@ -92,7 +92,21 @@ any of these rules is broken:
 - In a task list, the repeater's task is complete only when every item is complete. Item pages do not appear as tasks of
   their own.
 
+### List as a table
+
+A repeat page with `config.list` shows its list as a table (see
+[Repeater List as a Table](./FEATURES.md#repeater-list-as-a-table)). The table has one Change link per item, not one
+per answer, so three things differ from the card list:
+
+- Change opens the item's first page. Each Continue goes to the next page in order, and the last page returns to the
+  list.
+- Back on an item page goes to the item's previous page. Back on the first page goes to the list.
+- An item with an unfinished page shows the **Incomplete** tag in its row.
+
 ## Examples
+
+Both examples ask about each business the applicant is sharing water with, and show the list as a table. Remove
+`config.list` from the repeat page to see the card list.
 
 - [Example grant with multi-page repeater](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater/grants-ui/example-grant-with-multi-page-repeater.yaml)
 - [Example grant with multi-page repeater in a task list](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater-task-list/grants-ui/example-grant-with-multi-page-repeater-task-list.yaml)

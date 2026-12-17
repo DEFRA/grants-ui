@@ -1,8 +1,8 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { evaluateTemplate, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
 import { shouldDisplayAnswer } from '../common/helpers/answer-components.js'
-import { getRepeatItemFields, isRepeatItemPage } from '../common/helpers/multi-page-repeat.js'
-import { NOT_PROVIDED, buildRepeatItemRow, getRepeatItemContext } from '../common/helpers/repeat-item-rows.js'
+import { getRepeatItemFields, isRepeatItemPage } from '../common/repeater/multi-page-repeat.js'
+import { NOT_PROVIDED, buildRepeatItemRow, getRepeatItemContext } from '../common/repeater/repeat-item-rows.js'
 import { getNumberFieldInputs } from '../common/helpers/state/persist-formatting.js'
 
 /**

@@ -5,9 +5,10 @@ import { resolveApplicationWindowClosedPath } from './redirects/application-wind
 import { applyLocationHints } from '../map/location-hints.js'
 import { persistFormatting } from '../helpers/state/persist-formatting.js'
 import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
-import { enableRepeatPageItemNames } from '../helpers/repeat-page-item-names.js'
-import { enableRepeatNumberFormatting } from '../helpers/repeat-page-number-formatting.js'
-import { enableMultiPageRepeat } from '../helpers/multi-page-repeat.js'
+import { enableRepeatPageItemNames } from '../repeater/repeat-page-item-names.js'
+import { enableRepeatNumberFormatting } from '../repeater/repeat-page-number-formatting.js'
+import { enableMultiPageRepeat } from '../repeater/multi-page-repeat.js'
+import { enableRepeatListTable } from '../repeater/repeat-page-list-table.js'
 
 /**
  * Pipeline handler that delegates to forms status redirect, then enforces page permissions.
@@ -49,8 +50,9 @@ export async function formsRequestPipeline(request, h, context) {
     enableRepeatPageItemNames(request)
     enableRepeatNumberFormatting(request)
     enableRepeatTaskContext(request)
-    // Last, so it wraps the repeat decorations above.
+    // These two go last, in this order: each wraps the repeat decorations above it.
     enableMultiPageRepeat(request)
+    enableRepeatListTable(request)
   }
   return permissionResult
 }

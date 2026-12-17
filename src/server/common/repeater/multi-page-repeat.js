@@ -2,9 +2,9 @@ import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/Rep
 import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
 import { escapeText } from 'entities'
 import { TagClasses } from '../constants/tag-classes.js'
-import { shouldDisplayAnswer } from './answer-components.js'
+import { shouldDisplayAnswer } from '../helpers/answer-components.js'
 import { buildRepeatItemRow, getRepeatItemContext } from './repeat-item-rows.js'
-import { getNumberFieldInputs } from './state/persist-formatting.js'
+import { getNumberFieldInputs } from '../helpers/state/persist-formatting.js'
 
 /**
  * Multi-page repeaters: a RepeatPageController page owns the list and asks the
@@ -16,7 +16,15 @@ const CONTINUE_ACTION = 'continue'
 const LINK_CLASSES = 'govuk-link--no-visited-state'
 const decoratedPages = new WeakSet()
 const pagesWithItemAnswers = new WeakSet()
-const getCardId = (index) => `item-${index + 1}`
+export const getListItemId = (index) => `item-${index + 1}`
+
+/**
+ * @param {RepeatPageController} repeatPage
+ * @returns {ListTableConfig | undefined} Set when the list of added items is shown as a table
+ */
+export function getListTableConfig(repeatPage) {
+  return repeatPage.model.def.metadata?.pageConfig?.[repeatPage.path]?.list
+}
 
 /**
  * @param {{ metadata?: Record<string, any> }} definition
@@ -132,8 +140,8 @@ export function getRepeatListHref(page, request) {
 }
 
 /**
- * After saving an item's answers, continue with its first unanswered item page,
- * then return to the list (which carries any onward returnUrl).
+ * After saving an item's answers, continue with its next item page, then
+ * return to the list (which carries any onward returnUrl).
  * @param {RepeatPageController} repeatPage
  * @param {FormContextRequest} request
  * @param {FormContext} context - Context holding the saved item
@@ -142,11 +150,27 @@ export function getRepeatListHref(page, request) {
 export function proceedToItemOrList(repeatPage, request, context, h) {
   const itemId = repeatPage.getItemId(request)
   const item = repeatPage.getItemFromList(repeatPage.getListFromState(context.state), itemId)
-  const nextPage = item && findIncompleteItemPage(repeatPage, item)
+  const nextPage = item && getNextItemPage(repeatPage, request, item)
   const nextUrl = nextPage
     ? redirectPath(nextPage.getHref(`${nextPage.path}/${itemId}`), { returnUrl: request.query.returnUrl })
     : getRepeatListHref(repeatPage, request)
   return proceed({ method: request.method, payload: request.payload, query: {} }, h, nextUrl)
+}
+
+/**
+ * A list table has one Change link per item, so its pages are walked in order.
+ * Otherwise each answer has its own Change link and only unfinished pages follow.
+ * @param {RepeatPageController} repeatPage
+ * @param {FormContextRequest} request
+ * @param {Record<string, unknown>} item
+ */
+function getNextItemPage(repeatPage, request, item) {
+  if (!getListTableConfig(repeatPage)) {
+    return findIncompleteItemPage(repeatPage, item)
+  }
+  const itemPages = getRepeatItemPages(repeatPage)
+  const currentPath = getPage(repeatPage.model, request).path
+  return itemPages[itemPages.findIndex(({ path }) => path === currentPath) + 1]
 }
 
 /**
@@ -204,6 +228,10 @@ export function enableMultiPageRepeat(formRequest) {
 
   page.getListSummaryViewModel = function (request, context, list, translator) {
     const viewModel = getListSummaryViewModel.call(this, request, context, list, translator)
+    // A list table builds its rows from the engine's.
+    if (getListTableConfig(this)) {
+      return viewModel
+    }
     const engineRows = viewModel.checkAnswers[0]?.summaryList.rows ?? []
     viewModel.checkAnswers = list.map((item, index) => ({
       summaryList: buildItemCard(this, request, context, item, index, engineRows[index])
@@ -223,7 +251,7 @@ export function enableMultiPageRepeat(formRequest) {
         // The engine offers no Remove link for the only item.
         const instruction = list.length > 1 ? 'Complete or remove' : 'Complete'
         context.errors = [
-          { path: [], href: `#${getCardId(incompleteIndex)}`, name: '', text: `${instruction} ${itemName}` }
+          { path: [], href: `#${getListItemId(incompleteIndex)}`, name: '', text: `${instruction} ${itemName}` }
         ]
         const translator = this.getTranslator(request)
         return h.view(this.listSummaryViewName, {
@@ -284,7 +312,7 @@ function buildItemCard(repeatPage, request, context, itemState, index, engineRow
 
   return {
     card: {
-      attributes: { id: getCardId(index) },
+      attributes: { id: getListItemId(index) },
       title: incompletePage
         ? { html: `${escapeText(itemTitle)} <strong class="govuk-tag ${TagClasses.YELLOW}">Incomplete</strong>` }
         : { text: itemTitle },
@@ -306,6 +334,7 @@ function buildItemCard(repeatPage, request, context, itemState, index, engineRow
  *   getNextPath: (context: FormContext) => string | undefined
  * }} RepeatItemPage
  * @typedef {SummaryList & { card: { attributes?: { id: string }, title: { text?: string, html?: string }, actions?: { items: object[] } } }} SummaryCard
+ * @typedef {{ title?: string, intro?: string, addText?: string, columns: { title: string, component: string }[] }} ListTableConfig
  * @import { AnyFormRequest, FormContext, FormContextRequest, FormResponseToolkit, RepeatItemState, SummaryList, SummaryListRow } from '@defra/forms-engine-plugin/types'
  * @import { PageControllerClass } from '@defra/forms-engine-plugin/engine/pageControllers/helpers/pages.js'
  * @import { Field } from '@defra/forms-engine-plugin/engine/components/helpers/components.js'

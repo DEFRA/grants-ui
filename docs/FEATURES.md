@@ -375,6 +375,54 @@ configured on multiple Check answers pages appear once, and `totalPayment` is om
 - **Full guide**: [docs/MULTI-PAGE-REPEATERS.md](./MULTI-PAGE-REPEATERS.md)
 - **Example**: [Example grant with multi-page repeater](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater/grants-ui/example-grant-with-multi-page-repeater.yaml)
 
+### Repeater List as a Table
+
+- **Purpose**: Show a repeater's list of added items as a table with chosen columns, instead of the standard list
+- **Controllers**: `RepeatPageController`, for single-page and multi-page repeaters
+- **Example**: [Example grant with multi-page repeater in a task list](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater-task-list/grants-ui/example-grant-with-multi-page-repeater-task-list.yaml)
+
+Add `config.list` to the repeat page. A repeat page without it keeps the standard list.
+
+```yaml
+- title: Business details
+  path: /other-businesses
+  controller: RepeatPageController
+  repeat:
+    options:
+      name: otherBusinesses
+      title: Business
+    schema:
+      min: 1
+      max: 4
+  config:
+    list:
+      title: Other businesses you are sharing water with
+      intro: Add information about each business you are sharing water with.
+      addText: Add a business
+      columns:
+        - title: Business name
+          component: businessName
+        - title: Postcode
+          component: businessAddress__postcode
+```
+
+| Key       | Required | What it does                                                                                                                                                                           | When left out                 |
+| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `columns` | Yes      | The table columns, in order. `component` is the name of a question on the repeat page or one of its item pages, or one part of a compound question such as `businessAddress__postcode` | The form fails to load        |
+| `title`   | No       | The page heading                                                                                                                                                                       | "You have added 2 businesses" |
+| `intro`   | No       | One paragraph of plain text under the heading. It can use answers from the journey with `{{ }}`, as page titles do                                                                     | No paragraph                  |
+| `addText` | No       | The label of the add button, shown above the table                                                                                                                                     | "Add another"                 |
+
+Each row has a Change link, and a Remove link when there is more than one item. A question's answer is formatted as on
+Check answers. One part of a compound question is shown as the user entered it.
+
+The form fails to load with a configuration error if `config.list` is on a page that is not a `RepeatPageController`
+page, if a column has no `title` or `component`, or if a `component` is not a question on the repeat page or its item
+pages.
+
+For a multi-page repeater the table changes how an item is changed. See
+[docs/MULTI-PAGE-REPEATERS.md](./MULTI-PAGE-REPEATERS.md#list-as-a-table).
+
 ### Conditional Pages
 
 - **Purpose**: Show content based on previous answers

@@ -2,15 +2,15 @@
 // Imported first: it loads the engine before the controllers that extend it.
 import {
   LINEAR_EXAMPLE,
-  VEHICLE_1,
-  completeVehicle,
-  costAnswers,
-  createRepeaterJourney,
+  BUSINESS_1,
+  completeBusiness,
+  createCardListJourney,
   detailsAnswers,
+  landAnswers,
   loadExampleDefinition
 } from './multi-page-repeat.test-helpers.js'
 import { getRepeatListHref, mergeRepeatItemPageDefs } from './multi-page-repeat.js'
-import { buildPrintViewModel } from './print-application-service/print-application-service.js'
+import { buildPrintViewModel } from '../helpers/print-application-service/print-application-service.js'
 
 vi.unmock('@defra/forms-model')
 vi.mock('@defra/forms-engine-plugin/controllers/QuestionPageController.js', () =>
@@ -20,63 +20,66 @@ vi.mock('@defra/forms-engine-plugin/controllers/SummaryPageController.js', () =>
   vi.importActual('@defra/forms-engine-plugin/engine/pageControllers/SummaryPageController.js')
 )
 
-const LIST = '/grant/vehicles/summary'
+const LIST = '/grant/other-businesses/summary'
 const post = (payload) => ({ method: 'post', payload })
 
 describe('answers an item keeps when its first step is saved', () => {
   it('drops a saved answer to a question that is no longer asked', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
-    journey.setVehicles([{ ...completeVehicle(VEHICLE_1), removedQuestion: 'Old answer' }])
+    const journey = createCardListJourney()
+    journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), removedQuestion: 'Old answer' }])
 
-    await journey.dispatch(`/grant/vehicles/${VEHICLE_1}`, post(detailsAnswers))
+    await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}`, post(detailsAnswers))
 
-    expect(journey.state().vehicles).toEqual([completeVehicle(VEHICLE_1)])
+    expect(journey.state().otherBusinesses).toEqual([completeBusiness(BUSINESS_1)])
   })
 
   it('keeps every part of an address answered on an item page', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, (definition) => {
+    const journey = createCardListJourney((definition) => {
       definition.pages
-        .find(({ path }) => path === '/vehicle-use')
+        .find(({ path }) => path === '/business-crops')
         .components.push({
           type: 'UkAddressField',
-          name: 'vehicleAddress',
-          title: 'Where the vehicle is kept',
+          name: 'siteAddress',
+          title: 'Where the water will be used',
           id: '9c1e5c0f-4f0e-4f0b-9d2e-6f2f1c0f7a11',
           options: { required: true }
         })
     })
-    const vehicle = {
-      ...completeVehicle(VEHICLE_1),
-      vehicleAddress__addressLine1: '1 Farm Lane',
-      vehicleAddress__addressLine2: null,
-      vehicleAddress__town: 'York',
-      vehicleAddress__county: null,
-      vehicleAddress__postcode: 'YO1 1AA'
+    const business = {
+      ...completeBusiness(BUSINESS_1),
+      siteAddress__addressLine1: '1 Farm Lane',
+      siteAddress__addressLine2: null,
+      siteAddress__town: 'York',
+      siteAddress__county: null,
+      siteAddress__postcode: 'YO1 1AA'
     }
-    journey.setVehicles([vehicle])
+    journey.setBusinesses([business])
 
-    await journey.dispatch(`/grant/vehicles/${VEHICLE_1}`, post(detailsAnswers))
+    await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}`, post(detailsAnswers))
 
-    expect(journey.state().vehicles).toEqual([vehicle])
+    expect(journey.state().otherBusinesses).toEqual([business])
   })
 })
 
 describe('list of added items', () => {
   it('shows a number answered on an item page with the precision the user entered', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
-    journey.setVehicles([{ ...completeVehicle(VEHICLE_1), vehicleCost: undefined }])
+    const journey = createCardListJourney()
+    journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), irrigatedArea: undefined }])
 
-    await journey.dispatch(`/grant/vehicle-cost/${VEHICLE_1}`, post({ ...costAnswers, vehicleCost: '2000.50' }))
+    await journey.dispatch(
+      `/grant/business-irrigated-land/${BUSINESS_1}`,
+      post({ ...landAnswers, irrigatedArea: '2000.50' })
+    )
     const list = await journey.dispatch(LIST)
 
-    const cost = list.viewModel.checkAnswers[0].summaryList.rows.find(({ key }) => key.text === 'Cost')
-    expect(cost.value.text).toBe('£2,000.50')
-    expect(journey.state().vehicles[0].vehicleCost).toBe(2000.5)
+    const land = list.viewModel.checkAnswers[0].summaryList.rows.find(({ key }) => key.text === 'Land to be irrigated')
+    expect(land.value.text).toBe('2,000.50ha')
+    expect(journey.state().otherBusinesses[0].irrigatedArea).toBe(2000.5)
   })
 
   it('offers Change on each answer and no Remove link for the only item', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
-    journey.setVehicles([completeVehicle(VEHICLE_1)])
+    const journey = createCardListJourney()
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
 
     const [{ summaryList }] = (await journey.dispatch(LIST)).viewModel.checkAnswers
 
@@ -86,7 +89,7 @@ describe('list of added items', () => {
 })
 
 describe('getRepeatListHref', () => {
-  const repeatPage = createRepeaterJourney(LINEAR_EXAMPLE).model.pageMap.get('/vehicles')
+  const repeatPage = createCardListJourney().model.pageMap.get('/other-businesses')
   const listFromCheckAnswers = `${LIST}?returnUrl=%2Fgrant%2Fsummary`
 
   it.each([
@@ -105,17 +108,15 @@ describe('mergeRepeatItemPageDefs', () => {
 
     const merged = mergeRepeatItemPageDefs(definition)
 
-    expect(merged.pages.map(({ path }) => path)).not.toContain('/vehicle-use')
-    expect(merged.pages.map(({ path }) => path)).not.toContain('/vehicle-cost')
-    expect(merged.pages.find(({ path }) => path === '/vehicles').components.map(({ name }) => name)).toEqual([
-      'vehicleType',
-      'vehicleRegistration',
-      'vehicleUses',
-      'vehicleHoursPerWeek',
-      'vehicleCost',
-      'vehicleCostNotes'
+    expect(merged.pages.map(({ path }) => path)).not.toContain('/business-crops')
+    expect(merged.pages.map(({ path }) => path)).not.toContain('/business-irrigated-land')
+    expect(merged.pages.find(({ path }) => path === '/other-businesses').components.map(({ name }) => name)).toEqual([
+      'businessName',
+      'businessPostcode',
+      'cropsIrrigated',
+      'irrigatedArea'
     ])
-    expect(definition.pages.find(({ path }) => path === '/vehicles').components).toHaveLength(2)
+    expect(definition.pages.find(({ path }) => path === '/other-businesses').components).toHaveLength(2)
   })
 
   it('leaves a definition without item pages as it is', () => {
@@ -126,7 +127,7 @@ describe('mergeRepeatItemPageDefs', () => {
 
   it('prints the answers from every step under each item', () => {
     const definition = loadExampleDefinition(LINEAR_EXAMPLE)
-    const state = { projectName: 'Test project', vehicles: [completeVehicle(VEHICLE_1)] }
+    const state = { projectName: 'Test project', otherBusinesses: [completeBusiness(BUSINESS_1)] }
 
     const viewModel = buildPrintViewModel({
       definition,
@@ -138,14 +139,12 @@ describe('mergeRepeatItemPageDefs', () => {
       submittedAt: '2026-11-12T10:00:00.000Z'
     })
 
-    const vehicles = viewModel.sections.flatMap(({ questions }) => questions).find(({ repeatItems }) => repeatItems)
-    expect(vehicles.repeatItems[0].questions.map(({ label }) => label)).toEqual([
-      'Vehicle type',
-      'Registration number',
-      'Uses',
-      'Hours each week',
-      'Cost',
-      'Cost notes (optional)'
+    const businesses = viewModel.sections.flatMap(({ questions }) => questions).find(({ repeatItems }) => repeatItems)
+    expect(businesses.repeatItems[0].questions.map(({ label }) => label)).toEqual([
+      'Business name',
+      'Postcode',
+      'Crops to be irrigated',
+      'Land to be irrigated'
     ])
   })
 })

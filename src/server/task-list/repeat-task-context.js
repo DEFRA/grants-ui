@@ -1,6 +1,6 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
-import { getRepeatListHref } from '../common/helpers/multi-page-repeat.js'
+import { getRepeatListHref } from '../common/repeater/multi-page-repeat.js'
 import { applyTaskPageViewModel, getTaskListPath, getTaskPageNextPath } from './task-list.helper.js'
 
 const decoratedPages = new WeakSet()

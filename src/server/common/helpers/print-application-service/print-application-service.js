@@ -9,7 +9,7 @@ import { getSavedLocationHint } from '../../map/location-hints.js'
 import { getNumberFieldInputs } from '../state/persist-formatting.js'
 import { getNumberDisplayValue } from '../number-display-value.js'
 import { getNumberFormatter } from '../number-formatter.js'
-import { mergeRepeatItemPageDefs } from '../multi-page-repeat.js'
+import { mergeRepeatItemPageDefs } from '../../repeater/multi-page-repeat.js'
 
 export const COMPOSITE_FIELD_PARTS = {
   [COMPONENT_TYPES.DatePartsField]: ['day', 'month', 'year'],

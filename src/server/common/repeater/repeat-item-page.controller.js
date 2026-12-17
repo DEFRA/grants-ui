@@ -5,11 +5,12 @@ import { applyTaskPageViewModel, getTaskListPath } from '~/src/server/task-list/
 import {
   enableItemPageAnswers,
   findIncompleteItemPage,
+  getListTableConfig,
   getRepeatItemPageDefs,
   getRepeatItemPages,
   getRepeatListHref,
   proceedToItemOrList
-} from '../helpers/multi-page-repeat.js'
+} from './multi-page-repeat.js'
 
 /**
  * Asks further questions for an item in a RepeatPageController list and saves
@@ -117,7 +118,8 @@ export default class RepeatItemPageController extends QuestionPageController {
     const { repeatPage } = this
     const { returnUrl } = request.query
     // The list href is the returnUrl itself when the user came from the list.
-    if (getRepeatListHref(repeatPage, request) === returnUrl) {
+    // A list table walks the item's pages in order, so Back stays within them.
+    if (!getListTableConfig(repeatPage) && getRepeatListHref(repeatPage, request) === returnUrl) {
       return { text: 'Back', href: returnUrl }
     }
 

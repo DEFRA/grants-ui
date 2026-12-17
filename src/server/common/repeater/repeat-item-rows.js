@@ -10,8 +10,8 @@ import { ItemField } from '@defra/forms-engine-plugin/engine/models/SummaryViewM
 import { evaluateTemplate } from '@defra/forms-engine-plugin/engine/helpers.js'
 import { getAnswerMarkdown, markdown } from '@defra/forms-engine-plugin/engine/components/helpers/components.js'
 import { escapeText } from 'entities'
-import { formatNumberAnswer, getNumberFormatter } from './number-formatter.js'
-import { getNumberDisplayValue } from './number-display-value.js'
+import { formatNumberAnswer, getNumberFormatter } from '../helpers/number-formatter.js'
+import { getNumberDisplayValue } from '../helpers/number-display-value.js'
 
 export const NOT_PROVIDED = 'Not provided'
 

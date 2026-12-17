@@ -1,6 +1,6 @@
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 import { DISPLAY_ONLY_TYPES } from '../helpers/answer-components.js'
-import { getRepeatItemPageDefs, getRepeatPagePath } from '../helpers/multi-page-repeat.js'
+import { getRepeatItemPageDefs, getRepeatPagePath } from './multi-page-repeat.js'
 
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'
 const REPEAT_ITEM_PAGE_CONTROLLER = 'RepeatItemPageController'
@@ -59,7 +59,7 @@ export function validateMultiPageRepeaters(definition) {
 /**
  * @param {{ components?: { name: string, type: string }[] }} page
  */
-function getQuestionNames(page) {
+export function getQuestionNames(page) {
   return (page.components ?? []).filter(({ type }) => !DISPLAY_ONLY_TYPES.has(type)).map(({ name }) => name)
 }
 

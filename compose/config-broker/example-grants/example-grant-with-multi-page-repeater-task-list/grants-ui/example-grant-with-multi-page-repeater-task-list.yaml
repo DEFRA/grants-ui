@@ -36,8 +36,8 @@ sections:
   - name: project
     title: Your project
     id: 3e618955-d864-4c1e-a1a3-ac6be3137ec0
-  - name: vehicles
-    title: Vehicles
+  - name: other-businesses
+    title: Other businesses
     id: 1c427b36-ae9d-4528-a04b-d969752da9db
   - name: check-and-submit
     title: Check and submit
@@ -53,8 +53,9 @@ pages:
         id: 2ac65305-dcfc-4975-8e98-569de4187e7e
         type: Html
         content: |
-          <p class="govuk-body">This example grant asks about each vehicle over three pages, within a task list.</p>
-          <p class="govuk-body">The Vehicles task is complete when every vehicle has answers on all of its pages.</p>
+          <p class="govuk-body">This example grant asks about each business you are sharing water with over three pages, within a task list.</p>
+          <p class="govuk-body">The Business details task is complete when every business has answers on all of its pages.</p>
+          <p class="govuk-body">The list of added businesses is shown as a table, using <code>config.list</code> on the <code>/other-businesses</code> page.</p>
 
   - title: Example task list
     path: /tasks
@@ -75,102 +76,89 @@ pages:
           required: true
         shortDescription: Project name
 
-  # Owns the list: each vehicle starts here. Its item pages must follow it.
-  - title: Vehicle details
-    path: /vehicles
+  # Owns the list: each business starts here. Its item pages must follow it.
+  # config.list shows the list of added businesses as a table.
+  - title: Business details
+    path: /other-businesses
     section: 1c427b36-ae9d-4528-a04b-d969752da9db
     controller: RepeatPageController
     id: 512a9374-69e6-4c48-852b-d045d42f3665
     repeat:
       options:
-        name: vehicles
-        title: Vehicle
+        name: otherBusinesses
+        title: Business
       schema:
         min: 1
-        max: 5
+        max: 4
+    config:
+      list:
+        title: Other businesses you are sharing water with
+        intro: Add information about each business you are sharing water with. Each business needs to use the water for crop irrigation.
+        addText: Add a business
+        columns:
+          - title: Business name
+            component: businessName
+          - title: Postcode
+            component: businessPostcode
     components:
-      - name: vehicleType
-        id: 5ade7ae7-3e2e-433e-bca9-131c0a0c793e
-        title: What type of vehicle is it?
-        type: RadiosField
-        list: 88f57c46-bc4a-45d6-a6ed-e95d9bdb4d21
+      - name: businessName
+        id: 9e11a0d2-36e7-493d-9aba-8d7fdf63ab92
+        title: Business name
+        type: TextField
         options:
           required: true
-        shortDescription: Vehicle type
-      - name: vehicleRegistration
-        id: 5608d2a9-4bb9-459c-b08a-5b38a7069295
-        title: Registration number
+        shortDescription: Business name
+      - name: businessPostcode
+        id: 73cb02ea-3209-455c-b9d4-4f0ee73d9dd4
+        title: Postcode
         type: TextField
         options:
           required: true
           classes: govuk-input--width-10
-        schema:
-          max: 10
-        shortDescription: Registration number
+        shortDescription: Postcode
 
-  - title: How will the vehicle be used?
-    path: /vehicle-use
+  - title: Business crops
+    path: /business-crops
     section: 1c427b36-ae9d-4528-a04b-d969752da9db
     controller: RepeatItemPageController
     id: 259d671c-5d6e-4c2a-a07d-ba790aa63826
     config:
-      repeatPage: /vehicles
+      repeatPage: /other-businesses
     components:
-      - name: vehicleUses
-        id: 955f124f-8e97-4b82-abb9-4988a1e7e531
-        title: What will the vehicle be used for?
+      - name: cropsIrrigated
+        id: b5b6af6e-66fb-490f-9b2d-a78f37303d9c
+        title: What crops will this business irrigate with the water from this project?
         hint: Select all that apply.
         type: CheckboxesField
-        list: b2716373-c773-4376-9b5f-6878a72eb15a
+        list: 8b5a4f3e-be98-4995-bde5-57dbe4402915
         options:
           required: true
-        shortDescription: Uses
-      - name: vehicleHoursPerWeek
-        id: f4717b25-984e-4496-98fc-afd8329c5a7d
-        title: Hours used each week
-        type: NumberField
-        options:
-          required: true
-          suffix: hours
-          classes: govuk-input--width-5
-        schema:
-          min: 1
-          max: 168
-        shortDescription: Hours each week
+        shortDescription: Crops to be irrigated
 
-  - title: How much will the vehicle cost?
-    path: /vehicle-cost
+  - title: Land this business will irrigate
+    path: /business-irrigated-land
     section: 1c427b36-ae9d-4528-a04b-d969752da9db
     controller: RepeatItemPageController
     id: 18261b55-5867-4a2c-84f2-5744ce02979e
     config:
-      repeatPage: /vehicles
+      repeatPage: /other-businesses
     components:
-      - name: vehicleCost
-        id: 648bcba9-b620-485f-8cdd-264c587f15e0
-        title: Cost
+      - name: irrigatedArea
+        id: 189a8b26-e9e4-4254-ad84-3264cc58fc03
+        title: Area of land to be irrigated
         type: NumberField
         options:
           required: true
-          prefix: £
-          format: currency:gbp
-          classes: govuk-input--width-10
+          suffix: ha
+          format: thousands|suffix
+          classes: govuk-input--width-5
           customValidationMessages:
-            any.required: Enter the cost of the vehicle
-            number.min: Enter a cost of £1 or more
+            any.required: Enter the area of land this business will irrigate
         schema:
-          min: 1
+          min: 0.01
+          max: 10000
           precision: 2
-        shortDescription: Cost
-      - name: vehicleCostNotes
-        id: 5cb74f1f-432f-40ab-a937-517ec42da481
-        title: Anything else about the cost
-        type: MultilineTextField
-        options:
-          required: false
-        schema:
-          max: 500
-        shortDescription: Cost notes
+        shortDescription: Land to be irrigated
 
   - title: Check your answers
     path: /summary
@@ -206,33 +194,19 @@ pages:
     id: 8d8a2fbd-b73d-4a78-9c39-f5c56f6fde35
 
 lists:
-  - title: Vehicle types
-    name: vehicleTypes
+  - title: Crops to be irrigated
+    name: cropsIrrigated
     type: string
-    id: 88f57c46-bc4a-45d6-a6ed-e95d9bdb4d21
+    id: 8b5a4f3e-be98-4995-bde5-57dbe4402915
     items:
-      - text: Tractor
-        value: TRACTOR
-        id: 4ee40b19-6b87-45b8-9d6c-2c4e27f693b5
-      - text: Quad bike
-        value: QUAD_BIKE
-        id: c1ea503c-b27f-4d46-b9aa-7be98293f060
-      - text: Trailer
-        value: TRAILER
-        id: 2fe814bc-992d-4dc6-8795-81b4622b59c6
-  - title: Vehicle uses
-    name: vehicleUses
-    type: string
-    id: b2716373-c773-4376-9b5f-6878a72eb15a
-    items:
-      - text: Livestock
-        value: LIVESTOCK
-        id: b5e78772-bf1a-4e79-9e44-8b53afaac946
-      - text: Crops
-        value: CROPS
-        id: 11d08f81-e844-456d-86cf-c6c71194c1ce
-      - text: Woodland
-        value: WOODLAND
-        id: 28e09074-1c0f-42ca-9593-68ed8d022ecb
+      - text: Arable crops
+        value: ARABLE
+        id: 1aa601f3-0f8a-4895-af9b-edb0a86334ad
+      - text: Field-scale edible crops
+        value: FIELD_SCALE_EDIBLE
+        id: 6c212958-0b3f-4fb5-b15c-3d1119eb55ae
+      - text: Soft and cane fruit
+        value: SOFT_AND_CANE_FRUIT
+        id: 1ac49557-0388-47d1-acd3-9ccd747ae147
 conditions: []
 schema: 2

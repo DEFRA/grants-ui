@@ -1,0 +1,291 @@
+// @vitest-environment node
+// Imported first: it loads the engine before the controllers that extend it.
+import {
+  LINEAR_EXAMPLE,
+  TASK_LIST_EXAMPLE,
+  BUSINESS_1,
+  BUSINESS_2,
+  completeBusiness,
+  createCardListJourney,
+  createRepeaterJourney,
+  cropsAnswers,
+  detailsAnswers,
+  detailsOnlyBusiness,
+  landAnswers
+} from './multi-page-repeat.test-helpers.js'
+
+vi.unmock('@defra/forms-model')
+vi.mock('@defra/forms-engine-plugin/controllers/QuestionPageController.js', () =>
+  vi.importActual('@defra/forms-engine-plugin/engine/pageControllers/QuestionPageController.js')
+)
+vi.mock('@defra/forms-engine-plugin/controllers/SummaryPageController.js', () =>
+  vi.importActual('@defra/forms-engine-plugin/engine/pageControllers/SummaryPageController.js')
+)
+
+const LIST = '/grant/other-businesses/summary'
+const LIST_FROM_CHECK_ANSWERS = `${LIST}?returnUrl=%2Fgrant%2Fsummary`
+const post = (payload) => ({ method: 'post', payload })
+const continueFromList = post({ action: 'continue' })
+const linkClasses = 'govuk-link--no-visited-state'
+
+const columns = [
+  { title: 'Business name', component: 'businessName' },
+  { title: 'Postcode', component: 'businessPostcode' }
+]
+const fullList = {
+  title: 'Other businesses you are sharing water with',
+  intro: 'Add each business sharing water with {{ projectName }}.',
+  addText: 'Add a business',
+  columns
+}
+
+const withList = (list) => (definition) => {
+  definition.pages.find(({ path }) => path === '/other-businesses').config = { list }
+}
+const singlePage = (list) => (definition) => {
+  definition.pages = definition.pages.filter(({ controller }) => controller !== 'RepeatItemPageController')
+  if (list) {
+    withList(list)(definition)
+  }
+}
+const cellTexts = (viewModel) => viewModel.listTable.rows.map(({ cells }) => cells.map(({ text }) => text))
+
+describe('list table for a single-page repeater', () => {
+  it('shows the configured heading, intro, add label, columns and a row for each item', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE, singlePage(fullList))
+    journey.setBusinesses([
+      detailsOnlyBusiness(BUSINESS_1),
+      { ...detailsOnlyBusiness(BUSINESS_2), businessName: 'West Farm Ltd', businessPostcode: 'WF1 2BB' }
+    ])
+
+    const { viewName, viewModel } = await journey.dispatch(LIST)
+
+    expect(viewName).toBe('repeat-list-table')
+    expect(viewModel.pageTitle).toBe('Other businesses you are sharing water with')
+    expect(viewModel.listTable).toMatchObject({
+      intro: 'Add each business sharing water with Test project.',
+      addText: 'Add a business',
+      headings: ['Business name', 'Postcode']
+    })
+    expect(cellTexts(viewModel)).toEqual([
+      ['East Farm Ltd', 'LS8 1AA'],
+      ['West Farm Ltd', 'WF1 2BB']
+    ])
+    expect(viewModel.listTable.rows[1]).toMatchObject({
+      id: 'item-2',
+      incomplete: false,
+      actions: [
+        {
+          text: 'Change',
+          href: `/grant/other-businesses/${BUSINESS_2}?returnUrl=%2Fgrant%2Fother-businesses%2Fsummary`,
+          visuallyHiddenText: 'Business 2',
+          classes: linkClasses
+        },
+        {
+          text: 'Remove',
+          href: `/grant/other-businesses/${BUSINESS_2}/confirm-delete`,
+          visuallyHiddenText: 'Business 2',
+          classes: linkClasses
+        }
+      ]
+    })
+  })
+
+  it('keeps the standard heading and add label, and offers no Remove for the only item', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE, singlePage({ columns }))
+    journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
+
+    const { viewModel } = await journey.dispatch(LIST)
+
+    expect(viewModel.pageTitle).toBe('You have added 1 business')
+    expect(viewModel.listTable.intro).toBeUndefined()
+    expect(viewModel.listTable.addText).toBeUndefined()
+    expect(viewModel.listTable.rows[0].actions.map(({ text }) => text)).toEqual(['Change'])
+  })
+
+  it('returns to the list after an item is changed', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE, singlePage(fullList))
+    journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
+    const list = await journey.dispatch(LIST)
+
+    const saved = await journey.dispatch(
+      list.viewModel.listTable.rows[0].actions[0].href,
+      post({ ...detailsAnswers, businessPostcode: 'WF1 2BB' })
+    )
+
+    expect(saved.location).toBe(LIST)
+    expect(cellTexts((await journey.dispatch(LIST)).viewModel)).toEqual([['East Farm Ltd', 'WF1 2BB']])
+  })
+
+  it('shows the limit error on the table when adding past the maximum', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE, singlePage(fullList))
+    journey.setBusinesses([1, 2, 3, 4].map((number) => detailsOnlyBusiness(`${number}${BUSINESS_1.slice(1)}`)))
+
+    const result = await journey.dispatch(LIST, post({ action: 'add-another' }))
+
+    expect(result.viewName).toBe('repeat-list-table')
+    expect(result.viewModel.errors.map(({ text }) => text)).toEqual(['You can only add up to 4 businesses'])
+    expect(result.viewModel.listTable.rows).toHaveLength(4)
+  })
+
+  it('shows one part of a compound question as saved, and Not provided when it is blank', async () => {
+    const postcodeColumn = { title: 'Site postcode', component: 'siteAddress__postcode' }
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE, (definition) => {
+      singlePage({ columns: [...columns, postcodeColumn] })(definition)
+      definition.pages
+        .find(({ path }) => path === '/other-businesses')
+        .components.push({
+          type: 'UkAddressField',
+          name: 'siteAddress',
+          title: 'Where the water will be used',
+          id: '9c1e5c0f-4f0e-4f0b-9d2e-6f2f1c0f7a11',
+          options: { required: false }
+        })
+    })
+    const address = (parts) => ({
+      siteAddress__uprn: null,
+      siteAddress__addressLine1: null,
+      siteAddress__addressLine2: null,
+      siteAddress__town: null,
+      siteAddress__county: null,
+      siteAddress__postcode: null,
+      ...parts
+    })
+    journey.setBusinesses([
+      {
+        ...detailsOnlyBusiness(BUSINESS_1),
+        ...address({
+          siteAddress__addressLine1: '1 Farm Lane',
+          siteAddress__town: 'York',
+          siteAddress__postcode: 'YO1 1AA'
+        })
+      },
+      { ...detailsOnlyBusiness(BUSINESS_2), ...address() }
+    ])
+
+    const { viewModel } = await journey.dispatch(LIST)
+
+    expect(cellTexts(viewModel)).toEqual([
+      ['East Farm Ltd', 'LS8 1AA', 'YO1 1AA'],
+      ['East Farm Ltd', 'LS8 1AA', 'Not provided']
+    ])
+  })
+
+  it('leaves a repeat page without config.list on the standard list', async () => {
+    const journey = createCardListJourney(singlePage())
+    journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
+
+    const { viewName, viewModel } = await journey.dispatch(LIST)
+
+    expect(viewName).toBe('repeat-list-summary')
+    expect(viewModel.listTable).toBeUndefined()
+    expect(viewModel.pageTitle).toBe('You have added 1 business')
+    expect(viewModel.checkAnswers[0].summaryList.rows).toEqual([
+      {
+        key: { text: 'Business 1' },
+        value: { text: 'East Farm Ltd' },
+        actions: {
+          items: [
+            {
+              href: `/grant/other-businesses/${BUSINESS_1}?returnUrl=%2Fgrant%2Fother-businesses%2Fsummary`,
+              text: 'Change',
+              classes: linkClasses,
+              visuallyHiddenText: 'item 1'
+            }
+          ]
+        }
+      }
+    ])
+  })
+})
+
+describe('list table for a multi-page repeater', () => {
+  it.each([LINEAR_EXAMPLE, TASK_LIST_EXAMPLE])('shows the table on %s', async (example) => {
+    const journey = createRepeaterJourney(example)
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+
+    const { viewName, viewModel } = await journey.dispatch(LIST)
+
+    expect(viewName).toBe('repeat-list-table')
+    expect(viewModel.pageTitle).toBe('Other businesses you are sharing water with')
+    expect(viewModel.listTable.headings).toEqual(['Business name', 'Postcode'])
+    expect(cellTexts(viewModel)).toEqual([['East Farm Ltd', 'LS8 1AA']])
+  })
+
+  it('shows an answer from an item page, formatted as on Check answers', async () => {
+    const landColumn = { title: 'Land to be irrigated', component: 'irrigatedArea' }
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE, withList({ columns: [...columns, landColumn] }))
+    journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), irrigatedArea: 2000 }])
+
+    const { viewModel } = await journey.dispatch(LIST)
+
+    expect(cellTexts(viewModel)).toEqual([['East Farm Ltd', 'LS8 1AA', '2,000ha']])
+  })
+
+  it('walks every step in order when an item is changed, then returns to the list', async () => {
+    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+    const list = await journey.dispatch(LIST)
+    expect(list.viewModel.backLink).toEqual({ href: '/grant/tasks', text: 'Back to task list' })
+    const fromList = '?returnUrl=%2Fgrant%2Fother-businesses%2Fsummary'
+
+    const details = await journey.dispatch(list.viewModel.listTable.rows[0].actions[0].href, post(detailsAnswers))
+    expect(details.location).toBe(`/grant/business-crops/${BUSINESS_1}${fromList}`)
+    const crops = await journey.dispatch(
+      details.location,
+      post({ ...cropsAnswers, cropsIrrigated: ['SOFT_AND_CANE_FRUIT'] })
+    )
+    expect(crops.location).toBe(`/grant/business-irrigated-land/${BUSINESS_1}${fromList}`)
+    const land = await journey.dispatch(crops.location, post(landAnswers))
+    expect(land.location).toBe(LIST)
+
+    expect(journey.state().otherBusinesses).toEqual([
+      { ...completeBusiness(BUSINESS_1), cropsIrrigated: ['SOFT_AND_CANE_FRUIT'] }
+    ])
+    expect((await journey.dispatch(LIST, continueFromList)).location).toBe('/grant/tasks')
+  })
+
+  it('links Back on a step to the previous step while an item is being changed', async () => {
+    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+    const fromList = '?returnUrl=%2Fgrant%2Fother-businesses%2Fsummary'
+
+    const land = await journey.dispatch(`/grant/business-irrigated-land/${BUSINESS_1}${fromList}`)
+    expect(land.viewModel.backLink.href).toBe(`/grant/business-crops/${BUSINESS_1}${fromList}`)
+    const crops = await journey.dispatch(land.viewModel.backLink.href)
+    expect(crops.viewModel.backLink.href).toBe(`/grant/other-businesses/${BUSINESS_1}${fromList}`)
+    const details = await journey.dispatch(crops.viewModel.backLink.href)
+    expect(details.viewModel.backLink.href).toBe(LIST)
+  })
+
+  it('tags an unfinished item in its row and stops Continue with a link to that row', async () => {
+    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    journey.setBusinesses([completeBusiness(BUSINESS_1), detailsOnlyBusiness(BUSINESS_2)])
+
+    const list = await journey.dispatch(LIST)
+    expect(list.viewModel.listTable.rows.map(({ id, incomplete }) => [id, incomplete])).toEqual([
+      ['item-1', false],
+      ['item-2', true]
+    ])
+
+    const blocked = await journey.dispatch(LIST, continueFromList)
+    expect(blocked.viewName).toBe('repeat-list-table')
+    expect(blocked.viewModel.errors).toEqual([
+      expect.objectContaining({ text: 'Complete or remove business 2', href: '#item-2' })
+    ])
+    expect(blocked.viewModel.listTable.rows).toHaveLength(2)
+  })
+
+  it('returns to Check answers through the list after an item is changed', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE, withList(fullList))
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+    const list = await journey.dispatch(LIST_FROM_CHECK_ANSWERS)
+
+    const details = await journey.dispatch(list.viewModel.listTable.rows[0].actions[0].href, post(detailsAnswers))
+    const crops = await journey.dispatch(details.location, post(cropsAnswers))
+    const land = await journey.dispatch(crops.location, post(landAnswers))
+
+    expect(land.location).toBe(LIST_FROM_CHECK_ANSWERS)
+    expect((await journey.dispatch(land.location, continueFromList)).location).toBe('/grant/summary')
+  })
+})

@@ -4,35 +4,48 @@ import { FormModel } from '@defra/forms-engine-plugin/engine/models/FormModel.js
 import { redirectOrMakeHandler } from '@defra/forms-engine-plugin/engine/routes/index.js'
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import CheckResponsesPageController from '~/src/server/check-responses/check-responses.controller.js'
-import RepeatItemPageController from '~/src/server/common/controllers/repeat-item-page.controller.js'
+import RepeatItemPageController from '~/src/server/common/repeater/repeat-item-page.controller.js'
 import { hoistPageConfig } from '~/src/server/common/forms/services/form.js'
-import { validateMultiPageRepeaters } from '~/src/server/common/forms/validate-multi-page-repeaters.js'
+import { validateMultiPageRepeaters } from '~/src/server/common/repeater/validate-multi-page-repeaters.js'
+import { validateRepeatListTables } from '~/src/server/common/repeater/validate-repeat-list-tables.js'
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
 import TaskPageController from '~/src/server/task-list/task-page.controller.js'
 import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
 import { enableMultiPageRepeat } from './multi-page-repeat.js'
 import { enableRepeatPageItemNames } from './repeat-page-item-names.js'
 import { enableRepeatNumberFormatting } from './repeat-page-number-formatting.js'
-import { persistFormatting } from './state/persist-formatting.js'
+import { enableRepeatListTable } from './repeat-page-list-table.js'
+import { persistFormatting } from '../helpers/state/persist-formatting.js'
 
 export const LINEAR_EXAMPLE = 'example-grant-with-multi-page-repeater'
 export const TASK_LIST_EXAMPLE = 'example-grant-with-multi-page-repeater-task-list'
 
-export const VEHICLE_1 = '11111111-1111-4111-8111-111111111111'
-export const VEHICLE_2 = '22222222-2222-4222-8222-222222222222'
+export const BUSINESS_1 = '11111111-1111-4111-8111-111111111111'
+export const BUSINESS_2 = '22222222-2222-4222-8222-222222222222'
 
-export const detailsAnswers = { action: 'validate', vehicleType: 'TRACTOR', vehicleRegistration: 'AB12' }
-export const useAnswers = { action: 'validate', vehicleUses: ['CROPS'], vehicleHoursPerWeek: '10' }
-export const costAnswers = { action: 'validate', vehicleCost: '100.50', vehicleCostNotes: '' }
+export const detailsAnswers = { action: 'validate', businessName: 'East Farm Ltd', businessPostcode: 'LS8 1AA' }
+export const cropsAnswers = { action: 'validate', cropsIrrigated: ['ARABLE'] }
+export const landAnswers = { action: 'validate', irrigatedArea: '100.50' }
 
-export const detailsOnlyVehicle = (itemId) => ({ itemId, vehicleType: 'TRACTOR', vehicleRegistration: 'AB12' })
-export const completeVehicle = (itemId) => ({
-  ...detailsOnlyVehicle(itemId),
-  vehicleUses: ['CROPS'],
-  vehicleHoursPerWeek: 10,
-  vehicleCost: 100.5,
-  vehicleCostNotes: null
+export const detailsOnlyBusiness = (itemId) => ({ itemId, businessName: 'East Farm Ltd', businessPostcode: 'LS8 1AA' })
+export const completeBusiness = (itemId) => ({
+  ...detailsOnlyBusiness(itemId),
+  cropsIrrigated: ['ARABLE'],
+  irrigatedArea: 100.5
 })
+
+/** The examples ask only required questions; adds an optional one to the last item page. */
+export const addOptionalNotes = (definition) => {
+  definition.pages
+    .find(({ path }) => path === '/business-irrigated-land')
+    .components.push({
+      type: 'MultilineTextField',
+      name: 'irrigationNotes',
+      title: 'Irrigation notes',
+      id: '0d29ce55-3932-4745-828c-47115fead1bd',
+      options: { required: false }
+    })
+}
 
 const CONTROLLERS = {
   CheckResponsesPageController,
@@ -53,6 +66,7 @@ export function loadExampleDefinition(name, change = () => {}) {
   change(definition)
   hoistPageConfig(definition)
   validateMultiPageRepeaters(definition)
+  validateRepeatListTables(definition)
   return definition
 }
 
@@ -104,8 +118,8 @@ export function createRepeaterJourney(name, change) {
     model,
     taskViewModel: { serviceUrl: '/grant', page: { def: model.def } },
     state: () => state,
-    setVehicles(vehicles) {
-      state = { ...state, vehicles }
+    setBusinesses(otherBusinesses) {
+      state = { ...state, otherBusinesses }
     },
     async dispatch(path, { method = 'get', payload } = {}) {
       const url = new URL(path, 'http://localhost')
@@ -127,6 +141,7 @@ export function createRepeaterJourney(name, change) {
         enableRepeatNumberFormatting(request)
         enableRepeatTaskContext(request)
         enableMultiPageRepeat(request)
+        enableRepeatListTable(request)
         return h.continue
       }
       return redirectOrMakeHandler(request, h, onRequest, (page, context) => {
@@ -141,4 +156,16 @@ export function createRepeaterJourney(name, change) {
       })
     }
   }
+}
+
+/**
+ * The examples show their list of added items as a table. This runs the linear
+ * example without it, which leaves the standard list of cards.
+ * @param {(definition: any) => void} [change]
+ */
+export function createCardListJourney(change = () => {}) {
+  return createRepeaterJourney(LINEAR_EXAMPLE, (definition) => {
+    delete definition.pages.find(({ path }) => path === '/other-businesses').config
+    change(definition)
+  })
 }
