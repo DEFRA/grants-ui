@@ -1,8 +1,7 @@
 import { formatParcelReference } from '~/src/shared/format-parcel.js'
+import { PARCEL_ROW_SELECTOR, SEARCH_EXCLUDED_ATTRIBUTE } from './config.js'
 
 const PARCEL_PAGE_QUERY_PARAM = 'parcelPage'
-const PARCEL_ROW_SELECTOR = '.parcel-list-item'
-const SEARCH_EXCLUDED_ATTRIBUTE = 'data-search-excluded'
 
 /**
  * The list rows the current search shows.

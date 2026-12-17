@@ -1,10 +1,8 @@
 import { debounce } from '../../../shared/debounce.js'
 import { matchesParcelSearch, parcelSearchTerm } from '../../../shared/format-parcel.js'
-import { PARCEL_SEARCH_DEBOUNCE_MS } from './config.js'
+import { PARCEL_ROW_SELECTOR, PARCEL_SEARCH_DEBOUNCE_MS, SEARCH_EXCLUDED_ATTRIBUTE } from './config.js'
 
 export const PARCEL_SEARCH_QUERY_PARAM = 'parcelSearch'
-const PARCEL_ROW_SELECTOR = '#land-parcels .parcel-list-item'
-const EXCLUDED_ATTRIBUTE = 'data-search-excluded'
 
 /** @param {number} count */
 const resultText = (count) =>
@@ -52,7 +50,7 @@ export function initParcelSearch({ onSearch }) {
   const empty = document.getElementById('parcel-search-empty')
   const views = document.getElementById('parcel-views')
   const status = document.getElementById('parcel-search-status')
-  const rows = [...document.querySelectorAll(PARCEL_ROW_SELECTOR)].map((row) => ({
+  const rows = [...document.querySelectorAll(`#land-parcels ${PARCEL_ROW_SELECTOR}`)].map((row) => ({
     row,
     id: /** @type {HTMLInputElement | null} */ (row.querySelector('input[name="landParcels"]'))?.value ?? ''
   }))
@@ -62,7 +60,7 @@ export function initParcelSearch({ onSearch }) {
   const showMatches = () => {
     const count = rows.filter(({ row, id }) => {
       const matches = matchesParcelSearch(id, term)
-      row.toggleAttribute(EXCLUDED_ATTRIBUTE, !matches)
+      row.toggleAttribute(SEARCH_EXCLUDED_ATTRIBUTE, !matches)
       return matches
     }).length
     hasMatches = rows.length === 0 || count > 0

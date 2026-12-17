@@ -32,6 +32,9 @@ export const AREA_DECIMAL_PLACES = 4
 export const TOTAL_AREA_DECIMAL_PLACES = 4
 export const PARCEL_DETAILS_DEBOUNCE_MS = 250
 export const PARCEL_SEARCH_DEBOUNCE_MS = 300
+// A parcel row in the server-rendered list, and the attribute the search sets on rows it excludes.
+export const PARCEL_ROW_SELECTOR = '.parcel-list-item'
+export const SEARCH_EXCLUDED_ATTRIBUTE = 'data-search-excluded'
 export const PARCEL_DETAILS_LOADING_DELAY_MS = 500
 export const PARCEL_DETAILS_LOADING_MIN_DURATION_MS = 500
 // A hung consents lookup is abandoned so the details stop showing "Loading…".
