@@ -381,7 +381,8 @@ export class ParcelMap extends HTMLElement {
   }
 
   // Re-fits the viewport to every selectable parcel, undoing any pan/zoom.
-  focusParcels() {
-    fitToParcels(this.#ml, this.#store.bbox)
+  /** @param {boolean} [animate] */
+  focusParcels(animate = false) {
+    fitToParcels(this.#ml, this.#store.bbox, { animate })
   }
 }

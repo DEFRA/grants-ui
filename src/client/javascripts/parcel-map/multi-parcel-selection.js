@@ -110,20 +110,24 @@ function initParcelCard(map, toggleParcel, isAdded) {
     map.focus({ preventScroll: true })
   }
 
+  const showAllParcels = () => {
+    focusRequest?.abort()
+    map.focusParcels?.(true)
+  }
+
   action.addEventListener('click', () => {
     const id = inspected
-    if (isAdded(id)) {
-      focusRequest?.abort()
-      toggleParcel(id)
-      map.focusParcels?.()
-      return
-    }
+    const removing = isAdded(id)
     dismiss()
     toggleParcel(id)
+    if (removing) {
+      showAllParcels()
+    }
   })
   close.addEventListener('click', dismiss)
   return {
     syncSelection,
+    showAllParcels,
     /** @param {string} id @param {number | undefined} hectares @param {boolean} focusParcel */
     show(id, hectares, focusParcel) {
       focusRequest?.abort()
@@ -185,6 +189,9 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
     (id) => {
       selected.delete(id)
       render()
+      if (!viewToggle?.isList()) {
+        card.showAllParcels()
+      }
     },
     () => {
       selected.clear()
