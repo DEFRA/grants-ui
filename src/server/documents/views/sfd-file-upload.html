@@ -1,0 +1,59 @@
+{% extends "index.html" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/file-upload/macro.njk" import govukFileUpload %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/warning-text/macro.njk" import govukWarningText %}
+
+{#
+  SFD proof of concept upload page. Unlike the engine's file-upload view this form has no
+  data-upload-id, so the engine's client-side enhancement (which polls a CDP-only status
+  route) stays inactive and the browser does a plain multipart POST. CDP Uploader then
+  redirects back to this page, where the controller polls the SFD object processor.
+#}
+
+{% block head %}
+  {{ super() }}
+  {% if sfdUploadProcessing %}
+    <meta http-equiv="refresh" content="{{ sfdProcessingRefreshSeconds }}" />
+  {% endif %}
+{% endblock %}
+
+{% block form %}
+  {{ componentList(componentsBefore) }}
+
+  {% if sfdUploadProcessing %}
+    {{
+      govukInsetText({
+        html: '<p class="govuk-body" role="status">We are checking your file for viruses. This page will refresh in ' + sfdProcessingRefreshSeconds + ' seconds.</p><p class="govuk-body"><a class="govuk-link" href="">Refresh now</a></p>'
+      })
+    }}
+  {% else %}
+    <form
+      method="post"
+      {% if formAction and not context.isForceAccess %}action="{{ formAction }}" enctype="multipart/form-data"{% else %}action="#"{% endif %}
+      novalidate
+    >
+      {{ govukFileUpload(formComponent.model) }}
+
+      {% if formAction %}
+        {{
+          govukButton({
+            text: "Upload " + (documentTypeLabel | lower if documentTypeLabel else "file"),
+            classes: "govuk-button--secondary sfd-upload-file-button",
+            preventDoubleClick: true,
+            disabled: context.isForceAccess
+          })
+        }}
+      {% else %}
+        {{
+          govukWarningText({
+            text: "You have reached the maximum number of files. Remove a file to upload more.",
+            iconFallbackText: "Warning"
+          })
+        }}
+      {% endif %}
+    </form>
+  {% endif %}
+
+  {{ super() }}
+{% endblock %}

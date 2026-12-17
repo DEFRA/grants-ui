@@ -1,0 +1,201 @@
+engine: V2
+name: Example grant with document upload
+metadata:
+  id: 61d3be3a-b217-486e-a442-144495c55044
+  surveyLabel: Example Grant with Document Upload
+  enabledInProd: false
+  phase: alpha
+  referenceNumberPrefix: EGDU
+  supportEmail: support@defra.gov.uk
+  grantRedirectRules:
+    preSubmission:
+      - toPath: /summary
+    postSubmission:
+      # Cleared
+      - fromGrantsStatus: SUBMITTED,REOPENED
+        gasStatus: APPLICATION_WITHDRAWN
+        toGrantsStatus: CLEARED
+        toPath: /start
+
+      # Submitted -> confirmation (default for most GAS statuses)
+      - fromGrantsStatus: SUBMITTED
+        gasStatus: default
+        toGrantsStatus: SUBMITTED
+        toPath: /confirmation
+
+      # Default fallback
+      - fromGrantsStatus: default
+        gasStatus: default
+        toGrantsStatus: SUBMITTED
+        toPath: /confirmation
+  permissions:
+    enforce: true
+    resource: csApplications
+    pageAccess:
+      default: amend
+      rules:
+        - paths:
+            - declaration
+          permission: submit
+        - paths:
+            - confirmation
+          permission: view
+  # Check your details stores the business reference (FRN), which is one of the eight
+  # mandatory metadata fields the SFD object processor needs to start an upload.
+  detailsPage:
+    query:
+      name: Business
+      entities:
+        - name: customer
+          variableName: crn
+          variableSource: credentials.crn
+          fields:
+            - path: info
+              fields:
+                - path: name
+                  fields:
+                    - path: title
+                    - path: first
+                    - path: middle
+                    - path: last
+        - name: business
+          variableName: sbi
+          variableSource: credentials.sbi
+          fields:
+            - path: info
+              fields:
+                - path: reference
+                - path: email
+                  fields:
+                    - path: address
+                - path: name
+                - path: address
+                  fields:
+                    - path: line1
+                    - path: line2
+                    - path: line3
+                    - path: line4
+                    - path: line5
+                    - path: street
+                    - path: city
+                    - path: postalCode
+    responseMapping:
+      business: data.business.info
+      customer: data.customer.info
+    displaySections:
+      - title: Applicant details
+        fields:
+          - label: Applicant name
+            sourcePath: customer.name
+            format: fullName
+      - title: Organisation details
+        fields:
+          - label: Organisation name
+            sourcePath: business.name
+          - label: Single Business Identifier (SBI) number
+            sourceType: credentials
+            sourcePath: sbi
+          - label: Business reference
+            sourcePath: business.reference
+          - label: Organisation email
+            sourcePath: business.email.address
+          - label: Organisation address
+            sourcePath: business.address
+            format: address
+pages:
+  - title: Example grant with document upload
+    path: /start
+    controller: StartPageController
+    id: 8f5d42c0-ff62-49c3-9d6c-005b7de9cfc3
+    components:
+      - name: startDescription
+        title: Html
+        type: Html
+        content: |
+          <p class="govuk-body">This example grant shows how you can upload supporting documents with an application.</p>
+          <p class="govuk-body">You will be asked to upload your invoices and, if you have them, your planning documents. Files are checked for viruses before they are saved, and you can view or remove them before you submit.</p>
+        id: e55ae594-dbe4-4c83-8e4a-438891168036
+        options: {}
+        schema: {}
+  - title: Check your details
+    path: /check-details
+    controller: CheckDetailsController
+    id: 4f17ea08-fa05-47e1-8083-abd1f7d216f5
+  # Each upload page is one SFD upload "category": the object processor fixes document
+  # metadata (type, reference) per upload session, so the document type is set per page.
+  # `documentType` must be one of the object processor's CDP_UPLOADER_DOCUMENT_TYPES.
+  - title: Upload your invoices
+    path: /upload-invoices
+    controller: SfdFileUploadPageController
+    id: 46f8e702-50da-4dd3-abc0-688308f94144
+    config:
+      documentType: GS_Water_Management_Claim_Evidence
+      documentTypeLabel: Invoice
+    components:
+      - name: invoicesGuidance
+        title: Html
+        type: Html
+        content: |
+          <p class="govuk-body">Upload the invoices for the items you are applying for. You can upload up to 5 files.</p>
+          <p class="govuk-body">Files must be PDF, Word, Excel, JPG or PNG and smaller than 10MB. Files are checked for viruses before they are saved.</p>
+        id: 46419a13-5c3d-4d39-92a8-c20e84e36720
+        options: {}
+        schema: {}
+      - name: invoices
+        title: Upload an invoice
+        type: FileUploadField
+        shortDescription: Invoices
+        options:
+          required: true
+          accept: application/pdf,image/jpeg,image/png,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+          customValidationMessages:
+            array.min: Upload at least one invoice
+        schema:
+          min: 1
+          max: 5
+        id: df2ca740-b7db-429a-9b9c-18fdf38ab33d
+  - title: Upload planning documents
+    path: /upload-planning-documents
+    controller: SfdFileUploadPageController
+    id: 2438a1bc-b3dd-4f03-bb0a-8140dc0d32c3
+    config:
+      documentType: GS_SIG_App_Evidence
+      documentTypeLabel: Planning submission
+    components:
+      - name: planningDocuments
+        title: Upload a planning document (optional)
+        type: FileUploadField
+        shortDescription: Planning documents
+        options:
+          required: false
+        schema:
+          max: 3
+        id: 09a1feb2-e621-4fb5-bb87-d32e4d436239
+  - title: Check your answers
+    path: /summary
+    controller: CheckResponsesPageController
+    id: 36cf8aa3-8c1b-4ec7-95f0-b96a6f95e871
+  - title: Confirm and send
+    path: /declaration
+    controller: DeclarationPageController
+    view: declaration-page.html
+    id: 5ffaa5c6-c41a-446b-af11-20a379090a37
+  - title: Confirmation
+    path: /confirmation
+    controller: ConfirmationPageController
+    id: dc057845-16b2-43fe-88b3-d81b6efa637b
+    config:
+      panelTitle: Application submitted
+      panelText: Your reference number
+    components:
+      - name: confirmationContent
+        id: 76492b75-ded3-426c-a5a1-d8e9ca45f573
+        type: Html
+        content: |
+          <h2 class="govuk-heading-m">What happens next</h2>
+          <p class="govuk-body">We will check your application and the documents you uploaded.</p>
+          <p class="govuk-body">We will contact you if we need more information.</p>
+lists: []
+sections: []
+conditions: []
+schema: 2
