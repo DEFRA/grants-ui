@@ -819,14 +819,28 @@ describe('parcel map and list views', () => {
       expect(page.map.focusParcels).not.toHaveBeenCalled()
     })
 
-    it('targets the search, without refocusing the map, while no parcel matches it', () => {
-      const page = setup({
-        errors: [{ ...errors[0], href: '#parcel-search-input' }],
-        parcelSearch: { query: 'INVALID999', noMatches: true }
+    it('targets the search while no parcel matches it, then the active view again', () => {
+      const page = setupList({ errors })
+      const search = (query) => {
+        document.getElementById('parcel-search-input').value = query
+        document.getElementById('parcel-search-form').dispatchEvent(new Event('submit', { cancelable: true }))
+      }
+
+      search('INVALID999')
+      expect(errorLink().getAttribute('href')).toBe('#parcel-search-input')
+      search('')
+      expect(errorLink().getAttribute('href')).toBe('#land-parcels')
+
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked')
       })
+      expect(clickToggle()).toBe(false)
+      search('INVALID999')
       expect(errorLink().getAttribute('href')).toBe('#parcel-search-input')
       errorLink().click()
       expect(page.map.focusParcels).not.toHaveBeenCalled()
+      search('')
+      expect(errorLink().getAttribute('href')).toBe('#parcel-map')
     })
 
     it('refocuses the map after an in-page switch from a page that started in the list', () => {
