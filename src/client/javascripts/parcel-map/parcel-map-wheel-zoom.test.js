@@ -3,6 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachWheelZoom } from './parcel-map-wheel-zoom.js'
 import { makeMlMap } from './test-helpers.js'
 
+// MapLibre's scroll zoom reads the camera position only to pass it to the
+// constraint, which the fake camera below overrides.
+vi.mock('maplibre-gl/src/camera/camera_math_factory.ts', () => ({
+  getCameraMath: () => ({ getCameraLngLat: () => ({ lng: 0, lat: 0 }) })
+}))
+
 describe('parcel map wheel zoom', () => {
   let ml
   let wrapper
@@ -134,15 +140,31 @@ describe('parcel map wheel zoom', () => {
     cleanups.forEach((cleanup) => cleanup())
     cleanups = []
     container.removeEventListener('wheel', nativeWheel)
-    ml.transform = {
-      zoom: 10,
-      scale: 1024,
-      getCameraLngLat: () => ({ lng: 0, lat: 0 }),
-      applyConstrain: (_center, zoom) => ({ zoom })
+    const view = { zoom: 10, scale: 1024, center: { lng: 0, lat: 0 } }
+    const camera = {
+      proposedProjectedCamera: view,
+      renderedState: {},
+      context: { constrainOverride: (_lngLat, zoom) => ({ zoom }) },
+      getZoomSnap: () => 0
     }
-    ml.getZoomSnap = () => 0
-    ml.cooperativeGestures = { isEnabled: () => false }
+    // Mirror MapLibre's handler manager: apply zoom, run frames and handler timeouts.
     let framePending = false
+    const apply = (result) => {
+      if (!result) {
+        return
+      }
+      if (result.zoomDelta) {
+        view.zoom += result.zoomDelta
+        view.scale = 2 ** view.zoom
+      }
+      if (result.timeout) {
+        const { delay, token } = result.timeout
+        globalThis.setTimeout(() => apply(ml.scrollZoom.onTimeout(token)), delay)
+      }
+      if (result.needsRenderFrame) {
+        render()
+      }
+    }
     const render = () => {
       if (framePending) {
         return
@@ -150,36 +172,28 @@ describe('parcel map wheel zoom', () => {
       framePending = true
       globalThis.setTimeout(() => {
         framePending = false
-        if (!ml.scrollZoom.isEnabled()) {
-          return
-        }
-        const result = ml.scrollZoom.renderFrame()
-        if (result) {
-          ml.transform.zoom += result.zoomDelta
-          ml.transform.scale = 2 ** ml.transform.zoom
-          if (result.needsRenderFrame) {
-            render()
-          }
+        if (ml.scrollZoom.isEnabled()) {
+          apply(ml.scrollZoom.renderFrame())
         }
       }, 16)
     }
-    ml.scrollZoom = new ScrollZoomHandler(ml, render, ml)
-    container.addEventListener('wheel', (event) => ml.scrollZoom.wheel(event))
+    ml.scrollZoom = new ScrollZoomHandler(canvas, { isEnabled: () => false }, camera)
+    container.addEventListener('wheel', (event) => apply(ml.scrollZoom.wheel(event)))
     attachWheelZoom(ml, cleanups, wrapper)
     cleanups.push(() => ml.scrollZoom.reset())
 
     wheel({ metaKey: true, deltaY })
     vi.advanceTimersByTime(deltaY === -4.000244140625 ? 16 : 0)
-    const beforeScroll = ml.transform.zoom
+    const beforeScroll = view.zoom
     expect(wheel({ deltaY: 2 }).defaultPrevented).toBe(false)
     vi.advanceTimersByTime(450)
 
-    expect(ml.transform.zoom).toBeGreaterThan(beforeScroll)
+    expect(view.zoom).toBeGreaterThan(beforeScroll)
     expect(ml.scrollZoom.isZooming()).toBe(false)
-    const finishedZoom = ml.transform.zoom
+    const finishedZoom = view.zoom
     wheel({ metaKey: true, deltaY: -4.000244140625 })
     vi.advanceTimersByTime(450)
-    expect(ml.transform.zoom).toBeGreaterThan(finishedZoom)
+    expect(view.zoom).toBeGreaterThan(finishedZoom)
     expect(ml.scrollZoom.isZooming()).toBe(false)
   })
 
