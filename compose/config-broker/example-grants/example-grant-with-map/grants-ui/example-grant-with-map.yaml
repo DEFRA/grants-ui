@@ -76,7 +76,7 @@ pages:
         addAnotherLandParcel: /select-land-parcel
 
   - title: Select land parcels
-    id: a1b2c3d4-0001-0001-0001-000000000015
+    id: a1b2c3d4-0001-0001-0001-000000000016
     path: /select-multiple-land-parcels
     controller: MapSelectPageController
     config:

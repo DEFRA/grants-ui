@@ -1,4 +1,5 @@
 // @ts-nocheck
+import Joi from 'joi'
 import { vi } from 'vitest'
 import MapSelectPageController from './map-select-page.controller.js'
 import { setupControllerMocks } from '~/src/__mocks__/controller-mocks.js'
@@ -8,6 +9,15 @@ import { getLandGrantsUserContext } from '~/src/server/land-grants/services/land
 import { log, error, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
 import { fetchAuthorisedParcelIds } from '~/src/server/land-grants/services/parcel-cache.js'
+
+vi.mock('@defra/forms-engine-plugin/controllers/QuestionPageController.js', async () => {
+  const { QuestionPageController } = await import('~/src/__mocks__/@defra/forms-engine-plugin-question.js')
+  return {
+    QuestionPageController: class extends QuestionPageController {
+      collection = { formSchema: Joi.object() }
+    }
+  }
+})
 
 vi.mock('~/src/server/common/helpers/logging/upstream-error.js', () => ({ logUpstreamError: vi.fn() }))
 vi.mock('~/src/server/land-grants/services/parcel-cache.js', () => ({ fetchAuthorisedParcelIds: vi.fn() }))

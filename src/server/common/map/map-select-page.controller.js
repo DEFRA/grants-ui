@@ -1,4 +1,5 @@
 import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/QuestionPageController.js'
+import Joi from 'joi'
 import { withTaskContext } from '~/src/server/task-list/task-list.helper.js'
 import { getParcelIdsFromPayload } from '~/src/server/land-grants/utils/parcel-request.utils.js'
 import { fetchActionsForParcel, fetchParcels } from '~/src/server/land-grants/services/land-grants.service.js'
@@ -57,6 +58,11 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     this.singleParcelSubmission = metadata.singleParcelSubmission === true
     this.multiSelect = !this.singleParcelSubmission && Boolean(config.multiSelect)
     this.showParcelDetails = config.showParcelDetails !== false
+    if (this.multiSelect) {
+      // The controller reads the submitted IDs from the raw payload. Keep them
+      // out of component state, where landParcels stores saved land and actions.
+      this.collection.formSchema = this.collection.formSchema.keys({ landParcels: Joi.any().strip() })
+    }
 
     const { parcelPageSize } = config
     this.parcelPageSize =
