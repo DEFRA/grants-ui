@@ -125,7 +125,8 @@ Then('the GAS submission should be valid against the {string} schema', async fun
   const request = await Gas.getApplicationSubmission(referenceNumbers.current)
   expect(request).toBeDefined()
 
-  const ajv = new Ajv({ strict: false, allErrors: true, formats: { 'date-time': true } })
+  // Formats are accepted without validation; register each one the schemas use so Ajv doesn't warn about it.
+  const ajv = new Ajv({ strict: false, allErrors: true, formats: { 'date-time': true, email: true } })
   const validate = ajv.compile(schema)
   const valid = validate(request.body.json.answers)
   if (!valid) {

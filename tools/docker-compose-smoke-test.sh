@@ -115,17 +115,18 @@ cleanup() {
 
   echo ""
   echo "Cleaning up docker compose stacks..."
+  # The test suites run in the same compose project as the main stack, so
+  # --remove-orphans also removes any test containers left by an interrupted run.
   if [ -n "${COMPOSE_COMMAND:-}" ]; then
-    eval "${COMPOSE_COMMAND} down -v" || true
+    eval "${COMPOSE_COMMAND} down -v --remove-orphans" || true
   fi
-  docker compose -f compose.tests.yml down -v || true
 
   exit "${status}"
 }
 trap cleanup EXIT
 
 echo "Cleaning up this test project's previous stack..."
-eval "${COMPOSE_COMMAND} down -v"
+eval "${COMPOSE_COMMAND} down -v --remove-orphans"
 echo "Building docker compose containers..."
 eval "${COMPOSE_COMMAND} build --quiet > /dev/null 2>&1"
 echo "Starting services with docker compose..."

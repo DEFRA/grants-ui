@@ -25,9 +25,11 @@ fi
 # CI-seeded allowlist state absent in a plain local stack.
 ACCEPTANCE_SUITES="${ACCEPTANCE_SUITES:-grants-ui-acceptance-tests grants-config-grasslands-grants-ui-tests grants-config-water-management-grants-ui-tests grants-config-woodland-grants-ui-tests}"
 
+# compose.tests.yml shares the "grants-ui" compose project with the main stack, so
+# the running stack's containers would otherwise be reported as orphans.
 HOOK=""
 for suite in $ACCEPTANCE_SUITES; do
-  step="docker compose -f compose.tests.yml run --quiet-pull --rm ${suite} $TEST_COMMAND"
+  step="COMPOSE_IGNORE_ORPHANS=true docker compose -f compose.tests.yml run --quiet-pull --rm ${suite} $TEST_COMMAND"
   if [ -z "$HOOK" ]; then HOOK="$step"; else HOOK="$HOOK && $step"; fi
 done
 export ACCEPTANCE_TESTS_HOOK="$HOOK"
