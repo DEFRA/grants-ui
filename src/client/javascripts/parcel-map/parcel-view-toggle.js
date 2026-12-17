@@ -136,6 +136,33 @@ function clearParcelPageSelectionOnSubmit(list) {
   })
 }
 
+/** @param {string[]} ids @param {HTMLElement} list @param {HTMLAnchorElement} toggle */
+function updateParcelChangeUrl(ids, list, toggle) {
+  const url = new URL(window.location.href)
+  const [id] = ids
+  if (!id || !url.searchParams.has('parcelId') || url.searchParams.get('parcelId') === id) {
+    return
+  }
+
+  url.searchParams.set('parcelId', id)
+  window.history.replaceState(window.history.state, '', url)
+  toggle.search = url.search
+  const pageLinks = /** @type {NodeListOf<HTMLAnchorElement>} */ (list.querySelectorAll('#parcel-pagination-links a'))
+  for (const anchor of pageLinks) {
+    const pageUrl = new URL(anchor.href)
+    pageUrl.searchParams.set('parcelId', id)
+    anchor.href = pageUrl.href
+  }
+  const form = list.closest('form')
+  if (form) {
+    const action = new URL(form.action)
+    if (action.searchParams.has('parcelId')) {
+      action.searchParams.set('parcelId', id)
+      form.action = action.href
+    }
+  }
+}
+
 /**
  * Enhance the server-rendered list without changing the form's field names.
  * Only the active view's inputs submit, so the selection cannot be duplicated.
@@ -192,6 +219,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     const ids = inputs.filter((input) => input.checked).map((input) => input.value)
     syncSelection(ids)
     onListSelection(ids)
+    updateParcelChangeUrl(ids, list, /** @type {HTMLAnchorElement} */ (link))
     if (pagination) {
       saveParcelPageSelection(ids)
     }
@@ -213,6 +241,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     errorLinks,
     syncSelection: (ids) => {
       syncSelection(ids)
+      updateParcelChangeUrl(ids, list, /** @type {HTMLAnchorElement} */ (link))
       if (pagination) {
         saveParcelPageSelection(ids)
       }
