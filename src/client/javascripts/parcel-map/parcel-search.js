@@ -6,7 +6,7 @@ export const PARCEL_SEARCH_QUERY_PARAM = 'parcelSearch'
 
 /** @param {number} count */
 const resultText = (count) =>
-  count === 0 ? 'No land parcels found' : `${count} land parcel${count === 1 ? '' : 's'} found`
+  count === 0 ? 'No matching land parcels' : `${count} land parcel${count === 1 ? '' : 's'} found`
 
 /**
  * @param {URL} url

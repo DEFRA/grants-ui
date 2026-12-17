@@ -117,7 +117,7 @@ describe('land parcel search', () => {
 
     expect(isHidden('parcel-search-empty')).toBe(false)
     expect(isHidden('parcel-views')).toBe(true)
-    expect(text('parcel-search-status')).toBe('No land parcels found')
+    expect(text('parcel-search-status')).toBe('No matching land parcels')
 
     const click = new window.MouseEvent('click', { bubbles: true, cancelable: true })
     document.getElementById('parcel-search-empty-clear').dispatchEvent(click)
