@@ -669,6 +669,25 @@ describe('parcel map and list views', () => {
     expect(submittedIds()).toEqual([])
   })
 
+  it('restores a newer choice over the parcel seeded by the Change link', () => {
+    const changeUrl = `/select-land-parcel?parcelId=${PARCEL_A}`
+    const initialPage = { selectedParcelIds: [PARCEL_A], showParcelList: true }
+    window.history.replaceState(null, '', changeUrl)
+    setup(initialPage)
+    expect(radio(PARCEL_A).checked).toBe(true)
+    radio(PARCEL_B).click()
+
+    const parcelId = new URLSearchParams(window.location.search).get('parcelId')
+    expect(parcelId).toBe(PARCEL_B)
+    setup({ ...initialPage, selectedParcelIds: [parcelId] })
+    expect(radio(PARCEL_B).checked).toBe(true)
+    expect(submittedIds()).toEqual([PARCEL_B])
+
+    window.history.pushState(null, '', changeUrl)
+    setup(initialPage)
+    expect(radio(PARCEL_A).checked).toBe(true)
+  })
+
   it('keeps a parcel selected before the single-page list is enhanced', () => {
     window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, 'list')
     setup(
