@@ -9,11 +9,11 @@ import {
   EVENT_SELECTION,
   PARCEL_DETAILS_DEBOUNCE_MS,
   PARCEL_DETAILS_REQUEST_TIMEOUT_MS,
-  SELECTION_SOURCE_SEARCH,
   TOTAL_AREA_DECIMAL_PLACES
 } from './config.js'
-import { formatParcelReference } from '../../../shared/format-parcel.js'
+import { formatParcelReference, matchesParcelSearch } from '../../../shared/format-parcel.js'
 import { initParcelViewToggle, restoreParcelViewSelection } from './parcel-view-toggle.js'
+import { initParcelSearch } from './parcel-search.js'
 import { createParcelListDetailsRenderer, renderRequirementItems, requirementsText } from './parcel-list-details.js'
 
 // DOM ids this script expects map-select-parcel.html to provide.
@@ -355,7 +355,7 @@ function bindMapStatusEvents(mapEl, handleReady, handleError) {
 
 /**
  * @param {HTMLElement & { clearSelection?: () => void, focusParcels?: () => void }} mapEl
- * @param {{ errorLinks: Element[], isList: () => boolean } | null} viewToggle
+ * @param {{ errorLinks: Element[] } | null} viewToggle
  */
 function bindParcelNavigation(mapEl, viewToggle) {
   document.getElementById(DOM_ID_SELECTED_PARCEL_CHANGE)?.addEventListener('click', (event) => {
@@ -365,7 +365,7 @@ function bindParcelNavigation(mapEl, viewToggle) {
   // The toggle retargets these links at the active view, so bind them all once.
   viewToggle?.errorLinks.forEach((link) => {
     link.addEventListener('click', () => {
-      if (!viewToggle.isList()) {
+      if (link.getAttribute('href') === '#parcel-map') {
         mapEl.focusParcels?.()
       }
     })
@@ -375,11 +375,10 @@ function bindParcelNavigation(mapEl, viewToggle) {
 /**
  * @param {SelectedParcel[]} selectedParcels
  * @param {string | undefined} previousId
- * @param {string} [source]
  * */
-function focusSelectedParcelDetails(selectedParcels, previousId, source) {
+function focusSelectedParcelDetails(selectedParcels, previousId) {
   const id = selectedParcels.length === 1 ? selectedParcels[0].id : undefined
-  if (id && id !== previousId && source !== SELECTION_SOURCE_SEARCH) {
+  if (id && id !== previousId) {
     const details = document.getElementById(DOM_ID_SELECTED_PARCEL_DETAILS)
     details?.focus({ preventScroll: true })
   }
@@ -425,6 +424,8 @@ export function initParcelSelectPage(mapEl) {
 
   /** @type {import('./helpers.js').MetaIndex} */
   let metaIndex = {}
+  /** @type {string[]} */
+  let mapParcelIds = []
 
   restoreParcelViewSelection(mapEl)
   const serverSelectedIds = (mapEl.dataset[DATASET_SELECTED_PARCELS] ?? '').split(',').filter(Boolean)
@@ -437,9 +438,36 @@ export function initParcelSelectPage(mapEl) {
   const mapSelection = createMapSelectionSync(mapWithSelection)
   const updateSelectedParcelDetails = createSelectedParcelDetailsUpdater(mapEl)
 
+  // A hidden map cannot be sized or framed, so it catches up once it is shown:
+  // after the list view, or after a search that matched nothing.
+  let resizePending = false
+  /** @param {{ resize: boolean }} options */
+  const showSearchOnMap = ({ resize }) => {
+    if (search && !search.hasMatches()) {
+      resizePending = true
+      return
+    }
+    const shown = resize || resizePending
+    if (shown) {
+      resizePending = false
+      mapWithSelection.resize?.()
+    }
+    const term = search?.term()
+    const ids = term ? mapParcelIds.filter((id) => matchesParcelSearch(id, term)) : null
+    mapWithSelection.filterParcels?.(ids, { animate: !shown })
+  }
+  // Started first, so the list's first page already reflects the search.
+  const search = initParcelSearch({
+    onSearch: (_term, options) => {
+      viewToggle?.refreshList(options)
+      if (!viewToggle?.isList()) {
+        showSearchOnMap({ resize: false })
+      }
+    }
+  })
   const syncMapSelection = () => {
     mapEl.removeAttribute(DEFER_LOADING_ATTRIBUTE)
-    mapWithSelection.resize?.()
+    showSearchOnMap({ resize: true })
     const selectedParcels = selectedIds.map((id) => ({ id }))
     renderSelectedParcelDetails(selectedParcels, metaIndex)
     updateSelectedParcelDetails(selectedParcels, metaIndex)
@@ -466,7 +494,7 @@ export function initParcelSelectPage(mapEl) {
   }
 
   mapEl.addEventListener(EVENT_SELECTION, (/** @type {Event} */ e) => {
-    const { selectedParcels, source } = /** @type {CustomEvent<SelectionDetail>} */ (e).detail
+    const { selectedParcels } = /** @type {CustomEvent<SelectionDetail>} */ (e).detail
     const mapSelectedIds = mapSelection.update(selectedParcels)
     if (mapSelection.isSyncing() || viewToggle?.isList()) {
       return
@@ -476,13 +504,14 @@ export function initParcelSelectPage(mapEl) {
     viewToggle?.syncSelection(selectedIds)
     renderSelectedParcelDetails(selectedParcels, metaIndex)
     updateSelectedParcelDetails(selectedParcels, metaIndex)
-    selectedParcelId = focusSelectedParcelDetails(selectedParcels, selectedParcelId, source)
+    selectedParcelId = focusSelectedParcelDetails(selectedParcels, selectedParcelId)
   })
 
   bindMapStatusEvents(
     mapEl,
     (detail) => {
       metaIndex = updateMapFromReadyDetail(detail)
+      mapParcelIds = detail.parcelIds ?? []
       if (!viewToggle?.isList()) {
         syncMapSelection()
       }
@@ -501,7 +530,8 @@ initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))
  *   clearSelection?: () => void,
  *   selectParcels?: (ids: string[]) => void,
  *   focusParcels?: () => void,
- *   resize?: () => void
+ *   resize?: () => void,
+ *   filterParcels?: (ids: string[] | null, options?: { animate?: boolean }) => void
  * }} ParcelMapElement
  */
 
@@ -518,7 +548,6 @@ initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))
 /**
  * @typedef {object} SelectionDetail
  * @property {SelectedParcel[]} selectedParcels
- * @property {string} [source]
  */
 
 /**

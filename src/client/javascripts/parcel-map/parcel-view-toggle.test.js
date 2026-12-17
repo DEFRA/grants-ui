@@ -138,7 +138,8 @@ describe('parcel map and list views', () => {
     const link = document.getElementById('parcel-view-toggle')
     expect(list().hidden).toBe(true)
     expect(document.body.classList.contains('map-select-parcel--map')).toBe(true)
-    expect(link.textContent).toBe('View parcels as a list')
+    expect(document.getElementById('parcel-view-toggle-text').textContent).toBe('Show as a list')
+    expect(link.dataset.targetView).toBe('list')
     expect(link.href).toBe(new URL(window.location.pathname + window.location.search, window.location.origin).href)
     link.focus()
     expect(clickToggle()).toBe(true)
@@ -149,7 +150,8 @@ describe('parcel map and list views', () => {
     expect(list().hidden).toBe(false)
     expect(document.body.classList.contains('map-select-parcel--map')).toBe(false)
     expect(document.getElementById('parcel-map-view').hidden).toBe(true)
-    expect(document.getElementById('parcel-view-toggle').textContent).toBe('View parcels on a map')
+    expect(document.getElementById('parcel-view-toggle-text').textContent).toBe('Show as a map')
+    expect(document.getElementById('parcel-view-toggle').dataset.targetView).toBe('map')
     expect(document.activeElement).not.toBe(link)
     expect(window.localStorage.getItem(PARCEL_VIEW_STORAGE_KEY)).toBe('list')
   })
@@ -611,7 +613,7 @@ describe('parcel map and list views', () => {
     expect(radio(PARCEL_A).closest('.parcel-list-item').hidden).toBe(true)
     expect(submittedIds()).toEqual([PARCEL_A])
     expect(document.title).toContain('(page 2 of 2)')
-    expect(document.querySelector('#carried-parcel-summary').textContent).toContain('SO3757 3184')
+    expect(document.querySelector('#hidden-parcel-selection').textContent).toContain('SO3757 3184')
 
     const historyLength = window.history.length
     clickToggle()
@@ -837,6 +839,30 @@ describe('parcel map and list views', () => {
       expect(errorLink().getAttribute('href')).toBe('#land-parcels')
       errorLink().click()
       expect(page.map.focusParcels).not.toHaveBeenCalled()
+    })
+
+    it('targets the search while no parcel matches it, then the active view again', () => {
+      const page = setupList({ errors })
+      const search = (query) => {
+        document.getElementById('parcel-search-input').value = query
+        document.getElementById('parcel-search-form').dispatchEvent(new Event('submit', { cancelable: true }))
+      }
+
+      search('INVALID999')
+      expect(errorLink().getAttribute('href')).toBe('#parcel-search-input')
+      search('')
+      expect(errorLink().getAttribute('href')).toBe('#land-parcels')
+
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('blocked')
+      })
+      expect(clickToggle()).toBe(false)
+      search('INVALID999')
+      expect(errorLink().getAttribute('href')).toBe('#parcel-search-input')
+      errorLink().click()
+      expect(page.map.focusParcels).not.toHaveBeenCalled()
+      search('')
+      expect(errorLink().getAttribute('href')).toBe('#parcel-map')
     })
 
     it('refocuses the map after an in-page switch from a page that started in the list', () => {

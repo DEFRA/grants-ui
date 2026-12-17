@@ -92,6 +92,28 @@ describe('parcel view before the page modules load', () => {
     dom.window.close()
   })
 
+  it('shows only matching parcels without JavaScript, keeping excluded selections in the submission', () => {
+    const dom = openPage({
+      javaScript: false,
+      viewData: {
+        parcels: [
+          { id: 'SO3757-3184', reference: 'SO3757 3184', area: '1 ha' },
+          { id: 'SD6351-8781', reference: 'SD6351 8781', area: '2 ha', excluded: true }
+        ],
+        selectedParcelIds: ['SD6351-8781'],
+        parcelRange: { first: 1, last: 1, total: 1 },
+        parcelSearch: { query: 'so3757', action: '/select-land-parcel', clearHref: '/select-land-parcel' }
+      }
+    })
+    const { document, getComputedStyle, FormData } = dom.window
+    const rows = [...document.querySelectorAll('.parcel-list-item')]
+    expect(rows.map((row) => getComputedStyle(row).display !== 'none')).toEqual([true, false])
+    expect(normalise(document.getElementById('parcel-range').textContent)).toBe('Showing 1 to 1 of 1 parcels')
+    expect(getComputedStyle(document.getElementById('parcel-search-clear')).display).not.toBe('none')
+    expect(new FormData(document.getElementById('parcel-select-form')).getAll('landParcels')).toEqual(['SD6351-8781'])
+    dom.window.close()
+  })
+
   it('matches the default map preference when storage is blocked', () => {
     const dom = openPage({ blockedStorage: true })
     expect(dom.window.document.body.classList.contains('map-select-parcel--map')).toBe(true)
@@ -112,6 +134,92 @@ describe('parcel view before the page modules load', () => {
 })
 
 describe('map-select-parcel.html', () => {
+  describe('land parcel search', () => {
+    const parcelSearch = { query: '', action: '/select-land-parcel', clearHref: '/select-land-parcel' }
+
+    it('renders a GET search above both views, outside the selection form', () => {
+      const $ = renderPage({ parcelSearch })
+      const form = $('#parcel-search-form')
+      expect(form.attr('method')).toBe('get')
+      expect(form.attr('action')).toBe('/select-land-parcel')
+      expect(form.attr('role')).toBe('search')
+      expect(form.closest('#parcel-select-form')).toHaveLength(0)
+      expect(normalise($('label[for="parcel-search-input"]').text())).toBe('Search by land parcel reference')
+      expect($('#parcel-search-input').attr('name')).toBe('parcelSearch')
+      expect($('#parcel-search-input').attr('aria-describedby')).toBe('parcel-search-hint')
+      expect(normalise($('#parcel-search-hint').text())).toBe('For example PF 2617 0561 or 0561')
+      expect(normalise(form.find('button[type=submit]').text())).toBe('Search')
+      expect($('#parcel-search-clear').attr('hidden')).toBeDefined()
+      expect($('#parcel-search-empty').attr('hidden')).toBeDefined()
+      expect($('#parcel-views').attr('hidden')).toBeUndefined()
+      expect($('[name="origin"]')).toHaveLength(0)
+      const order = $('#parcel-search-form, #land-parcels, #parcel-map-view')
+        .toArray()
+        .map((element) => element.attribs.id)
+      expect(order).toEqual(['parcel-search-form', 'land-parcels', 'parcel-map-view'])
+    })
+
+    it('keeps the query, the clear link and the confirmation-page origin', () => {
+      const $ = renderPage({
+        parcelSearch: {
+          ...parcelSearch,
+          query: 'so3757',
+          origin: 'confirm-land-and-actions',
+          clearHref: '/select-land-parcel?origin=confirm-land-and-actions'
+        }
+      })
+      expect($('#parcel-search-input').val()).toBe('so3757')
+      const clear = $('#parcel-search-clear')
+      expect(clear.attr('hidden')).toBeUndefined()
+      expect(clear.attr('href')).toBe('/select-land-parcel?origin=confirm-land-and-actions')
+      expect(normalise(clear.text())).toBe('Clear search')
+      expect($('#parcel-search-form [name="origin"]').val()).toBe('confirm-land-and-actions')
+    })
+
+    it('replaces both views with the no-match message, keeping the total in the sidebar', () => {
+      const $ = renderPage({
+        parcels: [{ id: 'SO3757-3184', reference: 'SO3757 3184', area: '1 ha', excluded: true }],
+        parcelRange: { first: 0, last: 0, total: 0 },
+        parcelSearch: { ...parcelSearch, query: 'INVALID999', noMatches: true }
+      })
+      const empty = $('#parcel-search-empty')
+      expect(empty.attr('hidden')).toBeUndefined()
+      expect(normalise(empty.find('p').first().text())).toBe('No matching land parcels')
+      expect(empty.find('a').attr('href')).toBe('/select-land-parcel')
+      expect(normalise(empty.find('a').text())).toBe('Clear your search')
+      expect($('#parcel-views').attr('hidden')).toBeDefined()
+      expect($('#parcel-views #land-parcels, #parcel-views #parcel-map-view')).toHaveLength(2)
+      expect($('#parcel-range').attr('hidden')).toBeDefined()
+      expect($('.parcel-list-item').attr('data-search-excluded')).toBeDefined()
+      expect(normalise($('#parcel-map-total-count').text())).toBe('1')
+    })
+
+    it('lists selected parcels the search hides outside the hidden views', () => {
+      const $ = renderPage({
+        parcels: [
+          { id: 'SD6351-8781', reference: 'SD6351 8781', area: '1 ha', excluded: true },
+          { id: 'SO3757-3184', reference: 'SO3757 3184', area: '1 ha', excluded: true },
+          { id: 'SO3757-3185', reference: 'SO3757 3185', area: '1 ha', excluded: true }
+        ],
+        selectedParcelIds: ['SO3757-3185', 'SD6351-8781'],
+        parcelRange: { first: 0, last: 0, total: 0 },
+        parcelSearch: { ...parcelSearch, query: 'INVALID999', noMatches: true }
+      })
+      const summary = $('#hidden-parcel-selection')
+      expect(summary.attr('hidden')).toBeUndefined()
+      expect(summary.closest('#parcel-views')).toHaveLength(0)
+      expect(normalise(summary.text())).toBe('Selected but not shown: SD6351 8781, SO3757 3185')
+    })
+
+    it('hides the selection summary when every selected parcel is shown', () => {
+      const $ = renderPage({
+        parcels: [{ id: 'SO3757-3184', reference: 'SO3757 3184', area: '1 ha' }],
+        selectedParcelIds: ['SO3757-3184']
+      })
+      expect($('#hidden-parcel-selection').attr('hidden')).toBeDefined()
+    })
+  })
+
   it('shows the range and hides pagination on a single page', () => {
     const $ = renderPage({ parcelRange: { first: 1, last: 8, total: 8 } })
     expect(normalise($('#land-parcels').text())).toContain('Showing 1 to 8 of 8 parcels')

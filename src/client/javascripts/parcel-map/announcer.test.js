@@ -14,10 +14,8 @@ describe('createAnnouncer', () => {
     expect(element.getAttribute('aria-live')).toBe('polite')
   })
 
-  it('takes a class for a visible message, and announces and clears text', () => {
-    const announcer = createAnnouncer(document.createElement('div'), { className: 'parcel-map__status' })
-
-    expect(announcer.element.className).toBe('parcel-map__status')
+  it('announces and clears text', () => {
+    const announcer = createAnnouncer(document.createElement('div'))
 
     announcer.announce('Hello')
     expect(announcer.element.textContent).toBe('Hello')

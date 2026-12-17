@@ -163,6 +163,91 @@ describe('MapSelectPageController', () => {
     })
   })
 
+  describe('parcel search', () => {
+    beforeEach(() => {
+      fetchParcels.mockResolvedValue(
+        ['SO3757-3184', 'SO3757-3185', 'SD6351-8781'].map((id) => {
+          const [sheetId, parcelId] = id.split('-')
+          return { sheetId, parcelId, area: { value: 1 } }
+        })
+      )
+    })
+
+    const search = (parcelSearch, request = makeRequest()) => ({
+      ...request,
+      query: { ...request.query, parcelSearch }
+    })
+    const excludedIds = (view) => view.parcels.filter((parcel) => parcel.excluded).map((parcel) => parcel.id)
+
+    it('flags the parcels a search excludes and counts only the matches', async () => {
+      const h = makeH()
+      await makeController().handleGet(search(' so3757 '), makeContext(), h)
+      const view = h.view.mock.lastCall[1]
+      expect(view.parcels).toHaveLength(3)
+      expect(excludedIds(view)).toEqual(['SD6351-8781'])
+      expect(view.parcelRange).toEqual({ first: 1, last: 2, total: 2 })
+      expect(view.parcelSearch).toEqual({
+        query: 'so3757',
+        action: '/select-land-parcel',
+        origin: undefined,
+        clearHref: '/select-land-parcel',
+        noMatches: false
+      })
+      expect(view.formAction).toBe('/select-land-parcel?parcelSearch=so3757')
+    })
+
+    it('reports no matches with a clear link that keeps the confirmation-page origin', async () => {
+      const h = makeH()
+      const request = search('INVALID999', { ...makeRequest(), query: { origin: 'confirm-land-and-actions' } })
+      await makeController().handleGet(request, makeContext(), h)
+      const view = h.view.mock.lastCall[1]
+      expect(view.parcelRange).toEqual({ first: 0, last: 0, total: 0 })
+      expect(view.parcelSearch).toMatchObject({
+        noMatches: true,
+        origin: 'confirm-land-and-actions',
+        clearHref: '/select-land-parcel?origin=confirm-land-and-actions'
+      })
+      expect(view.formAction).toBe('/select-land-parcel?parcelSearch=INVALID999&origin=confirm-land-and-actions')
+    })
+
+    it.each([['so'], [['SO3757']], [undefined]])('shows every parcel for the unsearchable query %j', async (query) => {
+      const h = makeH()
+      await makeController().handleGet(search(query), makeContext(), h)
+      const view = h.view.mock.lastCall[1]
+      expect(excludedIds(view)).toEqual([])
+      expect(view.parcelRange.total).toBe(3)
+      expect(view.parcelSearch.noMatches).toBe(false)
+    })
+
+    it('ignores characters beyond the longest searchable query', async () => {
+      const h = makeH()
+      await makeController().handleGet(search(`3184${'x'.repeat(200)}`), makeContext(), h)
+      expect(h.view.mock.lastCall[1].parcelSearch.query).toHaveLength(100)
+    })
+
+    it('keeps the search and the pagination on a rejected Continue', async () => {
+      const h = makeH()
+      const request = { ...search('3185'), method: 'post' }
+      await makeController({ parcelPageSize: 2 }).handlePost(request, makeContext(), h)
+      expect(h.view.mock.lastCall[1]).toMatchObject({
+        parcelRange: { first: 1, last: 1, total: 1 },
+        parcelPagination: { pageSize: 2 },
+        formAction: '/select-land-parcel?parcelSearch=3185',
+        errors: [{ text: 'Select a land parcel before you continue.', href: '#land-parcels' }]
+      })
+    })
+
+    it('links a rejected Continue to the search when nothing matches it', async () => {
+      const h = makeH()
+      const request = { ...search('INVALID999'), method: 'post' }
+      await makeController().handlePost(request, makeContext(), h)
+      expect(h.view.mock.lastCall[1]).toMatchObject({
+        parcelSearch: { noMatches: true },
+        errors: [{ text: 'Select a land parcel before you continue.', href: '#parcel-search-input' }]
+      })
+    })
+  })
+
   describe('handleGet', () => {
     it('requests only basic parcel data before a parcel is selected', async () => {
       const h = makeH()

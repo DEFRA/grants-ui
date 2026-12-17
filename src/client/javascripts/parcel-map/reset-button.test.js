@@ -57,18 +57,18 @@ describe('attachResetButton', () => {
     cleanups = []
   })
 
-  it('returns undefined when the map element has no wrapper parent', () => {
+  it('returns null when the map element has no wrapper parent', () => {
     const orphan = document.createElement('div')
-    expect(attachResetButton({ ml: makeMl(), store: { bbox: BBOX }, mapEl: orphan, cleanups })).toBeUndefined()
+    expect(attachResetButton({ ml: makeMl(), store: { bbox: BBOX }, mapEl: orphan, cleanups })).toBeNull()
   })
 
-  it('returns undefined when the map element is null', () => {
-    expect(attachResetButton({ ml: makeMl(), store: { bbox: BBOX }, mapEl: null, cleanups })).toBeUndefined()
+  it('returns null when the map element is null', () => {
+    expect(attachResetButton({ ml: makeMl(), store: { bbox: BBOX }, mapEl: null, cleanups })).toBeNull()
   })
 
-  it('returns undefined when there is no bbox', () => {
+  it('returns null when there is no bbox', () => {
     const mapEl = makeMapEl()
-    expect(attachResetButton({ ml: makeMl(), store: { bbox: null }, mapEl, cleanups })).toBeUndefined()
+    expect(attachResetButton({ ml: makeMl(), store: { bbox: null }, mapEl, cleanups })).toBeNull()
   })
 
   it('is hidden by default, in the bottom-left slot, and labelled "View all land parcels"', () => {
@@ -388,5 +388,82 @@ describe('attachResetButton', () => {
       expect(announcer.textContent).toBe(MSG_SHOW_ALL_PARCELS_AVAILABLE)
       expect(mapInstance.toggleButtonState.mock.calls.map(([, , value]) => value)).toEqual([false, true, false])
     })
+  })
+})
+
+describe('attachResetButton after a search', () => {
+  const SEARCH_CENTER = { lng: 0.5, lat: 52 }
+  const SEARCH_ZOOM = 16
+
+  function attach({ idle = true } = {}) {
+    const ml = makeMlMap({
+      getCenter: vi.fn().mockReturnValue(INITIAL_CENTER),
+      getZoom: vi.fn().mockReturnValue(INITIAL_ZOOM),
+      // One degree of longitude is 1000px, so the search view is 500px from the holding.
+      project: vi.fn(({ lng }) => ({ x: lng * 1000, y: 0 }))
+    })
+    const frame = vi.fn()
+    const buttonState = {}
+    const mapInstance = {
+      addButton: vi.fn(),
+      toggleButtonState: vi.fn((id, prop, value) => (buttonState[prop] = value))
+    }
+    const reset = attachResetButton({ mapInstance, ml, store: { bbox: BBOX }, mapEl: makeMapEl(), cleanups: [], frame })
+    if (idle) {
+      ml._emit('idle')
+    }
+    const moveTo = (center, zoom) => {
+      ml.getCenter.mockReturnValue(center)
+      ml.getZoom.mockReturnValue(zoom)
+      ml._emit('moveend')
+    }
+    return { reset, moveTo, frame, mapInstance, buttonState }
+  }
+
+  it('treats the framed matches as home, so the search does not offer the button', () => {
+    const { reset, moveTo, buttonState } = attach()
+
+    reset.rehome({ center: SEARCH_CENTER, zoom: SEARCH_ZOOM })
+    moveTo(SEARCH_CENTER, SEARCH_ZOOM)
+    expect(buttonState.hidden).toBe(true)
+
+    moveTo(INITIAL_CENTER, SEARCH_ZOOM)
+    expect(buttonState.hidden).toBe(false)
+  })
+
+  it('hides the button and returns home to the holding when the search is cleared', () => {
+    const { reset, moveTo, buttonState } = attach()
+    reset.rehome({ center: SEARCH_CENTER, zoom: SEARCH_ZOOM })
+    moveTo(INITIAL_CENTER, INITIAL_ZOOM)
+    expect(buttonState.hidden).toBe(false)
+
+    reset.rehome(null)
+    expect(buttonState.hidden).toBe(true)
+    moveTo(INITIAL_CENTER, INITIAL_ZOOM)
+    expect(buttonState.hidden).toBe(true)
+  })
+
+  it('learns the holding view on clearing a search the page loaded with', () => {
+    const { reset, moveTo, buttonState } = attach({ idle: false })
+    const HOLDING_CENTER = { lng: -0.2, lat: 52 }
+
+    reset.rehome({ center: SEARCH_CENTER, zoom: SEARCH_ZOOM })
+    moveTo(SEARCH_CENTER, SEARCH_ZOOM)
+    expect(buttonState.hidden).toBe(true)
+
+    reset.rehome(null)
+    moveTo(HOLDING_CENTER, INITIAL_ZOOM)
+    expect(buttonState.hidden).toBe(true)
+
+    moveTo(SEARCH_CENTER, INITIAL_ZOOM)
+    expect(buttonState.hidden).toBe(false)
+  })
+
+  it('frames whatever the map currently shows when clicked', () => {
+    const { frame, mapInstance } = attach()
+
+    mapInstance.addButton.mock.calls[0][1].onClick()
+
+    expect(frame).toHaveBeenCalledOnce()
   })
 })

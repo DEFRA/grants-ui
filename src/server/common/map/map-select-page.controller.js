@@ -2,7 +2,7 @@ import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/Q
 import { withTaskContext } from '~/src/server/task-list/task-list.helper.js'
 import { getParcelIdsFromPayload } from '~/src/server/land-grants/utils/parcel-request.utils.js'
 import { fetchActionsForParcel, fetchParcels } from '~/src/server/land-grants/services/land-grants.service.js'
-import { buildParcelList } from './parcel-list.view-model.js'
+import { applyParcelSearch, buildParcelList } from './parcel-list.view-model.js'
 import { attempt } from '~/src/server/common/helpers/attempt.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
 import { readUpstreamStatus } from '~/src/server/common/helpers/errors.js'
@@ -22,6 +22,31 @@ import {
 const PARCELS_UPSTREAM_ENDPOINT = 'Land parcels lookup'
 const SERVICE_LAND_GRANTS = 'land-grants-api'
 const DEFAULT_PARCEL_PAGE_SIZE = 20
+// Far longer than any parcel reference; anything beyond it cannot match.
+const PARCEL_SEARCH_MAX_LENGTH = 100
+const PARCEL_ERROR_HREF = '#land-parcels'
+const PARCEL_SEARCH_INPUT_HREF = '#parcel-search-input'
+
+/**
+ * The land parcel search carried in the page URL, so it survives the view
+ * toggle, a reload and a rejected Continue.
+ * @param {FormRequest | FormRequestPayload} request
+ * @returns {string}
+ */
+const readParcelSearch = (request) => {
+  const value = request.query?.parcelSearch
+  return typeof value === 'string' ? value.trim().slice(0, PARCEL_SEARCH_MAX_LENGTH) : ''
+}
+
+/**
+ * This page's URL with the given search and any return-to-confirm origin.
+ * @param {FormRequest | FormRequestPayload} request
+ * @param {string} parcelSearch
+ */
+const parcelPageHref = (request, parcelSearch) => {
+  const href = parcelSearch ? `${request.path}?${new URLSearchParams({ parcelSearch })}` : request.path
+  return isFromConfirmLandAndActions(request) ? withConfirmLandAndActionsOrigin(href) : href
+}
 
 /** @param {string} selectedParcelId */
 const noEligibleActionsError = (selectedParcelId) =>
@@ -91,7 +116,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       ...super.getViewModel(request, context),
       multiSelect: this.multiSelect,
       enabledLandActions: this.enabledLandActions,
-      formAction: fromConfirmLandAndActions ? withConfirmLandAndActionsOrigin(request.path) : request.path,
+      formAction: parcelPageHref(request, readParcelSearch(request)),
       cancelHref: fromConfirmLandAndActions ? this.getHref(CONFIRM_LAND_AND_ACTIONS_PATH) : undefined,
       ...extra
     }
@@ -148,22 +173,39 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @param {Record<string, unknown> & {errors: Array<Record<string, unknown>>}} extra
    */
   buildParcelPage(request, context, parcels, totalArea, { errors, requestedParcelId, ...extra }) {
-    const total = parcels.length
-    const paginated = total > this.parcelPageSize
+    // Pagination depends on the whole list, so its controls exist once a search is cleared.
+    const paginated = parcels.length > this.parcelPageSize
     const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
     const requestedParcel = parcels.find(({ id }) => id === requestedParcelId)
+    const query = readParcelSearch(request)
+    const searched = applyParcelSearch(parcels, query)
+    const matches = searched.matchCount
+    const noMatches = parcels.length > 0 && matches === 0
+    // No matches hides the list and map, so parcel errors lead to the search instead.
+    const shownErrors = noMatches
+      ? errors.map((parcelError) =>
+          parcelError.href === PARCEL_ERROR_HREF ? { ...parcelError, href: PARCEL_SEARCH_INPUT_HREF } : parcelError
+        )
+      : errors
     return this.buildViewModel(request, context, {
       ...extra,
       ...(requestedParcel && { selectedParcelIds: [requestedParcel.id] }),
-      parcels,
+      parcels: searched.parcels,
       totalArea,
-      parcelRange: { first: total ? 1 : 0, last: total, total },
+      parcelRange: { first: matches ? 1 : 0, last: matches, total: matches },
+      parcelSearch: {
+        query,
+        action: request.path,
+        origin: isFromConfirmLandAndActions(request) ? request.query.origin : undefined,
+        clearHref: parcelPageHref(request, ''),
+        noMatches
+      },
       ...(paginated && {
         parcelPagination: { pageSize: this.parcelPageSize },
         showParcelList:
           payload?.parcelView === 'list' || (request.method === 'get' && request.query?.parcelPage !== undefined)
       }),
-      ...(errors.length ? { errors } : {})
+      ...(shownErrors.length ? { errors: shownErrors } : {})
     })
   }
 
@@ -268,7 +310,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
         ? 'Select at least one land parcel before you continue.'
         : 'Select a land parcel before you continue.'
       return this.renderSelection(request, context, h, {
-        errors: [{ text: errorText, href: '#land-parcels' }]
+        errors: [{ text: errorText, href: PARCEL_ERROR_HREF }]
       })
     }
 
@@ -279,7 +321,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       return this.renderSelection(request, context, h, {
         errors: parcelsWithNoActions.map((selectedParcelId) => ({
           html: noEligibleActionsError(selectedParcelId),
-          href: '#land-parcels'
+          href: PARCEL_ERROR_HREF
         })),
         selectedParcelIds
       })

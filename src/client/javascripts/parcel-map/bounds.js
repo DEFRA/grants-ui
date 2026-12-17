@@ -43,15 +43,6 @@ export function boundsOfPolygon(geometry) {
 }
 
 /**
- * The `[minLng, minLat, maxLng, maxLat]` form the search plugin fits to.
- * @param {BBox} bounds
- * @returns {[number, number, number, number]}
- */
-export function boundsToArray({ minLng, minLat, maxLng, maxLat }) {
-  return [minLng, minLat, maxLng, maxLat]
-}
-
-/**
  * The `[[minLng, minLat], [maxLng, maxLat]]` form MapLibre's fitBounds takes.
  * @param {BBox} bounds
  * @returns {[[number, number], [number, number]]}

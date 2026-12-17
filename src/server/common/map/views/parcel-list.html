@@ -45,21 +45,20 @@
   aria-describedby="{{ ('parcel-selection-hint ' + (errorDescribedByIds | join(' '))) if errors and errors.length else 'parcel-selection-hint' }}"
 >
   <legend class="govuk-fieldset__legend govuk-visually-hidden">{{ pageTitle }}</legend>
-  {% if parcelRange.total %}
-    <p class="govuk-body" id="parcel-range" tabindex="-1">
+  {% if parcels.length or parcelRange.total %}
+    <p class="govuk-body" id="parcel-range" tabindex="-1" {% if not parcelRange.total %}hidden{% endif %}>
       Showing {{ parcelRange.first }} to {{ parcelRange.last }} of {{ parcelRange.total }} parcels
     </p>
   {% endif %}
   {% if parcelPagination %}
     <input type="hidden" name="parcelView" value="list" />
-    <p class="govuk-body" id="carried-parcel-summary" hidden>Selected on other pages: <span></span></p>
   {% endif %}
   {% set controlClass = "govuk-checkboxes" if multiSelect else "govuk-radios" %}
   <div class="{{ controlClass }}">
     {% for parcel in parcels %}
       {% set inputId = "land-parcel-" + loop.index %}
       {% set isChecked = parcel.id in (selectedParcelIds or []) %}
-      <div class="parcel-list-item">
+      <div class="parcel-list-item" {% if parcel.excluded %}data-search-excluded{% endif %}>
         <div class="{{ controlClass }}__item">
           <input
             class="{{ controlClass }}__input"

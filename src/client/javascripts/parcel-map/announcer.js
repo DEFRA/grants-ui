@@ -1,15 +1,13 @@
 import { CLASS_VISUALLY_HIDDEN } from './config.js'
 
 /**
- * A polite live region inside the map wrapper. Visually hidden by default; pass
- * a class of your own for a message sighted users must see as well.
+ * A visually hidden, polite live region inside the map wrapper.
  * @param {HTMLElement} wrapper
- * @param {{ className?: string }} [options]
  * @returns {{ element: HTMLDivElement, announce: (text: string) => void, clear: () => void }}
  */
-export function createAnnouncer(wrapper, { className = CLASS_VISUALLY_HIDDEN } = {}) {
+export function createAnnouncer(wrapper) {
   const element = document.createElement('div')
-  element.className = className
+  element.className = CLASS_VISUALLY_HIDDEN
   element.setAttribute('role', 'status')
   element.setAttribute('aria-live', 'polite')
   wrapper.appendChild(element)

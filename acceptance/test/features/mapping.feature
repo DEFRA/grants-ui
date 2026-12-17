@@ -83,7 +83,7 @@ Feature: Mapping
         And should see the land parcels on a map
 
         # switch to the list view
-        When the user clicks on "View parcels as a list"
+        When the user clicks on "Show as a list"
         Then the user should see the following land parcels as a list
             | PARCEL      | TOTAL AREA  | STATUS |
             | NY1215 1016 | 308.6793 ha |        |
@@ -108,6 +108,19 @@ Feature: Mapping
             | SD6251 7605 | 0.7098 ha   |        |
         And should see "Showing 1 to 20 of 45 parcels"
         And should see "Test Hawthorn Gill Farm" has 45 available land parcels totalling "1444.2670" hectares
+
+        # search above the map and the list, for a parcel that does not exist
+        And should see "Search by land parcel reference"
+        When the user enters "INVALID999" for "Search by land parcel reference"
+        Then the user should see "No matching land parcels"
+
+        # clear the search
+        When the user clicks on "Clear your search"
+        Then the user should see the following land parcels as a list
+            | PARCEL      | TOTAL AREA  | STATUS |
+            | NY1215 1016 | 308.6793 ha |        |
+            | SD5349 3815 | 6.3614 ha   |        |
+            | SD6251 8952 | 0.7196 ha   |        |
 
         # selecting a parcel expands its details
         When the user selects "NY1215 1016"

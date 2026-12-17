@@ -61,15 +61,138 @@
           </div>
         </div>
 
+        {# A GET form outside the selection form, so search works without JavaScript.
+         parcel-search.js filters as the user types instead. #}
+        <div class="govuk-grid-row">
+          <div class="govuk-grid-column-three-quarters-from-desktop parcel-selection-main">
+            <form method="get" action="{{ parcelSearch.action }}" id="parcel-search-form" role="search" novalidate>
+              {% if parcelSearch.origin %}
+                <input type="hidden" name="origin" value="{{ parcelSearch.origin }}" />
+              {% endif %}
+              <div class="govuk-form-group parcel-search">
+                <label class="govuk-label govuk-label--s" for="parcel-search-input"
+                  >Search by land parcel reference</label
+                >
+                <div class="govuk-hint" id="parcel-search-hint">For example PF 2617 0561 or 0561</div>
+                <div class="parcel-search__controls">
+                  <input
+                    class="govuk-input parcel-search__input"
+                    id="parcel-search-input"
+                    name="parcelSearch"
+                    type="search"
+                    value="{{ parcelSearch.query }}"
+                    aria-describedby="parcel-search-hint"
+                    autocomplete="off"
+                    spellcheck="false"
+                    enterkeyhint="search"
+                  />
+                  <a
+                    class="parcel-search__clear"
+                    id="parcel-search-clear"
+                    href="{{ parcelSearch.clearHref }}"
+                    {% if not parcelSearch.query %}hidden{% endif %}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      focusable="false"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 20 20"
+                      stroke="currentColor"
+                      stroke-width="3"
+                    >
+                      <path d="M4 4l12 12M16 4L4 16" />
+                    </svg>
+                    <span class="govuk-visually-hidden">Clear search</span>
+                  </a>
+                  <button type="submit" class="parcel-search__submit">
+                    <svg
+                      aria-hidden="true"
+                      focusable="false"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="3"
+                    >
+                      <circle cx="8.5" cy="8.5" r="6" />
+                      <path d="M13 13l5 5" />
+                    </svg>
+                    <span class="govuk-visually-hidden">Search</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+            <output class="govuk-visually-hidden" id="parcel-search-status"></output>
+          </div>
+        </div>
+
         <form method="post" action="{{ formAction }}" id="parcel-select-form">
           <input type="hidden" name="crumb" value="{{ crumb }}" />
 
           <div class="govuk-grid-row">
             <div class="govuk-grid-column-three-quarters-from-desktop parcel-selection-main">
               <p class="govuk-body" id="parcel-view-toggle-container" hidden>
-                <a class="govuk-link govuk-link--no-visited-state" href="{{ formAction }}" id="parcel-view-toggle"
-                  >View parcels as a list</a
+                <a
+                  class="govuk-link govuk-link--no-visited-state parcel-view-toggle"
+                  href="{{ formAction }}"
+                  id="parcel-view-toggle"
+                  data-target-view="list"
                 >
+                  <svg
+                    class="parcel-view-toggle__icon parcel-view-toggle__icon--list"
+                    aria-hidden="true"
+                    focusable="false"
+                    width="30"
+                    height="21"
+                    viewBox="0 0 30 21"
+                    fill="currentColor"
+                  >
+                    <rect width="30" height="3" />
+                    <rect y="6" width="30" height="3" />
+                    <rect y="12" width="30" height="3" />
+                    <rect y="18" width="30" height="3" />
+                  </svg>
+                  <svg
+                    class="parcel-view-toggle__icon parcel-view-toggle__icon--map"
+                    aria-hidden="true"
+                    focusable="false"
+                    width="26"
+                    height="32"
+                    viewBox="0 0 26 32"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="3"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M13 30.5C13 30.5 1.5 20 1.5 13a11.5 11.5 0 0 1 23 0c0 7-11.5 17.5-11.5 17.5z" />
+                    <circle cx="13" cy="13" r="5" />
+                  </svg>
+                  <span id="parcel-view-toggle-text">Show as a list</span>
+                </a>
+              </p>
+              <div id="parcel-search-empty" {% if not parcelSearch.noMatches %}hidden{% endif %}>
+                <p class="govuk-body govuk-!-font-weight-bold govuk-!-margin-bottom-1">No matching land parcels</p>
+                <p class="govuk-body">
+                  <a
+                    class="govuk-link govuk-link--no-visited-state"
+                    href="{{ parcelSearch.clearHref }}"
+                    id="parcel-search-empty-clear"
+                    >Clear your search</a
+                  >
+                </p>
+              </div>
+              {# Outside #parcel-views, which a search with no matches hides.
+                 parcel-view-toggle.js also counts parcels on other pages of the list. #}
+              {% set hiddenSelection = [] %}
+              {% for parcel in parcels %}
+                {% if parcel.excluded and parcel.id in (selectedParcelIds or []) %}
+                  {% set hiddenSelection = (hiddenSelection.push(parcel.reference), hiddenSelection) %}
+                {% endif %}
+              {% endfor %}
+              <p class="govuk-body" id="hidden-parcel-selection" {% if not hiddenSelection.length %}hidden{% endif %}>
+                Selected but not shown: <span>{{ hiddenSelection | join(", ") }}</span>
               </p>
               <div class="govuk-form-group {% if errors and errors.length %}govuk-form-group--error{% endif %}">
                 {% if errors %}
@@ -86,27 +209,29 @@
                     }}
                   {% endfor %}
                 {% endif %}
-                {% include "parcel-list.html" %}
+                <div id="parcel-views" {% if parcelSearch.noMatches %}hidden{% endif %}>
+                  {% include "parcel-list.html" %}
 
-                {# tabindex makes the element a focus target: the "Change" link below and,
-                 once JavaScript shows the map view, the error-summary links point at
-                 #parcel-map, and govuk-frontend cannot move focus to a custom element without it. #}
-                {# data-selected-parcels re-seeds the map after a rejected submit —
-                 parcel-select-page.js reselects these ids once the map is ready. #}
-                <div id="parcel-map-view" class="parcel-map-view" hidden>
-                  <parcel-map
-                    defer-loading
-                    id="parcel-map"
-                    role="group"
-                    tabindex="-1"
-                    multi-select="{{ 'true' if multiSelect else 'false' }}"
-                    data-enabled-land-actions="{{ (enabledLandActions | default([])) | join(',') }}"
-                    data-selected-parcels="{{ selectedParcelIds | join(',') if selectedParcelIds else '' }}"
-                    aria-label="Land parcel selection map"
-                    {% if errors and errors.length %}aria-describedby="{{ errorDescribedByIds | join(' ') }}"{% endif %}
-                    style="display:block;width:100%;position:relative"
-                  >
-                  </parcel-map>
+                  {# tabindex makes the element a focus target: the "Change" link below and,
+                   once JavaScript shows the map view, the error-summary links point at
+                   #parcel-map, and govuk-frontend cannot move focus to a custom element without it. #}
+                  {# data-selected-parcels re-seeds the map after a rejected submit —
+                   parcel-select-page.js reselects these ids once the map is ready. #}
+                  <div id="parcel-map-view" class="parcel-map-view" hidden>
+                    <parcel-map
+                      defer-loading
+                      id="parcel-map"
+                      role="group"
+                      tabindex="-1"
+                      multi-select="{{ 'true' if multiSelect else 'false' }}"
+                      data-enabled-land-actions="{{ (enabledLandActions | default([])) | join(',') }}"
+                      data-selected-parcels="{{ selectedParcelIds | join(',') if selectedParcelIds else '' }}"
+                      aria-label="Land parcel selection map"
+                      {% if errors and errors.length %}aria-describedby="{{ errorDescribedByIds | join(' ') }}"{% endif %}
+                      style="display:block;width:100%;position:relative"
+                    >
+                    </parcel-map>
+                  </div>
                 </div>
               </div>
 
@@ -128,7 +253,7 @@
                   <tr class="govuk-table__row">
                     <th scope="row" class="govuk-table__header govuk-!-font-weight-regular">Available land parcels</th>
                     <td class="govuk-table__cell govuk-table__cell--numeric" id="parcel-map-total-count">
-                      {{ parcelRange.total if parcelRange else parcels.length }}
+                      {{ parcels.length }}
                     </td>
                   </tr>
                   <tr class="govuk-table__row">

@@ -1,6 +1,4 @@
 export const PARCELS_API_URL = '/api/map/parcels'
-export const PARCEL_SEARCH_URL = '/api/map/parcels/search'
-export const PARCEL_BBOX_URL = '/api/map/parcels/{parcelId}/bbox'
 export const PARCEL_TILES_URL = '/api/map/parcel-tiles/{z}/{x}/{y}'
 
 export const MAP_STYLE_URL = '/api/map/os-basemap'
@@ -33,6 +31,10 @@ export const FIT_BOUNDS_PADDING = 40
 export const AREA_DECIMAL_PLACES = 4
 export const TOTAL_AREA_DECIMAL_PLACES = 4
 export const PARCEL_DETAILS_DEBOUNCE_MS = 250
+export const PARCEL_SEARCH_DEBOUNCE_MS = 300
+// A parcel row in the server-rendered list, and the attribute the search sets on rows it excludes.
+export const PARCEL_ROW_SELECTOR = '.parcel-list-item'
+export const SEARCH_EXCLUDED_ATTRIBUTE = 'data-search-excluded'
 export const PARCEL_DETAILS_LOADING_DELAY_MS = 500
 export const PARCEL_DETAILS_LOADING_MIN_DURATION_MS = 500
 // A hung consents lookup is abandoned so the details stop showing "Loading…".
@@ -72,7 +74,7 @@ export const LABEL_CLUSTER_TEXT_COLOR = '#ffffff'
 // Zoom ceiling when fitting to a clicked cluster's bounds — kept separate
 // from LABEL_CLUSTER_MAX_ZOOM, which is too low to double as this cap.
 export const CLUSTER_EXPAND_MAX_ZOOM = 14
-// Zoom ceiling when framing a searched parcel; the basemap is unreadable beyond it.
+// Zoom ceiling when framing the parcels a search matches; the basemap is unreadable beyond it.
 export const SEARCH_FIT_MAX_ZOOM = 18
 
 export const FILL_OPACITY_DEFAULT = 0.2
@@ -115,29 +117,9 @@ export const SELECT_FEATURE_EVENT = 'interact:selectFeature'
 export const SELECT_LISTENER_POLL_MS = 20
 export const SELECT_LISTENER_MAX_POLLS = 25
 
-export const SEARCH_MATCH_EVENT = 'search:match'
-export const SEARCH_OPEN_EVENT = 'search:open'
-// The vendor search plugin's DOM: its open button, form, input, results list
-// and the status panel it shows under the input.
-export const SEARCH_OPEN_BUTTON_SELECTOR = 'button[aria-controls$="-search-form"]'
-export const SEARCH_FORM_SELECTOR = '[id$="-search-form"]'
-export const SEARCH_INPUT_SELECTOR = 'input[id$="-search-input"]'
-export const SEARCH_SUGGESTIONS_SELECTOR = '.im-c-search-suggestions'
-export const CLASS_SEARCH_STATUS = 'im-c-search__status'
-// Lets _parcel-map.scss size the results list to the map.
-export const CSS_VAR_MAP_HEIGHT = '--parcel-map-height'
-
 export const EVENT_READY = 'parcel-map:ready'
 export const EVENT_ERROR = 'parcel-map:error'
 export const EVENT_SELECTION = 'parcel-map:selection'
-
-// On EVENT_SELECTION; the page does not scroll for a search pick.
-export const SELECTION_SOURCE_MAP = 'map'
-export const SELECTION_SOURCE_SEARCH = 'search'
-
-export const SEARCH_PLACEHOLDER = 'Search by parcel ID'
-export const MSG_SEARCH_NO_RESULTS = 'No matching land parcels'
-export const MSG_SEARCH_ERROR = 'Search is unavailable'
 
 export const ERROR_REASON_UNAVAILABLE = 'unavailable'
 export const ERROR_REASON_NO_PARCELS = 'no-parcels'

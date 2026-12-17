@@ -5,7 +5,7 @@ import { attachTooltip } from './tooltip.js'
 import { attachParcelLabels } from './labels.js'
 import { attachSelectionRelay } from './selection.js'
 import { attachResetButton } from './reset-button.js'
-import { attachParcelSearch } from './search.js'
+import { applyParcelFilter, boundsOfParcels, frameSearchedParcels } from './filter.js'
 import { createParcelStore } from './store.js'
 import {
   MULTI_SELECT_ATTRIBUTE,
@@ -19,7 +19,6 @@ import {
   MSG_ERROR_UNAVAILABLE,
   EVENT_READY,
   EVENT_ERROR,
-  SELECTION_SOURCE_MAP,
   ERROR_REASON_UNAVAILABLE,
   ERROR_REASON_NO_PARCELS,
   STATE_IDLE,
@@ -29,8 +28,8 @@ import {
 } from './config.js'
 
 /**
- * What every attached module (tooltip, labels, reset button, selection relay,
- * search) is handed once the map and the parcel data are ready.
+ * What every attached module (tooltip, labels, reset button, selection relay)
+ * is handed once the map and the parcel data are ready.
  * @typedef {object} MapContext
  * @property {ParcelMap} host  the <parcel-map> element
  * @property {ReturnType<typeof initMap>['mapInstance']} mapInstance
@@ -44,7 +43,7 @@ import {
 
 // <parcel-map multi-select="true|false">
 // Lifecycle shell: owns the state machine and event dispatch, and delegates map
-// bootstrap, data loading, tooltip, selection and search wiring to focused modules.
+// bootstrap, data loading, tooltip and selection wiring to focused modules.
 export class ParcelMap extends HTMLElement {
   /** @type {typeof STATE_IDLE | typeof STATE_LOADING | typeof STATE_READY | typeof STATE_ERROR} */
   #state = STATE_IDLE
@@ -78,6 +77,15 @@ export class ParcelMap extends HTMLElement {
 
   /** @type {ReturnType<typeof globalThis.setTimeout> | null} */
   #pendingSelect = null
+
+  /** @type {string[] | null} the parcels a search leaves on the map, or null for all of them */
+  #shownIds = null
+
+  /** @type {ReturnType<typeof attachParcelLabels> | null} */
+  #labels = null
+
+  /** @type {ReturnType<typeof attachResetButton> | null} */
+  #resetButton = null
 
   // customElements.define() upgrades an already-parsed <parcel-map> the instant
   // it registers, so connectedCallback() can run — and, once its data fetch
@@ -126,6 +134,9 @@ export class ParcelMap extends HTMLElement {
     this.#mapInstance = null
     this.#interactPlugin = null
     this.#selectionRelay = null
+    this.#labels = null
+    this.#resetButton = null
+    this.#shownIds = null
     this.#ml = null
     this.#store = createParcelStore()
     this.#mapEl?.parentElement?.remove()
@@ -184,11 +195,10 @@ export class ParcelMap extends HTMLElement {
         cleanups: this.#mlCleanup,
         multiSelect
       }
-      attachParcelLabels(context)
+      this.#labels = attachParcelLabels(context)
       const tooltip = attachTooltip(context)
-      attachResetButton(context)
+      this.#resetButton = attachResetButton({ ...context, frame: () => this.#frame(true) })
       this.#selectionRelay = attachSelectionRelay({ ...context, tooltip })
-      attachParcelSearch(context)
       this.#interactPlugin?.enable()
 
       this.#state = STATE_READY
@@ -260,12 +270,10 @@ export class ParcelMap extends HTMLElement {
 
   /**
    * Selects parcels as if the user had clicked them, so a selection the server
-   * sent back (e.g. after a rejected submit) survives the re-render. `source`
-   * is passed on in the selection event (see SELECTION_SOURCE_*).
+   * sent back (e.g. after a rejected submit) survives the re-render.
    * @param {string[]} ids
-   * @param {{ source?: string }} [options]
    */
-  selectParcels(ids, { source = SELECTION_SOURCE_MAP } = {}) {
+  selectParcels(ids) {
     if (this.#pendingSelect !== null) {
       globalThis.clearTimeout(this.#pendingSelect)
       this.#pendingSelect = null
@@ -276,19 +284,14 @@ export class ParcelMap extends HTMLElement {
     const known = [...new Set(ids)].filter((id) => this.#store.metaIndex[id])
     const multiSelect = this.getAttribute(MULTI_SELECT_ATTRIBUTE) === 'true'
     // The plugin treats selecting a selected parcel as a toggle-off, so one the
-    // user already has (e.g. picked again from the search box) is left as is.
+    // user already has is left as is.
     const toSelect = (multiSelect ? known : known.slice(0, 1)).filter((id) => !this.#selectionRelay?.isSelected(id))
     if (toSelect.length === 0) {
       return
     }
 
-    this.#whenInteractListening((listening) => {
+    this.#whenInteractListening(() => {
       for (const id of toSelect) {
-        // Only a plugin that is listening answers with a selection change; an
-        // armed source would otherwise tag the user's next map click.
-        if (listening) {
-          this.#selectionRelay?.setNextSource(source)
-        }
         this.#mapInstance?.emit(SELECT_FEATURE_EVENT, {
           featureId: id,
           layerId: LAYER_ID_FILL,
@@ -301,8 +304,8 @@ export class ParcelMap extends HTMLElement {
 
   /**
    * Runs `apply` once the interact plugin is listening for SELECT_FEATURE_EVENT,
-   * or with `false` once the wait runs out.
-   * @param {(listening: boolean) => void} apply
+   * or once the wait runs out.
+   * @param {() => void} apply
    */
   #whenInteractListening(apply) {
     const isListening = () => {
@@ -318,9 +321,8 @@ export class ParcelMap extends HTMLElement {
         return
       }
       polls += 1
-      const listening = isListening()
-      if (listening || polls >= SELECT_LISTENER_MAX_POLLS) {
-        apply(listening)
+      if (isListening() || polls >= SELECT_LISTENER_MAX_POLLS) {
+        apply()
         return
       }
       this.#pendingSelect = globalThis.setTimeout(poll, SELECT_LISTENER_POLL_MS)
@@ -328,14 +330,49 @@ export class ParcelMap extends HTMLElement {
     poll()
   }
 
+  /**
+   * Draws, labels and frames only `ids`, or every parcel for null. Selections
+   * are left alone, so a selected parcel the search excludes stays selected.
+   * @param {string[] | null} ids
+   * @param {{ animate?: boolean }} [options] - Animate only a map that is already showing: MapLibre
+   *   stops the animation when it notices a container that has just been shown.
+   */
+  filterParcels(ids, { animate = true } = {}) {
+    if (this.#state !== STATE_READY || !this.#ml) {
+      return
+    }
+    const shownIds = ids && [...new Set(ids)].filter((id) => this.#store.metaIndex[id])
+    if (shownIds?.join() === this.#shownIds?.join()) {
+      return
+    }
+    this.#shownIds = shownIds
+    applyParcelFilter(this.#ml, shownIds)
+    this.#labels?.show(shownIds)
+    this.#resetButton?.rehome(this.#frame(animate))
+  }
+
+  /**
+   * Frames the parcels the map shows: the matches of a search, or the holding.
+   * @param {boolean} animate
+   * @returns {ReturnType<typeof frameSearchedParcels>} the camera framing a search, or null
+   */
+  #frame(animate) {
+    if (!this.#shownIds) {
+      fitToParcels(this.#ml, this.#store.bbox, { animate })
+      return null
+    }
+    const bbox = boundsOfParcels(this.#store.metaIndex, this.#shownIds)
+    return this.#ml && bbox ? frameSearchedParcels(this.#ml, bbox, { animate }) : null
+  }
+
   // A map initialised in the hidden view must fit its parcels at its visible size.
   resize() {
     this.#ml?.resize()
-    fitToParcels(this.#ml, this.#store.bbox)
+    this.#frame(false)
   }
 
-  // Re-fits the viewport to every selectable parcel, undoing any pan/zoom.
+  // Re-fits the viewport to the parcels shown, undoing any pan/zoom.
   focusParcels() {
-    fitToParcels(this.#ml, this.#store.bbox)
+    this.#frame(false)
   }
 }

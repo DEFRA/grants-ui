@@ -279,3 +279,33 @@ describe('attachParcelLabels', () => {
     expect(ml.fitBounds).not.toHaveBeenCalled()
   })
 })
+
+describe('attachParcelLabels show()', () => {
+  it('labels only the parcels a search leaves, and every parcel again once it is cleared', () => {
+    const setData = vi.fn()
+    const ml = makeMlMap({ getSource: vi.fn().mockReturnValue({ setData }) })
+    const labels = attachParcelLabels({ ml, cleanups: [], store: makeStore(['a', 'b', 'c']) })
+
+    labels.show(['b'])
+    expect(setData.mock.lastCall[0].features.map((feature) => feature.properties.id)).toEqual(['b'])
+
+    labels.show(null)
+    expect(setData.mock.lastCall[0].features.map((feature) => feature.properties.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps a search applied before the first idle, and skips the holding check while it applies', () => {
+    const setData = vi.fn()
+    const ml = makeMlMap({ getSource: vi.fn().mockReturnValue(undefined) })
+    const labels = attachParcelLabels({ ml, cleanups: [], store: makeStore(['a', 'b']) })
+    labels.show(['a'])
+
+    ml.getSource.mockReturnValue({ setData })
+    ml._emit('idle')
+    expect(setData.mock.lastCall[0].features.map((feature) => feature.properties.id)).toEqual(['a'])
+
+    ml.querySourceFeatures.mockReturnValue([{ properties: { id: 'a' } }])
+    ml._emit('idle')
+    expect(ml.fitBounds).not.toHaveBeenCalled()
+    expect(ml.easeTo).not.toHaveBeenCalled()
+  })
+})
