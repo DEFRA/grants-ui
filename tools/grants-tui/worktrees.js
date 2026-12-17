@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { relative } from 'node:path'
+import { constants, copyFileSync, existsSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { ROOT } from './constants.js'
 
 /** Git's NUL-delimited format keeps spaces and other path characters intact. */
@@ -25,6 +25,16 @@ export function listWorktrees(root = ROOT) {
     }
   }
   return worktrees.length ? worktrees : [{ path: root, label: 'Linked checkout' }]
+}
+
+/** A linked worktree lacks the `.env` that the linked checkout has. */
+export function canCopyEnv(worktree, root = ROOT) {
+  return Boolean(relative(root, worktree)) && existsSync(join(root, '.env')) && !existsSync(join(worktree, '.env'))
+}
+
+/** Copy the linked checkout's `.env`, keeping its permissions and never overwriting. */
+export function copyEnv(worktree, root = ROOT) {
+  copyFileSync(join(root, '.env'), join(worktree, '.env'), constants.COPYFILE_EXCL)
 }
 
 export function launchWorktree(root = ROOT, cwd = process.cwd()) {

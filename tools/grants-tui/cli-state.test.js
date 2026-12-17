@@ -1,7 +1,15 @@
 // @vitest-environment node
 import { beforeEach, expect, test, vi } from 'vitest'
 import * as fs from 'node:fs'
-import { loadState, saveInspectorSelection, saveState, saveTailscaleShareIds, STATE_VERSION } from './cli-state.js'
+import {
+  loadState,
+  saveAlwaysCopyEnv,
+  saveInspectorSelection,
+  savePendingSwitchRoot,
+  saveState,
+  saveTailscaleShareIds,
+  STATE_VERSION
+} from './cli-state.js'
 import { STATE_FILE } from './constants.js'
 
 vi.mock('node:fs', () => ({
@@ -124,10 +132,40 @@ test('loading fills missing keys and drops ill-typed ones', () => {
       localServices: [1],
       tailscaleShareIds: 'share-1',
       stateInspector: ['example-grant'],
-      localFormDefs: 'yes'
+      localFormDefs: 'yes',
+      alwaysCopyEnv: 'yes',
+      pendingSwitchRoot: null
     })
   )
   expect(loadState()).toEqual({ addons: [], scale: null, localServices: [], localFormDefSelections: [] })
+})
+
+test.each([
+  ['the always-copy .env preference', () => saveAlwaysCopyEnv(), { alwaysCopyEnv: true }],
+  [
+    'an unfinished worktree switch',
+    () => savePendingSwitchRoot('/worktrees/feature'),
+    { pendingSwitchRoot: '/worktrees/feature' }
+  ]
+])('%s is saved alongside stack selections and read back', (_, save, saved) => {
+  const stack = { addons: ['gas'], scale: 2, localServices: ['example'], localFormDefSelections: [] }
+  vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(stack))
+  save()
+  expect(written()).toEqual({ ...stack, ...saved, version: STATE_VERSION })
+  vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(written()))
+  expect(loadState()).toMatchObject(saved)
+})
+
+test.each([
+  ['the always-copy .env preference', () => saveAlwaysCopyEnv(), false],
+  ['an unfinished worktree switch', () => savePendingSwitchRoot('/worktrees/feature'), undefined]
+])('a failed write of %s does not throw', (_, save, result) => {
+  vi.mocked(fs.readFileSync).mockReturnValue('{}')
+  vi.mocked(fs.writeFileSync).mockImplementationOnce(() => {
+    throw new Error('EACCES')
+  })
+  expect(save()).toBe(result)
+  expect(fs.renameSync).not.toHaveBeenCalled()
 })
 
 test('loading keeps valid, legacy and unknown keys', () => {
