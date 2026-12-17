@@ -543,7 +543,7 @@ describe('auth router - /auth/sign-in-oidc', () => {
       expect(response.statusCode).toBe(503)
       expect(response.headers.location).toBeUndefined()
       expect(response.payload).toContain('Sorry, there is a problem signing you in')
-      expect(response.payload).toContain('There is a technical problem with the Defra account sign in service.')
+      expect(response.payload).toContain('Please try again later.')
       expect(response.payload).not.toContain('AADB2C')
       expect(log).toHaveBeenCalledWith(
         LogCodes.AUTH.SIGN_IN_FAILURE,
