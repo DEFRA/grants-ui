@@ -18,6 +18,19 @@ function updateCheckboxSelection(ids, input) {
   return updatedIds
 }
 
+/** @param {boolean} isParcelPage */
+function readStoredParcelSelection(isParcelPage) {
+  const saved = window.sessionStorage.getItem(PARCEL_SELECTION_STORAGE_KEY)
+  window.sessionStorage.removeItem(PARCEL_SELECTION_STORAGE_KEY)
+  const navigationSelection = saved ? JSON.parse(saved) : null
+  const selectionForUrl =
+    navigationSelection?.path === window.location.pathname + window.location.search ? navigationSelection.ids : null
+  return (
+    selectionForUrl ??
+    (isParcelPage ? JSON.parse(window.sessionStorage.getItem(parcelPageSelectionKey()) ?? 'null') : null)
+  )
+}
+
 /**
  * Restore an unsubmitted selection after toggling views or reopening a page of the list.
  * Ignore parcel references that are no longer available.
@@ -25,15 +38,8 @@ function updateCheckboxSelection(ids, input) {
  */
 export function restoreParcelViewSelection(mapEl) {
   try {
-    const saved = window.sessionStorage.getItem(PARCEL_SELECTION_STORAGE_KEY)
-    window.sessionStorage.removeItem(PARCEL_SELECTION_STORAGE_KEY)
-    const navigationSelection = saved ? JSON.parse(saved) : null
-    const selectionForUrl =
-      navigationSelection?.path === window.location.pathname + window.location.search ? navigationSelection.ids : null
     const isParcelPage = new URLSearchParams(window.location.search).has('parcelPage')
-    const ids =
-      selectionForUrl ??
-      (isParcelPage ? JSON.parse(window.sessionStorage.getItem(parcelPageSelectionKey()) ?? 'null') : null)
+    const ids = readStoredParcelSelection(isParcelPage)
     if (!Array.isArray(ids) || (isParcelPage && mapEl.dataset.selectedParcels)) {
       return
     }
