@@ -355,7 +355,7 @@ function bindMapStatusEvents(mapEl, handleReady, handleError) {
 
 /**
  * @param {HTMLElement & { clearSelection?: () => void, focusParcels?: () => void }} mapEl
- * @param {{ errorLinks: Element[], isList: () => boolean } | null} viewToggle
+ * @param {{ errorLinks: Element[] } | null} viewToggle
  */
 function bindParcelNavigation(mapEl, viewToggle) {
   document.getElementById(DOM_ID_SELECTED_PARCEL_CHANGE)?.addEventListener('click', (event) => {
@@ -365,7 +365,7 @@ function bindParcelNavigation(mapEl, viewToggle) {
   // The toggle retargets these links at the active view, so bind them all once.
   viewToggle?.errorLinks.forEach((link) => {
     link.addEventListener('click', () => {
-      if (!viewToggle.isList()) {
+      if (link.getAttribute('href') === '#parcel-map') {
         mapEl.focusParcels?.()
       }
     })

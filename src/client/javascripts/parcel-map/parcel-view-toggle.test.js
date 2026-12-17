@@ -819,6 +819,16 @@ describe('parcel map and list views', () => {
       expect(page.map.focusParcels).not.toHaveBeenCalled()
     })
 
+    it('targets the search, without refocusing the map, while no parcel matches it', () => {
+      const page = setup({
+        errors: [{ ...errors[0], href: '#parcel-search-input' }],
+        parcelSearch: { query: 'INVALID999', noMatches: true }
+      })
+      expect(errorLink().getAttribute('href')).toBe('#parcel-search-input')
+      errorLink().click()
+      expect(page.map.focusParcels).not.toHaveBeenCalled()
+    })
+
     it('refocuses the map after an in-page switch from a page that started in the list', () => {
       const page = setupList({ errors })
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

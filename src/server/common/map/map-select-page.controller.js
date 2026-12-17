@@ -24,6 +24,8 @@ const SERVICE_LAND_GRANTS = 'land-grants-api'
 const DEFAULT_PARCEL_PAGE_SIZE = 20
 // Far longer than any parcel reference; anything beyond it cannot match.
 const PARCEL_SEARCH_MAX_LENGTH = 100
+const PARCEL_ERROR_HREF = '#land-parcels'
+const PARCEL_SEARCH_INPUT_HREF = '#parcel-search-input'
 
 /**
  * The land parcel search carried in the page URL, so it survives the view
@@ -178,6 +180,13 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     const query = readParcelSearch(request)
     const searched = applyParcelSearch(parcels, query)
     const matches = searched.matchCount
+    const noMatches = parcels.length > 0 && matches === 0
+    // No matches hides the list and map, so parcel errors lead to the search instead.
+    const shownErrors = noMatches
+      ? errors.map((parcelError) =>
+          parcelError.href === PARCEL_ERROR_HREF ? { ...parcelError, href: PARCEL_SEARCH_INPUT_HREF } : parcelError
+        )
+      : errors
     return this.buildViewModel(request, context, {
       ...extra,
       ...(requestedParcel && { selectedParcelIds: [requestedParcel.id] }),
@@ -189,14 +198,14 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
         action: request.path,
         origin: isFromConfirmLandAndActions(request) ? request.query.origin : undefined,
         clearHref: parcelPageHref(request, ''),
-        noMatches: parcels.length > 0 && matches === 0
+        noMatches
       },
       ...(paginated && {
         parcelPagination: { pageSize: this.parcelPageSize },
         showParcelList:
           payload?.parcelView === 'list' || (request.method === 'get' && request.query?.parcelPage !== undefined)
       }),
-      ...(errors.length ? { errors } : {})
+      ...(shownErrors.length ? { errors: shownErrors } : {})
     })
   }
 
@@ -301,7 +310,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
         ? 'Select at least one land parcel before you continue.'
         : 'Select a land parcel before you continue.'
       return this.renderSelection(request, context, h, {
-        errors: [{ text: errorText, href: '#land-parcels' }]
+        errors: [{ text: errorText, href: PARCEL_ERROR_HREF }]
       })
     }
 
@@ -312,7 +321,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       return this.renderSelection(request, context, h, {
         errors: parcelsWithNoActions.map((selectedParcelId) => ({
           html: noEligibleActionsError(selectedParcelId),
-          href: '#land-parcels'
+          href: PARCEL_ERROR_HREF
         })),
         selectedParcelIds
       })

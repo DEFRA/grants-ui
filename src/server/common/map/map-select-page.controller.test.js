@@ -236,6 +236,16 @@ describe('MapSelectPageController', () => {
         errors: [{ text: 'Select a land parcel before you continue.', href: '#land-parcels' }]
       })
     })
+
+    it('links a rejected Continue to the search when nothing matches it', async () => {
+      const h = makeH()
+      const request = { ...search('INVALID999'), method: 'post' }
+      await makeController().handlePost(request, makeContext(), h)
+      expect(h.view.mock.lastCall[1]).toMatchObject({
+        parcelSearch: { noMatches: true },
+        errors: [{ text: 'Select a land parcel before you continue.', href: '#parcel-search-input' }]
+      })
+    })
   })
 
   describe('handleGet', () => {

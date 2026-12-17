@@ -159,7 +159,23 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   // through the URL property so location data cannot supply a link protocol.
   link.setAttribute('href', '?')
   ;/** @type {HTMLAnchorElement} */ (link).search = window.location.search
-  const errorLinks = [...document.querySelectorAll('.govuk-error-summary a[href="#land-parcels"]')]
+  const views = document.getElementById('parcel-views')
+  const errorLinks = [
+    ...document.querySelectorAll(
+      '.govuk-error-summary a[href="#land-parcels"], .govuk-error-summary a[href="#parcel-search-input"]'
+    )
+  ]
+  const errorTarget = () => {
+    // A search with no matches hides both views, leaving the search to fix.
+    if (views?.hidden) {
+      return '#parcel-search-input'
+    }
+    return view === 'map' ? '#parcel-map' : '#land-parcels'
+  }
+  const retargetErrorLinks = () => {
+    const target = errorTarget()
+    errorLinks.forEach((errorLink) => errorLink.setAttribute('href', target))
+  }
   const focusedInput = inputs.find((input) => input === document.activeElement)
   const selectionChanged = inputs.some((input) => input.checked !== input.defaultChecked)
   if (selectionChanged) {
@@ -184,7 +200,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     syncSelection(getSelectedIds())
     link.dataset.targetView = isMap ? 'list' : 'map'
     label.textContent = isMap ? 'Show as a list' : 'Show as a map'
-    errorLinks.forEach((errorLink) => errorLink.setAttribute('href', isMap ? '#parcel-map' : '#land-parcels'))
+    retargetErrorLinks()
     if (isMap) {
       onMapView()
     }
@@ -228,6 +244,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     },
     // Re-pages the list after the search changes which rows it shows.
     refreshList: (/** @type {{ fromHistory?: boolean }} */ options) => {
+      retargetErrorLinks()
       if (pagination) {
         pagination.refresh(options)
       } else {
