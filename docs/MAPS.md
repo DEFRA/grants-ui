@@ -194,9 +194,9 @@ A single search above the map and the text list filters both views by parcel ref
 
 - **Without JavaScript**, the search is a GET form. The controller flags the parcels the query excludes and counts only the matches in the list range.
 - **With JavaScript**, `parcel-search.js` filters the server-rendered list as the user types, after a 300 ms pause (using the shared `debounce` helper in `src/shared/debounce.js`), and the page passes the matches to the map's `filterParcels()`. Pagination pages only the matches.
-- When nothing matches, both views are replaced by "No matching land parcels" and a link to clear the search.
+- When nothing matches, both views are replaced by "No matching land parcels" and a link to clear the search. Errors from a rejected Continue then link to the search input.
 
-A selected parcel that the search excludes stays selected and is still submitted.
+A selected parcel that the search excludes stays selected and is still submitted. "Selected but not shown" lists these parcels above both views, and in the list view also the selected parcels on other pages.
 
 ##### Session state written by `MapSelectPageController`
 
