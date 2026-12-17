@@ -16,8 +16,12 @@ import { statusCodes } from '~/src/server/common/constants/status-codes.js'
 import { handleGasApiError } from '~/src/server/common/helpers/gas-error-messages.js'
 import { log, LogCodes } from '../common/helpers/logging/log.js'
 import { getTaskPageBackLink } from '~/src/server/task-list/task-list.helper.js'
+import { submitSfdDocuments } from '~/src/server/common/services/sfd-documents/sfd-documents.service.js'
 
 vi.mock('~/src/server/common/helpers/gas-error-messages.js')
+vi.mock('~/src/server/common/services/sfd-documents/sfd-documents.service.js', () => ({
+  submitSfdDocuments: vi.fn()
+}))
 vi.mock('../common/helpers/logging/log.js', async () => {
   const { mockLogHelper } = await import('~/src/__mocks__')
   return mockLogHelper()
@@ -669,6 +673,44 @@ describe('DeclarationPageController', () => {
 
       expectSubmissionFailureLogged('Some other error')
       expect(handleGasApiError).not.toHaveBeenCalled()
+    })
+
+    describe('with SFD documents', () => {
+      const submissionId = '550e8400-e29b-41d4-a716-446655440000'
+      const fileId = '9fcaabe5-77ec-44db-8356-3a6e8dc51b13'
+      const sfdContext = () => ({
+        ...mockContext,
+        state: {
+          ...mockContext.state,
+          sfdSubmissionId: submissionId,
+          sfdDocuments: { '/upload-invoices': { documents: [{ fileId, submissionId }] } }
+        }
+      })
+
+      test('submits the documents to SFD before the application to GAS', async () => {
+        submitSfdDocuments.mockResolvedValue({
+          submissionId,
+          alreadySubmitted: false,
+          filesReleased: [{ fileId, fileName: 'invoice.pdf' }]
+        })
+
+        await controller.makePostRouteHandler()(mockRequest, sfdContext(), mockH)
+
+        expect(submitSfdDocuments).toHaveBeenCalledWith(expect.objectContaining({ submissionId }))
+        expect(submitSfdDocuments.mock.invocationCallOrder[0]).toBeLessThan(
+          submitGrantApplication.mock.invocationCallOrder[0]
+        )
+        expect(mockH.redirect).toHaveBeenCalledWith('/example-grant-with-auth/confirmation')
+      })
+
+      test('does not submit to GAS when SFD refuses the submission', async () => {
+        const error = new Error('SFD object processor request failed')
+        submitSfdDocuments.mockRejectedValue(error)
+
+        await expect(controller.makePostRouteHandler()(mockRequest, sfdContext(), mockH)).rejects.toThrow(error)
+
+        expect(submitGrantApplication).not.toHaveBeenCalled()
+      })
     })
   })
 

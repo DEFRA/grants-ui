@@ -9,11 +9,14 @@ export const EngineUploadStatus = /** @type {const} */ ({
   ready: 'ready'
 })
 
-/**
- * SFD object processor stages that mean the files were rejected after virus scanning
- * (the object processor rejected the callback or could not deliver the event).
- */
-const PROCESSOR_REJECTED_STAGES = new Set(['rejected-by-processor', 'delivery-failed'])
+/** The only `service` value the v2 initiate accepts. */
+export const SFD_SERVICE = 'grants-ui'
+
+/** v2 limit on the application reference sent at initiate. */
+const MAX_REFERENCE_LENGTH = 170
+
+/** Stage meaning the files passed the virus scan but SFD's callback validation failed. */
+const PROCESSOR_REJECTED_STAGE = 'rejected-by-processor'
 
 export const PROCESSOR_REJECTED_MESSAGE = 'The selected file could not be processed - try again'
 export const UNKNOWN_REJECTED_MESSAGE = 'The selected file could not be uploaded - try again'
@@ -44,27 +47,26 @@ function toIdentifier(name, value, length) {
 }
 
 /**
- * Builds the eight mandatory metadata fields sent to the object processor when an upload
- * session is initiated. The object processor echoes these on every file and publishes
- * them to CRM, so they are fixed per upload session, not per file.
+ * Builds the v2 initiate fields other than `redirect`. SFD stores them with each file; the
+ * FRN, reference and type of the application's first upload go on every CRM event, so they
+ * are fixed per application, not per page.
  * @param {object} params
  * @param {string | number | undefined} params.sbi
  * @param {string | number | undefined} params.crn
  * @param {string | number | undefined} params.frn
- * @param {string | undefined} params.submissionId - the application reference number
- * @param {string | undefined} params.documentType - one of the object processor's document types
- * @param {string | undefined} params.reference - user facing reference
- * @param {string} params.serviceName
- * @returns {import('./sfd-documents.service.js').SfdUploadMetadata}
+ * @param {string | undefined} params.submissionId - UUID v4 minted once per application
+ * @param {string | undefined} params.documentType - one of SFD's configured document types
+ * @param {string | undefined} params.reference - the application reference number
+ * @returns {SfdUploadMetadata}
  */
-export function buildSfdUploadMetadata({ sbi, crn, frn, submissionId, documentType, reference, serviceName }) {
+export function buildSfdUploadMetadata({ sbi, crn, frn, submissionId, documentType, reference }) {
   const sbiNumber = toIdentifier('sbi', sbi, 9)
   const crnNumber = toIdentifier('crn', crn, 10)
   const frnNumber = toIdentifier('frn', frn, 10)
 
-  if (!submissionId || !documentType) {
+  if (!submissionId || !documentType || !reference || reference.length > MAX_REFERENCE_LENGTH) {
     throw new SfdDocumentsServiceError({
-      message: 'Cannot initiate SFD upload: submissionId and documentType are required',
+      message: `Cannot initiate SFD upload: submissionId, documentType and a reference of at most ${MAX_REFERENCE_LENGTH} characters are required`,
       source: 'sfdUploadMapper.buildSfdUploadMetadata',
       reason: 'sfd_invalid_upload_metadata',
       status: 500,
@@ -74,14 +76,14 @@ export function buildSfdUploadMetadata({ sbi, crn, frn, submissionId, documentTy
   }
 
   return {
+    submissionId,
     sbi: sbiNumber,
     crn: crnNumber,
     frn: frnNumber,
-    submissionId,
-    type: documentType,
-    reference: reference || submissionId,
-    service: serviceName,
-    uosr: `${sbiNumber}_${submissionId}`
+    reference,
+    service: SFD_SERVICE,
+    uosr: `${sbiNumber}_${submissionId}`,
+    type: documentType
   }
 }
 
@@ -100,14 +102,16 @@ export function toRelativeUploadUrl(uploadUrl) {
 }
 
 /**
- * Collects every uploaded file object from the multipart form echoed in the status response.
+ * Collects every uploaded file entry from the multipart form echoed in the status response.
+ * v2 leaves `fileId` out of each entry until the upload is held, so entries are recognised by
+ * their file name.
  * @param {Record<string, unknown> | undefined} form
  * @returns {Array<import('./sfd-documents.service.js').SfdUploadedFile>}
  */
 export function getFilesFromSfdForm(form) {
   return Object.values(form ?? {})
     .flatMap((value) => (Array.isArray(value) ? value : [value]))
-    .filter((value) => typeof value === 'object' && value !== null && typeof value.fileId === 'string')
+    .filter((value) => typeof value === 'object' && value !== null && typeof value.filename === 'string')
 }
 
 /**
@@ -131,7 +135,7 @@ export function mapSfdStatusToEngineStatus(sfdStatus, retrievalKey) {
     }
   }
 
-  const processorRejected = sfdStatus.uploadStatus === 'failure' && PROCESSOR_REJECTED_STAGES.has(sfdStatus.stage)
+  const processorRejected = sfdStatus.stage === PROCESSOR_REJECTED_STAGE
 
   const engineFiles = files.map((file) => {
     if (processorRejected) {
@@ -160,7 +164,9 @@ export function mapSfdStatusToEngineStatus(sfdStatus, retrievalKey) {
 function toEngineFile(file, fileStatus, errorMessage) {
   /** @type {EngineFile} */
   const engineFile = {
-    fileId: file.fileId,
+    // Present once the upload has left `scanning` / `awaiting-callback`, the only stages
+    // in which the engine does not validate the files.
+    fileId: /** @type {string} */ (file.fileId),
     filename: file.filename,
     contentLength: file.contentLength ?? 0,
     fileStatus
@@ -173,24 +179,24 @@ function toEngineFile(file, fileStatus, errorMessage) {
 }
 
 /**
- * Builds the slim document references kept in state for accepted files and later sent to
- * GAS, so caseworking can retrieve each file from the object processor by `fileId`.
+ * Builds the slim document references kept in state for held files and later sent to GAS,
+ * so caseworking can retrieve each file from the object processor by `fileId`.
  * @param {import('./sfd-documents.service.js').SfdUploadStatus} sfdStatus
  * @param {object} params
  * @param {string} params.uploadId
- * @param {import('./sfd-documents.service.js').SfdUploadMetadata} params.metadata
+ * @param {SfdUploadMetadata} params.metadata
  * @param {string} [params.description]
  * @returns {Array<SfdDocumentReference>}
  */
 export function buildSfdDocumentReferences(sfdStatus, { uploadId, metadata, description }) {
-  if (sfdStatus.uploadStatus !== 'success') {
+  if (sfdStatus.uploadStatus !== 'held') {
     return []
   }
 
   return getFilesFromSfdForm(sfdStatus.form)
     .filter((file) => (file.fileStatus ?? 'complete') === 'complete')
     .map((file) => ({
-      fileId: file.fileId,
+      fileId: /** @type {string} */ (file.fileId),
       filename: file.filename,
       contentType: file.detectedContentType ?? file.contentType,
       contentLength: file.contentLength ?? 0,
@@ -201,6 +207,11 @@ export function buildSfdDocumentReferences(sfdStatus, { uploadId, metadata, desc
       uosr: metadata.uosr
     }))
 }
+
+/**
+ * The v2 initiate body without `redirect`, kept on the stored upload session.
+ * @typedef {Omit<import('./sfd-documents.service.js').SfdInitiateRequest, 'redirect'>} SfdUploadMetadata
+ */
 
 /**
  * @typedef {object} EngineFile

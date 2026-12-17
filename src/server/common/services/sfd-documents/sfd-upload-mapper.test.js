@@ -26,15 +26,17 @@ const completeFile = {
   s3Bucket: 'bucket'
 }
 
+const submissionId = '550e8400-e29b-41d4-a716-446655440000'
+
 const metadata = {
+  submissionId,
   sbi: 106284736,
   crn: 1102838829,
   frn: 1102658375,
-  submissionId: 'EGWA-1234-ABCD',
-  type: 'GS_Water_Management_Claim_Evidence',
   reference: 'EGWA-1234-ABCD',
-  service: 'fcp-sfd-frontend',
-  uosr: '106284736_EGWA-1234-ABCD'
+  service: /** @type {const} */ ('grants-ui'),
+  uosr: `106284736_${submissionId}`,
+  type: 'GS_Water_Management_Claim_Evidence'
 }
 
 describe('buildSfdUploadMetadata', () => {
@@ -42,27 +44,13 @@ describe('buildSfdUploadMetadata', () => {
     sbi: '106284736',
     crn: '1102838829',
     frn: '1102658375',
-    submissionId: 'EGWA-1234-ABCD',
+    submissionId,
     documentType: 'GS_Water_Management_Claim_Evidence',
-    reference: 'Invoices',
-    serviceName: 'fcp-sfd-frontend'
+    reference: 'EGWA-1234-ABCD'
   }
 
-  it('builds the eight mandatory fields with numeric identifiers', () => {
-    expect(buildSfdUploadMetadata(valid)).toEqual({
-      sbi: 106284736,
-      crn: 1102838829,
-      frn: 1102658375,
-      submissionId: 'EGWA-1234-ABCD',
-      type: 'GS_Water_Management_Claim_Evidence',
-      reference: 'Invoices',
-      service: 'fcp-sfd-frontend',
-      uosr: '106284736_EGWA-1234-ABCD'
-    })
-  })
-
-  it('defaults the reference to the submission id', () => {
-    expect(buildSfdUploadMetadata({ ...valid, reference: undefined }).reference).toBe('EGWA-1234-ABCD')
+  it('builds the v2 initiate fields with numeric identifiers and the grants-ui service', () => {
+    expect(buildSfdUploadMetadata(valid)).toEqual(metadata)
   })
 
   it.each([
@@ -70,7 +58,9 @@ describe('buildSfdUploadMetadata', () => {
     ['crn', { crn: 'abc' }],
     ['frn', { frn: undefined }],
     ['submissionId', { submissionId: undefined }],
-    ['documentType', { documentType: '' }]
+    ['documentType', { documentType: '' }],
+    ['reference', { reference: undefined }],
+    ['reference over 170 characters', { reference: 'R'.repeat(171) }]
   ])('rejects an invalid %s', (_name, override) => {
     expect(() => buildSfdUploadMetadata({ ...valid, ...override })).toThrow(SfdDocumentsServiceError)
   })
@@ -96,6 +86,11 @@ describe('getFilesFromSfdForm', () => {
     ])
   })
 
+  it('collects entries that have no fileId yet', () => {
+    const scanning = { filename: 'a.pdf', contentType: 'application/pdf', fileStatus: 'pending' }
+    expect(getFilesFromSfdForm({ file: scanning })).toEqual([scanning])
+  })
+
   it('handles a missing form', () => {
     expect(getFilesFromSfdForm(undefined)).toEqual([])
   })
@@ -110,27 +105,27 @@ describe('mapSfdStatusToEngineStatus', () => {
     expect(result.uploadStatus).toBe(EngineUploadStatus.initiated)
   })
 
-  it('maps pending with files to pending', () => {
+  it('maps pending with files to pending, although SFD leaves out their fileId until held', () => {
     const result = mapSfdStatusToEngineStatus(
       {
         uploadStatus: 'pending',
         stage: 'awaiting-callback',
         errors: null,
         metadata,
-        form: { file: { fileId, filename: 'a.pdf', contentType: 'application/pdf' } }
+        form: { file: { filename: 'a.pdf', contentType: 'application/pdf' } }
       },
       retrievalKey
     )
     expect(result).toEqual({
       uploadStatus: 'pending',
       metadata: { retrievalKey },
-      form: { file: [{ fileId, filename: 'a.pdf', contentLength: 0, fileStatus: 'pending' }] }
+      form: { file: [{ fileId: undefined, filename: 'a.pdf', contentLength: 0, fileStatus: 'pending' }] }
     })
   })
 
-  it('maps success to a ready engine status', () => {
+  it('maps held to a ready engine status', () => {
     const result = mapSfdStatusToEngineStatus(
-      { uploadStatus: 'success', stage: 'accepted', errors: null, metadata, form: { file: completeFile } },
+      { uploadStatus: 'held', stage: 'held', errors: null, metadata, form: { file: completeFile } },
       retrievalKey
     )
     expect(result).toEqual({
@@ -188,11 +183,11 @@ describe('mapSfdStatusToEngineStatus', () => {
 })
 
 describe('buildSfdDocumentReferences', () => {
-  it('returns references for accepted files only', () => {
+  it('returns references for held files only', () => {
     const refs = buildSfdDocumentReferences(
       {
-        uploadStatus: 'success',
-        stage: 'accepted',
+        uploadStatus: 'held',
+        stage: 'held',
         errors: null,
         metadata,
         form: { file: [completeFile, { ...completeFile, fileId: 'x', fileStatus: 'rejected' }] }
@@ -209,13 +204,13 @@ describe('buildSfdDocumentReferences', () => {
         uploadId: 'u1',
         documentType: 'GS_Water_Management_Claim_Evidence',
         description: 'Invoice',
-        submissionId: 'EGWA-1234-ABCD',
-        uosr: '106284736_EGWA-1234-ABCD'
+        submissionId,
+        uosr: `106284736_${submissionId}`
       }
     ])
   })
 
-  it('returns nothing unless the upload succeeded', () => {
+  it('returns nothing unless the upload is held', () => {
     expect(
       buildSfdDocumentReferences(
         { uploadStatus: 'failure', stage: 'rejected-by-scanner', errors: null, metadata, form: { file: completeFile } },
@@ -226,7 +221,7 @@ describe('buildSfdDocumentReferences', () => {
 
   it('falls back to the metadata reference as description', () => {
     const [ref] = buildSfdDocumentReferences(
-      { uploadStatus: 'success', stage: 'accepted', errors: null, metadata, form: { file: completeFile } },
+      { uploadStatus: 'held', stage: 'held', errors: null, metadata, form: { file: completeFile } },
       { uploadId: 'u1', metadata }
     )
     expect(ref.description).toBe('EGWA-1234-ABCD')

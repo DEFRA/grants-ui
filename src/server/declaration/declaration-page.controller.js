@@ -28,7 +28,10 @@ import { transformWoodlandAnswers } from '~/src/server/woodland/mappers/state-to
 import { transformGrasslandsAnswers } from '~/src/server/schemes/grasslands/mappers/state-to-gas-answers-mapper.js'
 import { transformPigsMightFlyAnswers } from '~/src/server/non-land-grants/pigs-might-fly/mappers/state-to-gas-pigs-mapper.js'
 import { buildClaimPayload } from '~/src/server/claims/mappers/state-to-gas-claim-mapper.js'
-import { applySfdDocumentReferences } from '~/src/server/common/services/sfd-documents/sfd-documents-submission.js'
+import {
+  applySfdDocumentReferences,
+  releaseSfdDocuments
+} from '~/src/server/common/services/sfd-documents/sfd-documents-submission.js'
 import { getClaims, getCurrentClaim, markClaimSubmitted } from '~/src/server/claims/services/claim-state.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 import { getRequiredConsents } from '~/src/server/common/utils/consents.js'
@@ -566,6 +569,7 @@ export default class DeclarationPageController extends SummaryPageController {
         const grantCode = getGrantCode(request)
 
         const applicationData = this.buildSubmissionData(request, context)
+        await releaseSfdDocuments(request, context.state)
         const result = await this.strategy.submit(grantCode, applicationData, request)
 
         if ([statusCodes.created, statusCodes.noContent].includes(result.status)) {

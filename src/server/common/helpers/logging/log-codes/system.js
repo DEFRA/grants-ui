@@ -267,6 +267,21 @@ export const SYSTEM = {
     level: 'info',
     messageFunc: (messageOptions) => `SFD document pre-signed URL issued | fileId=${messageOptions.fileId}`
   },
+  SFD_DOCUMENT_REMOVED: {
+    level: 'info',
+    messageFunc: (messageOptions) =>
+      `SFD document removed | fileId=${messageOptions.fileId} | path=${messageOptions.path}`
+  },
+  SFD_DOCUMENTS_SUBMITTED: {
+    level: 'info',
+    messageFunc: (messageOptions) =>
+      `SFD documents submitted | submissionId=${messageOptions.submissionId} | filesReleased=${messageOptions.filesReleased} | alreadySubmitted=${messageOptions.alreadySubmitted}`
+  },
+  SFD_DOCUMENTS_RELEASE_MISMATCH: {
+    level: 'warn',
+    messageFunc: (messageOptions) =>
+      `SFD released files that differ from the application's documents | submissionId=${messageOptions.submissionId} | unexpected=${messageOptions.unexpected} | missing=${messageOptions.missing}`
+  },
   SFD_DOCUMENT_DOWNLOAD_DENIED: {
     level: 'warn',
     messageFunc: (messageOptions) =>

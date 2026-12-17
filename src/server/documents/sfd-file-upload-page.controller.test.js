@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/QuestionPageController.js'
-import { config } from '~/src/config/config.js'
+import { getFormsCacheService } from '~/src/server/common/helpers/forms-cache/forms-cache.js'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import {
   getSfdDownloadUrl,
   getSfdUploadStatus,
-  initiateSfdUpload
+  initiateSfdUpload,
+  removeSfdDocument
 } from '~/src/server/common/services/sfd-documents/sfd-documents.service.js'
 import { SfdDocumentAccessError } from '~/src/server/common/utils/errors/SfdDocumentAccessError.js'
-import SfdFileUploadPageController, { SFD_POLL_DELAYS_MS } from './sfd-file-upload-page.controller.js'
+import { SfdDocumentsServiceError } from '~/src/server/common/utils/errors/SfdDocumentsServiceError.js'
+import SfdFileUploadPageController, {
+  REMOVAL_FAILED_MESSAGE,
+  REMOVAL_SUBMITTED_MESSAGE,
+  SFD_POLL_DELAYS_MS
+} from './sfd-file-upload-page.controller.js'
 
 vi.mock('@defra/forms-engine-plugin/controllers/FileUploadPageController.js', () => {
   class FileUploadPageController {
@@ -35,7 +41,7 @@ vi.mock('@defra/forms-engine-plugin/controllers/FileUploadPageController.js', ()
 
     async mergeState(_request, state, update) {
       for (const [key, value] of Object.entries(update)) {
-        state[key] = { ...(state[key] ?? {}), ...value }
+        state[key] = typeof value === 'object' ? { ...(state[key] ?? {}), ...value } : value
       }
       return state
     }
@@ -64,22 +70,30 @@ vi.mock('@defra/forms-engine-plugin/engine/components/FileUploadField.js', () =>
 vi.mock('~/src/server/common/services/sfd-documents/sfd-documents.service.js', () => ({
   initiateSfdUpload: vi.fn(),
   getSfdUploadStatus: vi.fn(),
-  getSfdDownloadUrl: vi.fn()
+  getSfdDownloadUrl: vi.fn(),
+  removeSfdDocument: vi.fn()
 }))
+
+vi.mock('~/src/server/common/helpers/forms-cache/forms-cache.js', () => {
+  const cacheService = { setFlash: vi.fn() }
+  return { getFormsCacheService: () => cacheService }
+})
 
 const uploadId = '11111111-2222-4333-8444-555555555555'
 const fileId = '9fcaabe5-77ec-44db-8356-3a6e8dc51b13'
+const submissionId = '550e8400-e29b-41d4-a716-446655440000'
 const path = '/upload-invoices'
+const statusUrl = `/api/v2/sbi/106284736/submissions/${submissionId}/uploads/${uploadId}/status`
 
 const uploadMetadata = {
+  submissionId,
   sbi: 106284736,
   crn: 1102838829,
   frn: 1102658375,
-  submissionId: 'EGWA-1234-ABCD',
-  type: 'GS_Water_Management_Claim_Evidence',
   reference: 'EGWA-1234-ABCD',
-  service: 'fcp-sfd-frontend',
-  uosr: '106284736_EGWA-1234-ABCD'
+  service: 'grants-ui',
+  uosr: `106284736_${submissionId}`,
+  type: 'GS_Water_Management_Claim_Evidence'
 }
 
 const completeFile = {
@@ -108,19 +122,17 @@ const buildRequest = (overrides = {}) => ({
 
 const baseState = () => ({
   $$__referenceNumber: 'EGWA-1234-ABCD',
+  sfdSubmissionId: submissionId,
   additionalAnswers: { applicant: { business: { reference: '1102658375' } } }
 })
 
 describe('SfdFileUploadPageController', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'sfdDocuments.serviceName' ? 'fcp-sfd-frontend' : undefined
-    )
     vi.mocked(initiateSfdUpload).mockResolvedValue({
       uploadId,
       uploadUrl: `http://localhost:7337/upload-and-scan/${uploadId}`,
-      statusUrl: `/api/v1/uploader/status/${uploadId}`
+      statusUrl
     })
   })
 
@@ -140,17 +152,17 @@ describe('SfdFileUploadPageController', () => {
   })
 
   describe('initiateAndStoreNewUpload', () => {
-    it('initiates with the mandatory metadata and stores a relative upload URL', async () => {
+    it('initiates with the flat v2 body and stores a relative upload URL', async () => {
       const controller = buildController()
       const state = await controller.initiateAndStoreNewUpload(buildRequest(), baseState())
 
-      expect(initiateSfdUpload).toHaveBeenCalledWith({ redirect: `/example-grant${path}`, metadata: uploadMetadata })
+      expect(initiateSfdUpload).toHaveBeenCalledWith({ ...uploadMetadata, redirect: `/example-grant${path}` })
       expect(state.upload[path]).toEqual({
         files: [],
         upload: {
           uploadId,
           uploadUrl: `/upload-and-scan/${uploadId}`,
-          statusUrl: `/api/v1/uploader/status/${uploadId}`,
+          statusUrl,
           metadata: uploadMetadata
         }
       })
@@ -161,11 +173,17 @@ describe('SfdFileUploadPageController', () => {
       )
     })
 
-    it('uses the configured reference', async () => {
-      const controller = buildController({ documentType: 'GS_SIG_App_Evidence', reference: 'Planning' })
-      await controller.initiateAndStoreNewUpload(buildRequest(), baseState())
+    it('mints one UUID v4 submissionId for the application and reuses it', async () => {
+      const controller = buildController()
+      const { sfdSubmissionId, ...stateWithoutId } = baseState()
 
-      expect(vi.mocked(initiateSfdUpload).mock.calls[0][0].metadata.reference).toBe('Planning')
+      const state = await controller.initiateAndStoreNewUpload(buildRequest(), stateWithoutId)
+      await controller.initiateAndStoreNewUpload(buildRequest(), state)
+
+      expect(state.sfdSubmissionId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+      expect(state.sfdSubmissionId).not.toBe(sfdSubmissionId)
+      const sent = vi.mocked(initiateSfdUpload).mock.calls.map(([body]) => body.submissionId)
+      expect(sent).toEqual([state.sfdSubmissionId, state.sfdSubmissionId])
     })
 
     it('does not initiate once the maximum number of files is reached', async () => {
@@ -184,7 +202,7 @@ describe('SfdFileUploadPageController', () => {
   describe('checkUploadStatus', () => {
     const stateWithUpload = () => ({
       ...baseState(),
-      upload: { [path]: { files: [], upload: { uploadId, uploadUrl: '/u', metadata: uploadMetadata } } }
+      upload: { [path]: { files: [], upload: { uploadId, uploadUrl: '/u', statusUrl, metadata: uploadMetadata } } }
     })
 
     it('initiates a new upload when none exists', async () => {
@@ -195,11 +213,12 @@ describe('SfdFileUploadPageController', () => {
       expect(initiateSfdUpload).toHaveBeenCalled()
     })
 
-    it('re-initiates when the upload has expired', async () => {
+    it('re-initiates when SFD has no such upload', async () => {
       vi.mocked(getSfdUploadStatus).mockResolvedValue(null)
       const controller = buildController()
       await controller.checkUploadStatus(buildRequest(), stateWithUpload())
 
+      expect(getSfdUploadStatus).toHaveBeenCalledWith(statusUrl)
       expect(initiateSfdUpload).toHaveBeenCalled()
     })
 
@@ -218,10 +237,10 @@ describe('SfdFileUploadPageController', () => {
       expect(initiateSfdUpload).not.toHaveBeenCalled()
     })
 
-    it('records accepted files as document references and starts the next upload', async () => {
+    it('records held files as document references and starts the next upload', async () => {
       vi.mocked(getSfdUploadStatus).mockResolvedValue({
-        uploadStatus: 'success',
-        stage: 'accepted',
+        uploadStatus: 'held',
+        stage: 'held',
         errors: null,
         metadata: {},
         form: { file: completeFile }
@@ -232,7 +251,7 @@ describe('SfdFileUploadPageController', () => {
       const state = await controller.checkUploadStatus(buildRequest(), stateWithUpload())
 
       expect(state.sfdDocuments[path].documents).toEqual([
-        expect.objectContaining({ fileId, filename: 'invoice.pdf', description: 'Invoice', uploadId })
+        expect.objectContaining({ fileId, filename: 'invoice.pdf', description: 'Invoice', uploadId, submissionId })
       ])
       expect(processSpy).toHaveBeenCalledWith(
         expect.anything(),
@@ -276,7 +295,7 @@ describe('SfdFileUploadPageController', () => {
         stage: 'scanning',
         errors: null,
         metadata: {},
-        form: { file: { fileId, filename: 'a.pdf', contentType: 'application/pdf' } }
+        form: { file: { filename: 'a.pdf', contentType: 'application/pdf' } }
       })
       const controller = buildController()
       const request = buildRequest()
@@ -300,7 +319,9 @@ describe('SfdFileUploadPageController', () => {
   describe('document view', () => {
     const stateWithDocument = () => ({
       ...baseState(),
-      sfdDocuments: { [path]: { documents: [{ fileId, filename: 'invoice.pdf', description: 'Invoice' }] } }
+      sfdDocuments: {
+        [path]: { documents: [{ fileId, filename: 'invoice.pdf', description: 'Invoice', submissionId }] }
+      }
     })
 
     const buildToolkit = () => {
@@ -316,7 +337,7 @@ describe('SfdFileUploadPageController', () => {
       const handler = controller.makeGetRouteHandler()
       await handler(buildRequest({ query: { view: fileId } }), { state: stateWithDocument() }, h)
 
-      expect(getSfdDownloadUrl).toHaveBeenCalledWith(fileId)
+      expect(getSfdDownloadUrl).toHaveBeenCalledWith({ sbi: '106284736', submissionId, fileId })
       expect(h.redirect).toHaveBeenCalledWith('https://s3.example/presigned')
       expect(h.response.header).toHaveBeenCalledWith('Cache-Control', 'no-store')
     })
@@ -361,16 +382,40 @@ describe('SfdFileUploadPageController', () => {
   })
 
   describe('checkRemovedFiles', () => {
-    it('removes the document reference before the engine removes the upload', async () => {
-      const controller = buildController()
-      const state = {
-        sfdDocuments: { [path]: { documents: [{ fileId }, { fileId: 'other' }] } }
-      }
+    const document = { fileId, submissionId }
+    const other = { fileId: 'other', submissionId }
+    const stateWithDocuments = () => ({ sfdDocuments: { [path]: { documents: [document, other] } } })
+    const removeRequest = () => buildRequest({ params: { itemId: fileId } })
+    const { setFlash } = getFormsCacheService(/** @type {any} */ ({}))
 
-      await expect(controller.checkRemovedFiles(buildRequest({ params: { itemId: fileId } }), state)).resolves.toBe(
-        'engine-removed'
+    it('deletes the file in SFD, then drops its reference and lets the engine remove the upload', async () => {
+      const controller = buildController()
+      const state = stateWithDocuments()
+
+      await expect(controller.checkRemovedFiles(removeRequest(), state)).resolves.toBe('engine-removed')
+
+      expect(removeSfdDocument).toHaveBeenCalledWith({ sbi: '106284736', submissionId, fileId })
+      expect(state.sfdDocuments[path].documents).toEqual([other])
+      expect(log).toHaveBeenCalledWith(LogCodes.SYSTEM.SFD_DOCUMENT_REMOVED, { fileId, path }, expect.anything())
+    })
+
+    it.each([
+      [503, REMOVAL_FAILED_MESSAGE],
+      [404, REMOVAL_FAILED_MESSAGE],
+      [409, REMOVAL_SUBMITTED_MESSAGE]
+    ])('keeps the file listed and shows an error when SFD answers %i', async (upstreamStatus, text) => {
+      vi.mocked(removeSfdDocument).mockRejectedValue(
+        new SfdDocumentsServiceError({ message: 'SFD request failed', status: 500, upstreamStatus })
       )
-      expect(state.sfdDocuments[path].documents).toEqual([{ fileId: 'other' }])
+      const controller = buildController()
+      const state = stateWithDocuments()
+
+      await expect(controller.checkRemovedFiles(removeRequest(), state)).resolves.toBeUndefined()
+
+      expect(state.sfdDocuments[path].documents).toEqual([document, other])
+      expect(setFlash).toHaveBeenCalledWith(expect.anything(), {
+        errors: [{ path: ['invoices'], href: '#invoices', name: 'invoices', text }]
+      })
     })
   })
 

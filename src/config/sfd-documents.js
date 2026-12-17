@@ -6,16 +6,10 @@ import convict from 'convict'
  */
 const sfdDocuments = convict({
   apiUrl: {
-    doc: 'Base URL of the fcp-sfd-object-processor API (without the /api/v1 suffix)',
+    doc: 'Base URL of the fcp-sfd-object-processor API (without the /api/v2 suffix)',
     format: String,
     default: '',
     env: 'SFD_OBJECT_PROCESSOR_URL'
-  },
-  serviceName: {
-    doc: 'Value sent as the mandatory `service` metadata field. The object processor currently only accepts "fcp-sfd-frontend" or "rps-portal", so a Grants value must be added to its allowlist before production.',
-    format: String,
-    default: 'fcp-sfd-frontend',
-    env: 'SFD_DOCUMENTS_SERVICE_NAME'
   },
   requestTimeoutMs: {
     doc: 'Timeout in milliseconds for each request to the object processor',
@@ -25,7 +19,7 @@ const sfdDocuments = convict({
   },
   auth: {
     enabled: {
-      doc: 'Send an AWS Cognito client-credentials bearer token to the object processor. Disabled locally, where the object processor runs with auth off.',
+      doc: 'Send an AWS Cognito client-credentials bearer token to the object processor. Disabled locally, where the v2 stub accepts any caller.',
       format: Boolean,
       default: false,
       env: 'SFD_OBJECT_PROCESSOR_AUTH_ENABLED'

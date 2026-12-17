@@ -1,13 +1,16 @@
+import { randomUUID } from 'node:crypto'
 import { FileUploadPageController } from '@defra/forms-engine-plugin/controllers/FileUploadPageController.js'
 import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/QuestionPageController.js'
 import { tempItemSchema } from '@defra/forms-engine-plugin/engine/components/FileUploadField.js'
-import { config } from '~/src/config/config.js'
 import { metadata as defaultFormMetadata } from '~/src/server/common/forms/config.js'
+import { getFormsCacheService } from '~/src/server/common/helpers/forms-cache/forms-cache.js'
+import { logHandledError } from '~/src/server/common/helpers/logging/handled-error.js'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import {
   getSfdDownloadUrl,
   getSfdUploadStatus,
-  initiateSfdUpload
+  initiateSfdUpload,
+  removeSfdDocument
 } from '~/src/server/common/services/sfd-documents/sfd-documents.service.js'
 import {
   buildSfdDocumentReferences,
@@ -25,6 +28,9 @@ export const SFD_POLL_DELAYS_MS = [1000, 2000, 3000, 4000]
 export const SFD_PROCESSING_REFRESH_SECONDS = 5
 const MAX_UPLOADS = 25
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CONFLICT = 409
+export const REMOVAL_FAILED_MESSAGE = 'The selected file could not be removed - try again'
+export const REMOVAL_SUBMITTED_MESSAGE = 'The selected file has already been sent and cannot be removed'
 
 /** @param {number} ms */
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -48,9 +54,11 @@ const EngineFileUploadPageController = FileUploadPageController
  * the stored upload session and as slim document references in `state.sfdDocuments[path]`.
  *
  * Page `config:` options (hoisted to `metadata.pageConfig[path]`):
- * - `documentType` (required): one of the object processor's CDP_UPLOADER_DOCUMENT_TYPES
+ * - `documentType` (required): one of the object processor's configured document types
  * - `documentTypeLabel`: user facing name for the document type
- * - `reference`: user facing reference sent to SFD (defaults to the application reference number)
+ *
+ * Every upload of the application shares one SFD `submissionId` (UUID v4), minted on the first
+ * initiate and kept in `state.sfdSubmissionId`.
  *
  * `GET {page}?view={fileId}` issues a short-lived pre-signed URL for a file that belongs to
  * this page's state, so documents can be previewed or downloaded before submission.
@@ -122,17 +130,22 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
   }
 
   /**
-   * Redirects to a pre-signed S3 URL for one of this page's accepted documents. The object
-   * processor looks files up by ID only and performs no ownership check, so Grants UI must
-   * only issue links for files recorded in the user's own application state.
+   * Redirects to a pre-signed S3 URL for one of this page's held documents. SFD checks the file
+   * belongs to the SBI and submissionId in the path but trusts Grants UI for the person, so
+   * Grants UI only issues links for files recorded in the user's own application state.
    * @param {AnyFormRequest} request
    * @param {FormContext} context
    * @param {FormResponseToolkit} h
    * @param {string} fileId
    */
   async redirectToDocument(request, context, h, fileId) {
-    const owned = UUID.test(fileId) && this.getSfdDocuments(context.state).some((doc) => doc.fileId === fileId)
-    const url = owned ? await getSfdDownloadUrl(fileId) : null
+    const document = UUID.test(fileId)
+      ? this.getSfdDocuments(context.state).find((doc) => doc.fileId === fileId)
+      : undefined
+    const owned = Boolean(document)
+    const url = document
+      ? await getSfdDownloadUrl({ sbi: this.getSbi(request), submissionId: document.submissionId, fileId })
+      : null
 
     if (!url) {
       throw new SfdDocumentAccessError({
@@ -158,6 +171,15 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
   }
 
   /**
+   * SBI of the signed in business; SFD answers 404 if it is not the SBI the file was uploaded under.
+   * @param {AnyFormRequest} request
+   * @returns {string}
+   */
+  getSbi(request) {
+    return /** @type {Record<string, string>} */ (request.auth?.credentials ?? {}).sbi
+  }
+
+  /**
    * Replaces the engine's CDP status check with the SFD object processor. Polls briefly on
    * the server; if the file is still being scanned, keeps the upload session and lets the
    * page tell the user (and refresh itself) rather than blocking the request for a minute.
@@ -174,7 +196,7 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
     }
 
     const { uploadId } = upload
-    const sfdStatus = await getSfdUploadStatus(uploadId)
+    const sfdStatus = await getSfdUploadStatus(upload.statusUrl)
 
     // Unknown or expired upload session: start a fresh one.
     if (!sfdStatus) {
@@ -237,7 +259,7 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
    * @param {import('~/src/server/common/services/sfd-documents/sfd-documents.service.js').SfdUploadStatus} sfdStatus
    */
   logUploadOutcome(request, uploadId, sfdStatus) {
-    if (sfdStatus.uploadStatus === 'success') {
+    if (sfdStatus.uploadStatus === 'held') {
       log(
         LogCodes.SYSTEM.SFD_DOCUMENT_UPLOAD_ACCEPTED,
         { uploadId, fileCount: getFilesFromSfdForm(sfdStatus.form).length },
@@ -260,22 +282,23 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
   }
 
   /**
-   * Replaces the engine's CDP initiate call with the SFD object processor, sending the
-   * mandatory metadata. The upload URL is made relative so the browser posts to the Grants
-   * UI domain and the relative redirect comes back to this page.
+   * Replaces the engine's CDP initiate call with the SFD object processor. The upload URL is
+   * made relative so the browser posts to the Grants UI domain and the relative redirect
+   * comes back to this page.
    * @param {AnyFormRequest} request
    * @param {Record<string, any>} state
    */
   async initiateAndStoreNewUpload(request, state) {
     const { fileUpload, href, path } = this
     const files = this.getFilesFromState(state)
+    const submissionId = /** @type {string | undefined} */ (state.sfdSubmissionId) ?? randomUUID()
 
     let upload
     const max = Math.min(fileUpload.schema.max ?? MAX_UPLOADS, MAX_UPLOADS)
 
     if (files.length < max) {
-      const metadata = this.buildUploadMetadata(request, state)
-      const initiated = await initiateSfdUpload({ redirect: href, metadata })
+      const metadata = this.buildUploadMetadata(request, state, submissionId)
+      const initiated = await initiateSfdUpload({ ...metadata, redirect: href })
 
       upload = {
         uploadId: initiated.uploadId,
@@ -292,6 +315,7 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
     }
 
     return this.mergeState(request, state, {
+      sfdSubmissionId: submissionId,
       upload: {
         [path]: {
           files,
@@ -304,40 +328,62 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
   /**
    * @param {AnyFormRequest} request
    * @param {Record<string, any>} state
+   * @param {string} submissionId
    */
-  buildUploadMetadata(request, state) {
+  buildUploadMetadata(request, state, submissionId) {
     const credentials = /** @type {Record<string, unknown>} */ (request.auth?.credentials ?? {})
-    const referenceNumber = /** @type {string | undefined} */ (state.$$__referenceNumber)
 
     return buildSfdUploadMetadata({
       sbi: /** @type {string | undefined} */ (credentials.sbi),
       crn: /** @type {string | undefined} */ (credentials.crn),
       frn: state.additionalAnswers?.applicant?.business?.reference,
-      submissionId: referenceNumber,
+      submissionId,
       documentType: this.documentType,
-      reference: /** @type {string | undefined} */ (this.getPageConfig().reference) ?? referenceNumber,
-      serviceName: config.get('sfdDocuments.serviceName')
+      reference: /** @type {string | undefined} */ (state.$$__referenceNumber)
     })
   }
 
   /**
-   * Removes the document reference as well as the engine's upload entry. The object
-   * processor has no delete endpoint, so the file itself stays in the SFD bucket.
+   * Deletes the file in SFD before dropping it from the page. The contract keeps a document
+   * on the farmer's list until SFD confirms the removal, so on any failure the file stays and
+   * the page shows an error; repeating the removal is safe.
    * @param {AnyFormRequest} request
    * @param {Record<string, any>} state
    */
   async checkRemovedFiles(request, state) {
     const fileId = /** @type {Record<string, string>} */ (request.params).itemId
     const documents = this.getSfdDocuments(state)
-    const remaining = documents.filter((doc) => doc.fileId !== fileId)
+    const document = documents.find((doc) => doc.fileId === fileId)
 
-    if (remaining.length !== documents.length) {
+    if (document) {
+      try {
+        await removeSfdDocument({ sbi: this.getSbi(request), submissionId: document.submissionId, fileId })
+      } catch (error) {
+        logHandledError(error, request, {
+          fallbackCode: LogCodes.SYSTEM.EXTERNAL_API_ERROR,
+          fallbackDetails: { endpoint: 'DELETE files/{fileId}', service: 'fcp-sfd-object-processor' }
+        })
+        this.flashRemovalError(request, /** @type {{ details?: { upstreamStatus?: number } }} */ (error))
+        return undefined
+      }
+
+      log(LogCodes.SYSTEM.SFD_DOCUMENT_REMOVED, { fileId, path: this.path }, request)
       await this.mergeState(request, state, {
-        sfdDocuments: { [this.path]: { documents: remaining } }
+        sfdDocuments: { [this.path]: { documents: documents.filter((doc) => doc !== document) } }
       })
     }
 
     return super.checkRemovedFiles(request, state)
+  }
+
+  /**
+   * @param {AnyFormRequest} request
+   * @param {{ details?: { upstreamStatus?: number } }} error
+   */
+  flashRemovalError(request, error) {
+    const { name } = this.fileUpload
+    const text = error.details?.upstreamStatus === CONFLICT ? REMOVAL_SUBMITTED_MESSAGE : REMOVAL_FAILED_MESSAGE
+    getFormsCacheService(request.server).setFlash(request, { errors: [{ path: [name], href: `#${name}`, name, text }] })
   }
 
   /**

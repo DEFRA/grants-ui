@@ -1,5 +1,17 @@
-import { describe, expect, it } from 'vitest'
-import { applySfdDocumentReferences, SUPPORTING_DOCUMENTS_KEY } from './sfd-documents-submission.js'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
+import { submitSfdDocuments } from './sfd-documents.service.js'
+import {
+  applySfdDocumentReferences,
+  releaseSfdDocuments,
+  SUPPORTING_DOCUMENTS_KEY
+} from './sfd-documents-submission.js'
+
+vi.mock('~/src/server/common/helpers/logging/log.js', async () => {
+  const { mockLogHelper } = await import('~/src/__mocks__')
+  return mockLogHelper()
+})
+vi.mock('./sfd-documents.service.js', () => ({ submitSfdDocuments: vi.fn() }))
 
 const reference = {
   fileId: '9fcaabe5-77ec-44db-8356-3a6e8dc51b13',
@@ -58,5 +70,62 @@ describe('applySfdDocumentReferences', () => {
     expect(applySfdDocumentReferences({}, { sfdDocuments: { '/upload': { documents: [] } } })).toEqual({
       [SUPPORTING_DOCUMENTS_KEY]: []
     })
+  })
+})
+
+describe('releaseSfdDocuments', () => {
+  const submissionId = '550e8400-e29b-41d4-a716-446655440000'
+  const request = { auth: { credentials: { sbi: '106284736', crn: '1102838829' } } }
+  const state = {
+    sfdSubmissionId: submissionId,
+    sfdDocuments: { '/upload-invoices': { documents: [reference] } }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('does not submit an application without documents', async () => {
+    await releaseSfdDocuments(request, {
+      sfdSubmissionId: submissionId,
+      sfdDocuments: { '/upload': { documents: [] } }
+    })
+    await releaseSfdDocuments(request, {})
+
+    expect(submitSfdDocuments).not.toHaveBeenCalled()
+  })
+
+  it('submits with numeric SBI and CRN and logs the release', async () => {
+    vi.mocked(submitSfdDocuments).mockResolvedValue({
+      submissionId,
+      alreadySubmitted: false,
+      filesReleased: [{ fileId: reference.fileId, fileName: 'invoice.pdf' }]
+    })
+
+    await releaseSfdDocuments(request, state)
+
+    expect(submitSfdDocuments).toHaveBeenCalledWith({ sbi: 106284736, submissionId, crn: 1102838829 })
+    expect(log).toHaveBeenCalledWith(
+      LogCodes.SYSTEM.SFD_DOCUMENTS_SUBMITTED,
+      { submissionId, filesReleased: 1, alreadySubmitted: false },
+      request
+    )
+    expect(log).not.toHaveBeenCalledWith(LogCodes.SYSTEM.SFD_DOCUMENTS_RELEASE_MISMATCH, expect.anything(), request)
+  })
+
+  it('logs files SFD released that the application does not list, and listed files it did not release', async () => {
+    vi.mocked(submitSfdDocuments).mockResolvedValue({
+      submissionId,
+      alreadySubmitted: true,
+      filesReleased: [{ fileId: 'orphan', fileName: 'left-behind.pdf' }]
+    })
+
+    await releaseSfdDocuments(request, state)
+
+    expect(log).toHaveBeenCalledWith(
+      LogCodes.SYSTEM.SFD_DOCUMENTS_RELEASE_MISMATCH,
+      { submissionId, unexpected: 'orphan', missing: reference.fileId },
+      request
+    )
   })
 })

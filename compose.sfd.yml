@@ -5,15 +5,19 @@
 #
 #   docker compose -f compose.infra.yml -f compose.grants-ui.yml -f compose.sfd.yml up -d
 #
-# The object processor runs with auth disabled locally; in CDP environments Grants UI sends a
-# Cognito client-credentials token (SFD_OBJECT_PROCESSOR_AUTH_ENABLED=true).
+# Grants UI calls the draft v2 API (FLS1-255). No v2 endpoint is built yet, so
+# sfd-object-processor-v2 is a local facade (compose/sfd/object-processor-v2-stub.mjs) that
+# implements the v2 contract on top of the real v1 object processor.
+#
+# Auth is disabled locally; in CDP environments Grants UI sends a Cognito client-credentials
+# token (SFD_OBJECT_PROCESSOR_AUTH_ENABLED=true).
 services:
   grants-ui:
     depends_on:
-      sfd-object-processor:
+      sfd-object-processor-v2:
         condition: service_started
     environment:
-      SFD_OBJECT_PROCESSOR_URL: http://sfd-object-processor:3004
+      SFD_OBJECT_PROCESSOR_URL: http://sfd-object-processor-v2:3005
       SFD_OBJECT_PROCESSOR_AUTH_ENABLED: 'false'
       # Local stand-in for CDP's /upload-and-scan routing on the service domain
       SFD_UPLOAD_PROXY_ENABLED: 'true'
@@ -86,5 +90,21 @@ services:
       ENABLE_METRICS: 'false'
     ports:
       - '3004:3004'
+    networks:
+      - grants-ui-net
+
+  sfd-object-processor-v2:
+    image: node:24-alpine
+    command: ['node', '/app/object-processor-v2-stub.mjs']
+    depends_on:
+      sfd-object-processor:
+        condition: service_started
+    environment:
+      PORT: 3005
+      SFD_V1_URL: http://sfd-object-processor:3004
+    volumes:
+      - ./compose/sfd/object-processor-v2-stub.mjs:/app/object-processor-v2-stub.mjs:ro
+    ports:
+      - '3005:3005'
     networks:
       - grants-ui-net
