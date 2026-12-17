@@ -51,9 +51,10 @@ pages:
 
 ### Rules
 
-A page is an item page when it has `config.repeatPage`. The form fails to load with a configuration error if any of
-these rules is broken:
+A page is an item page when it uses `RepeatItemPageController`. The form fails to load with a configuration error if
+any of these rules is broken:
 
+- An item page must have `config.repeatPage`, and only item pages can have it.
 - `config.repeatPage` must be the path of a `RepeatPageController` page.
 - Item pages must directly follow their repeat page, with no other pages in between apart from item pages for the same
   repeater.

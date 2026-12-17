@@ -220,8 +220,10 @@ export function enableMultiPageRepeat(formRequest) {
 
       if (incompleteIndex !== -1) {
         const itemName = `${this.repeat.options.title.toLowerCase()} ${incompleteIndex + 1}`
+        // The engine offers no Remove link for the only item.
+        const instruction = list.length > 1 ? 'Complete or remove' : 'Complete'
         context.errors = [
-          { path: [], href: `#${getCardId(incompleteIndex)}`, name: '', text: `Complete or remove ${itemName}` }
+          { path: [], href: `#${getCardId(incompleteIndex)}`, name: '', text: `${instruction} ${itemName}` }
         ]
         const translator = this.getTranslator(request)
         return h.view(this.listSummaryViewName, {
@@ -257,7 +259,11 @@ function buildItemCard(repeatPage, request, context, itemState, index, engineRow
   /** @param {PageControllerClass} page */
   const getItemHref = (page) => redirectPath(page.getHref(`${page.path}/${itemState.itemId}`), { returnUrl: listHref })
   const incompletePage = findIncompleteItemPage(repeatPage, itemState)
-  const answers = buildItemAnswers(repeatPage, context, itemState)
+  const itemContext = getRepeatItemContext(context, itemState)
+  const inputs = getNumberFieldInputs(context.state, repeatPage.repeat.options.name, itemState.itemId)
+  const answers = getRepeatItemFields(repeatPage)
+    .filter(({ field }) => shouldDisplayAnswer(field))
+    .map(({ page, field }) => ({ page, row: buildRepeatItemRow({ page, field, itemState, itemContext, inputs }) }))
 
   if (context.isForceAccess) {
     return { card: { title: { text: itemTitle } }, rows: answers.map(({ row }) => row) }
@@ -291,20 +297,6 @@ function buildItemCard(repeatPage, request, context, itemState, index, engineRow
     },
     rows: changeRows
   }
-}
-
-/**
- * @param {RepeatPageController} repeatPage
- * @param {FormContext} context
- * @param {RepeatItemState} itemState
- * @returns {{ page: PageControllerClass, row: SummaryListRow }[]}
- */
-function buildItemAnswers(repeatPage, context, itemState) {
-  const itemContext = getRepeatItemContext(context, itemState)
-  const inputs = getNumberFieldInputs(context.state, repeatPage.repeat.options.name, itemState.itemId)
-  return getRepeatItemFields(repeatPage)
-    .filter(({ field }) => shouldDisplayAnswer(field))
-    .map(({ page, field }) => ({ page, row: buildRepeatItemRow({ page, field, itemState, itemContext, inputs }) }))
 }
 
 /**

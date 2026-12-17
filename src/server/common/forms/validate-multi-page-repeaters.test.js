@@ -62,6 +62,18 @@ describe('multi-page repeater configuration', () => {
       }
     ],
     [
+      'config.repeatPage must be the path of a RepeatPageController page',
+      (pages) => {
+        delete pages[3].config
+      }
+    ],
+    [
+      'pages with config.repeatPage must use RepeatItemPageController',
+      (pages) => {
+        delete pages[3].controller
+      }
+    ],
+    [
       'item pages must directly follow their repeat page /vehicles',
       (pages) => {
         pages.splice(3, 0, { path: '/between', components: [question('between')] })

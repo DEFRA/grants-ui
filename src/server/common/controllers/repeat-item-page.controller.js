@@ -1,5 +1,5 @@
 import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/QuestionPageController.js'
-import { proceed } from '@defra/forms-engine-plugin/engine/helpers.js'
+import { proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
 import Joi from 'joi'
 import { applyTaskPageViewModel, getTaskListPath } from '~/src/server/task-list/task-list.helper.js'
 import {
@@ -46,8 +46,13 @@ export default class RepeatItemPageController extends QuestionPageController {
         })
       : Joi.object()
 
-    // Runs once the model has all its pages, before any request.
-    queueMicrotask(() => enableItemPageAnswers(this.repeatPage))
+    // Runs once the model has all its pages, before any request. A model that
+    // failed to build has no page map.
+    queueMicrotask(() => {
+      if (model.pageMap) {
+        enableItemPageAnswers(this.repeatPage)
+      }
+    })
   }
 
   /**
@@ -109,16 +114,18 @@ export default class RepeatItemPageController extends QuestionPageController {
   }
 
   getBackLink(request) {
+    const { repeatPage } = this
     const { returnUrl } = request.query
-    if (returnUrl) {
+    // The list href is the returnUrl itself when the user came from the list.
+    if (getRepeatListHref(repeatPage, request) === returnUrl) {
       return { text: 'Back', href: returnUrl }
     }
 
-    const { repeatPage } = this
     const itemPages = [repeatPage, ...getRepeatItemPages(repeatPage)]
     // By path: handlers may call this on a request-local receiver.
     const previousPage = itemPages[itemPages.findIndex(({ path }) => path === this.path) - 1]
-    return { text: 'Back', href: previousPage.getHref(`${previousPage.path}/${this.getItemId(request)}`) }
+    const previousHref = previousPage.getHref(`${previousPage.path}/${this.getItemId(request)}`)
+    return { text: 'Back', href: redirectPath(previousHref, { returnUrl }) }
   }
 
   makeGetRouteHandler() {

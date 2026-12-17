@@ -3,6 +3,7 @@ import { DISPLAY_ONLY_TYPES } from '../helpers/answer-components.js'
 import { getRepeatItemPageDefs, getRepeatPagePath } from '../helpers/multi-page-repeat.js'
 
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'
+const REPEAT_ITEM_PAGE_CONTROLLER = 'RepeatItemPageController'
 
 /**
  * Checks the rules in docs/MULTI-PAGE-REPEATERS.md, after page config is hoisted.
@@ -13,8 +14,12 @@ export function validateMultiPageRepeaters(definition) {
 
   pages.forEach((page, index) => {
     const repeatPagePath = getRepeatPagePath(definition, page.path)
-    if (!repeatPagePath) {
+    const isItemPageController = page.controller === REPEAT_ITEM_PAGE_CONTROLLER
+    if (!repeatPagePath && !isItemPageController) {
       return
+    }
+    if (!isItemPageController) {
+      throw invalidRepeater(page.path, 'pages with config.repeatPage must use RepeatItemPageController')
     }
 
     const repeatPage = pages.find(({ path }) => path === repeatPagePath)

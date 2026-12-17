@@ -130,6 +130,15 @@ describe('multi-page repeater navigation with the forms engine', () => {
     ])
   })
 
+  it('does not offer to remove the only item when it stops the list Continue', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
+    journey.setVehicles([detailsOnlyVehicle(VEHICLE_1)])
+
+    const blocked = await journey.dispatch(LIST, continueFromList)
+
+    expect(blocked.viewModel.errors).toEqual([expect.objectContaining({ text: 'Complete vehicle 1' })])
+  })
+
   it('finishes an unfinished item from its Continue link and returns to the list', async () => {
     const journey = createRepeaterJourney(LINEAR_EXAMPLE)
     journey.setVehicles([detailsOnlyVehicle(VEHICLE_1)])

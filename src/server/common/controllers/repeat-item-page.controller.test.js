@@ -8,8 +8,11 @@ import {
   completeVehicle,
   createRepeaterJourney,
   detailsOnlyVehicle,
+  loadExampleDefinition,
   useAnswers
 } from '../helpers/multi-page-repeat.test-helpers.js'
+import { FormModel } from '@defra/forms-engine-plugin/engine/models/FormModel.js'
+import RepeatItemPageController from './repeat-item-page.controller.js'
 
 vi.unmock('@defra/forms-model')
 vi.mock('@defra/forms-engine-plugin/controllers/QuestionPageController.js', () =>
@@ -93,6 +96,15 @@ describe('RepeatItemPageController with the forms engine', () => {
     expect(page.viewModel.backLink).toEqual({ text: 'Back', href: '/grant/vehicles/summary' })
   })
 
+  it('links Back to the previous page, keeping where to go afterwards, when adding an item', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
+    journey.setVehicles([detailsOnlyVehicle(VEHICLE_1)])
+
+    const page = await journey.dispatch(`/grant/vehicle-use/${VEHICLE_1}?returnUrl=%2Fgrant%2Fsummary`)
+
+    expect(page.viewModel.backLink.href).toBe(`/grant/vehicles/${VEHICLE_1}?returnUrl=%2Fgrant%2Fsummary`)
+  })
+
   it('keeps the item caption with the task section title in a task list', async () => {
     const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
     journey.setVehicles([detailsOnlyVehicle(VEHICLE_1)])
@@ -101,5 +113,19 @@ describe('RepeatItemPageController with the forms engine', () => {
 
     expect(page.viewModel.sectionTitle).toBe('Vehicles: Vehicle 1')
     expect(page.viewModel.backLink.href).toBe(`/grant/vehicles/${VEHICLE_1}`)
+  })
+
+  it('raises no error outside the request when a later page stops the model being built', async () => {
+    const uncaughtException = vi.fn()
+    process.on('uncaughtException', uncaughtException)
+
+    expect(
+      () =>
+        new FormModel(loadExampleDefinition(LINEAR_EXAMPLE), { basePath: 'grant' }, {}, { RepeatItemPageController })
+    ).toThrow('Page controller CheckResponsesPageController does not exist')
+    await new Promise(setImmediate)
+
+    process.off('uncaughtException', uncaughtException)
+    expect(uncaughtException).not.toHaveBeenCalled()
   })
 })
