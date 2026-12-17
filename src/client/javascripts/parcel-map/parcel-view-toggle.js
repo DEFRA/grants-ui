@@ -186,6 +186,41 @@ function updateParcelChangeUrl(ids, list, toggle) {
   }
 }
 
+/** @param {HTMLAnchorElement} link */
+function initialiseViewLink(link) {
+  // A query-only link reloads this path without its fragment. Set the query
+  // through the URL property so location data cannot supply a link protocol.
+  link.setAttribute('href', '?')
+  link.search = window.location.search
+}
+
+/** @param {HTMLInputElement[]} inputs @param {(ids: string[]) => void} onListSelection */
+function restoreEarlyListSelection(inputs, onListSelection) {
+  const selectionChanged = inputs.some((input) => input.checked !== input.defaultChecked)
+  if (selectionChanged) {
+    const checkedIds = inputs.filter((input) => input.checked).map((input) => input.value)
+    onListSelection(checkedIds)
+  }
+  return selectionChanged
+}
+
+/**
+ * @param {HTMLElement} list
+ * @param {HTMLInputElement[]} inputs
+ * @param {(() => string[]) | null} getMultiSelectedIds
+ * @param {(ids: string[]) => void} onChange
+ */
+function bindListSelection(list, inputs, getMultiSelectedIds, onChange) {
+  list.addEventListener('change', (event) => {
+    const input = event.target
+    const ids =
+      getMultiSelectedIds && input instanceof HTMLInputElement
+        ? updateCheckboxSelection(getMultiSelectedIds(), input)
+        : inputs.filter((element) => element.checked).map((element) => element.value)
+    onChange(ids)
+  })
+}
+
 /**
  * Enhance the server-rendered list without changing the form's field names.
  * Only the active view's inputs submit, so the selection cannot be duplicated.
@@ -206,17 +241,10 @@ export function initParcelViewToggle({ onListSelection, onMapView, onListView, g
   document.getElementById('parcel-selection-map-hint')?.removeAttribute('hidden')
   const inputs = [...list.querySelectorAll('input')].filter((input) => input.name === 'landParcels')
   const panels = [...list.querySelectorAll('[data-parcel-details]')]
-  // A query-only link reloads this path without its fragment. Set the query
-  // through the URL property so location data cannot supply a link protocol.
-  link.setAttribute('href', '?')
-  ;/** @type {HTMLAnchorElement} */ (link).search = window.location.search
+  initialiseViewLink(/** @type {HTMLAnchorElement} */ (link))
   const errorLinks = [...document.querySelectorAll('.govuk-error-summary a[href="#land-parcels"]')]
   const focusedInput = inputs.find((input) => input === document.activeElement)
-  const selectionChanged = inputs.some((input) => input.checked !== input.defaultChecked)
-  if (selectionChanged) {
-    const checkedIds = inputs.filter((input) => input.checked).map((input) => input.value)
-    onListSelection(checkedIds)
-  }
+  const selectionChanged = restoreEarlyListSelection(inputs, onListSelection)
   let view = selectionChanged || focusedInput ? 'list' : initialParcelView(list)
   const pagination = initParcelListPagination(list, focusedInput)
   if (pagination) {
@@ -243,18 +271,18 @@ export function initParcelViewToggle({ onListSelection, onMapView, onListView, g
     }
   }
 
-  list.addEventListener('change', (event) => {
-    const changedInput = event.target
-    const ids =
-      multiSelect && changedInput instanceof HTMLInputElement
-        ? updateCheckboxSelection(getSelectedIds(), changedInput)
-        : inputs.filter((input) => input.checked).map((input) => input.value)
-    syncSelection(ids)
-    onListSelection(ids)
+  /** @param {string[]} ids */
+  const saveSelection = (ids) => {
     updateParcelChangeUrl(ids, list, /** @type {HTMLAnchorElement} */ (link))
     if (pagination) {
       saveParcelPageSelection(ids)
     }
+  }
+
+  bindListSelection(list, inputs, multiSelect ? getSelectedIds : null, (ids) => {
+    syncSelection(ids)
+    onListSelection(ids)
+    saveSelection(ids)
   })
   link.addEventListener('click', (event) => {
     view = view === 'map' ? 'list' : 'map'
@@ -273,10 +301,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, onListView, g
     errorLinks,
     syncSelection: (ids) => {
       syncSelection(ids)
-      updateParcelChangeUrl(ids, list, /** @type {HTMLAnchorElement} */ (link))
-      if (pagination) {
-        saveParcelPageSelection(ids)
-      }
+      saveSelection(ids)
     },
     isList: () => view === 'list',
     showList: () => {

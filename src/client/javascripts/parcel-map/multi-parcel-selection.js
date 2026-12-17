@@ -59,23 +59,8 @@ function initSelectionSummary(areaFor, removeParcel, clearSelection) {
   }
 }
 
-/**
- * @param {import('./parcel-select-page.js').ParcelMapElement} map
- * @param {(id: string) => void} toggleParcel
- * @param {(id: string) => boolean} isAdded
- * @param {() => boolean} hasSingleSelection
- */
-function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
-  const card = document.getElementById('parcel-map-choice')
-  const heading = document.getElementById('parcel-map-choice-heading')
-  const reference = document.getElementById('parcel-map-choice-reference')
-  const area = document.getElementById('parcel-map-choice-area')
-  const action = document.getElementById('parcel-map-choice-action')
-  const close = document.getElementById('parcel-map-choice-close')
-  if (!card || !heading || !reference || !area || !action || !close) {
-    return null
-  }
-
+/** @param {HTMLElement} map @param {HTMLElement} card */
+function keepParcelCardInFullscreen(map, card) {
   const mapView = card.parentElement
   document.addEventListener('fullscreenchange', () => {
     const fullscreen = document.fullscreenElement
@@ -89,6 +74,35 @@ function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
       mapView?.appendChild(card)
     }
   })
+}
+
+function getParcelCardElements() {
+  const card = document.getElementById('parcel-map-choice')
+  const heading = document.getElementById('parcel-map-choice-heading')
+  const reference = document.getElementById('parcel-map-choice-reference')
+  const area = document.getElementById('parcel-map-choice-area')
+  const action = document.getElementById('parcel-map-choice-action')
+  const close = document.getElementById('parcel-map-choice-close')
+  if (!card || !heading || !reference || !area || !action || !close) {
+    return null
+  }
+  return { card, heading, reference, area, action, close }
+}
+
+/**
+ * @param {import('./parcel-select-page.js').ParcelMapElement} map
+ * @param {(id: string) => void} toggleParcel
+ * @param {(id: string) => boolean} isAdded
+ * @param {() => boolean} hasSingleSelection
+ */
+function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
+  const elements = getParcelCardElements()
+  if (!elements) {
+    return null
+  }
+  const { card, heading, reference, area, action, close } = elements
+
+  keepParcelCardInFullscreen(map, card)
 
   let inspected = ''
   /** @type {AbortController | undefined} */
@@ -160,6 +174,23 @@ function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
   }
 }
 
+/** @param {unknown} area */
+function availableParcelArea(area) {
+  return typeof area === 'number' && Number.isFinite(area) ? area : undefined
+}
+
+/**
+ * @param {import('./parcel-select-page.js').ParcelMapElement} map
+ * @param {string[]} ids
+ * @param {(ids: string[]) => void} [updateListDetails]
+ */
+function showParcelMap(map, ids, updateListDetails) {
+  updateListDetails?.([])
+  map.removeAttribute(DEFER_LOADING_ATTRIBUTE)
+  map.resize?.()
+  map.highlightSelection?.(ids)
+}
+
 /**
  * The selection belongs to the form. Map interactions inspect a parcel, and
  * list interactions change only the checkbox that fired the event.
@@ -176,10 +207,7 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
   /** @type {Map<string, number | null>} */
   const parcelAreas = new Map(JSON.parse(map.dataset.parcelAreas ?? '[]'))
   /** @param {string} id */
-  const areaFor = (id) => {
-    const value = parcelAreas.get(id) ?? mapMetadata[id]?.areaHa
-    return typeof value === 'number' && Number.isFinite(value) ? value : undefined
-  }
+  const areaFor = (id) => availableParcelArea(parcelAreas.get(id) ?? mapMetadata[id]?.areaHa)
   const card = initParcelCard(
     map,
     (id) => {
@@ -224,12 +252,7 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
       }
     },
     onListView: () => updateListDetails?.([...selected]),
-    onMapView: () => {
-      updateListDetails?.([])
-      map.removeAttribute(DEFER_LOADING_ATTRIBUTE)
-      map.resize?.()
-      map.highlightSelection?.([...selected])
-    }
+    onMapView: () => showParcelMap(map, [...selected], updateListDetails)
   })
 
   const render = () => {
