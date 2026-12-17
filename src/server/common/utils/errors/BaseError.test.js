@@ -393,7 +393,7 @@ describe('BaseError', () => {
       error1.from(error2)
       error2.from(error3)
 
-      expect(TestError.findRootErrors(error3)).toEqual(expect.arrayContaining([error1]))
+      expect(TestError.findRootErrors(error3)).toEqual([error1])
     })
 
     it('should return multiple root errors if there are multiple independent chains', () => {
@@ -407,9 +407,9 @@ describe('BaseError', () => {
       expect(TestError.findRootErrors(error2)).toEqual(expect.arrayContaining([error1, error3]))
     })
 
-    it('should return the error itself if it has no causes', () => {
+    it('should return the error itself if it has no effects', () => {
       const error = new TestError({ message: 'Only error', status: 500, source: 'Source1', reason: 'Reason1' })
-      expect(TestError.findRootErrors(error)).toEqual(expect.arrayContaining([error]))
+      expect(TestError.findRootErrors(error)).toEqual([error])
     })
   })
 })

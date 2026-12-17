@@ -1,5 +1,6 @@
 import neostandard from 'neostandard'
 import prettier from 'eslint-config-prettier'
+import sonarjs from 'eslint-plugin-sonarjs'
 import vitestPlugin from '@vitest/eslint-plugin'
 import grantsUiPlugin from './.eslint/index.js'
 
@@ -28,6 +29,21 @@ export default [
       '@stylistic/no-trailing-spaces': 'off',
       '@stylistic/indent': 'off',
       'grants-ui/try-catch-allowed-functions': ['error', { exclude: ['log', 'logger', 'logUpstreamError'] }]
+    }
+  },
+  {
+    files: ['src/**/*.js'],
+    ignores: ['**/*.test.js', '**/__mocks__/**'],
+    plugins: { sonarjs },
+    rules: {
+      'sonarjs/cyclomatic-complexity': ['error', { threshold: 10 }],
+      'sonarjs/cognitive-complexity': ['error', 15],
+      'sonarjs/nested-control-flow': ['error', { maximumNestingLevel: 3 }],
+      'sonarjs/max-lines': ['error', { maximum: 500 }],
+      'sonarjs/no-undefined-assignment': 'warn',
+      'sonarjs/too-many-break-or-continue-in-loop': 'error',
+      'no-shadow': ['error', { hoist: 'all' }],
+      'prefer-object-spread': 'error'
     }
   },
   {
