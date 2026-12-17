@@ -21,6 +21,7 @@ import {
 // fetchParcels combines the DAL parcel lookup with the land-grants parcel sizes.
 const PARCELS_UPSTREAM_ENDPOINT = 'Land parcels lookup'
 const SERVICE_LAND_GRANTS = 'land-grants-api'
+const DEFAULT_PARCEL_PAGE_SIZE = 20
 
 /** @param {string} selectedParcelId */
 const noEligibleActionsError = (selectedParcelId) =>
@@ -54,7 +55,18 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     this.singleParcelSubmission = metadata.singleParcelSubmission === true
     this.multiSelect = !this.singleParcelSubmission && Boolean(config.multiSelect)
 
+    const { parcelPageSize } = config
+    this.parcelPageSize =
+      typeof parcelPageSize === 'number' && Number.isSafeInteger(parcelPageSize) && parcelPageSize > 0
+        ? parcelPageSize
+        : DEFAULT_PARCEL_PAGE_SIZE
+
     this.enabledLandActions = Array.isArray(metadata.enabledLandActions) ? metadata.enabledLandActions : []
+  }
+
+  get keys() {
+    // The parcel picker represents the accumulated land and actions in the submission context.
+    return [...new Set([...super.keys, 'landParcels'])]
   }
 
   makeGetRouteHandler() {
@@ -91,7 +103,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @param {FormResponseToolkit} h
    */
   handleGet(request, context, h) {
-    return this.renderSelection(request, context, h)
+    return this.renderSelection(request, context, h, { requestedParcelId: request.query?.parcelId })
   }
 
   /**
@@ -125,15 +137,34 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     if (result.ok && !parcels.length) {
       errors.push({ text: 'No land parcels were found for your account.' })
     }
-    return h.view(
-      this.viewName,
-      this.buildViewModel(request, context, {
-        parcels,
-        totalArea,
-        ...extra,
-        ...(errors.length ? { errors } : {})
-      })
-    )
+    return h.view(this.viewName, this.buildParcelPage(request, context, parcels, totalArea, { ...extra, errors }))
+  }
+
+  /**
+   * @param {FormRequest | FormRequestPayload} request
+   * @param {FormContext} context
+   * @param {ReturnType<typeof buildParcelList>['parcels']} parcels
+   * @param {string} totalArea
+   * @param {Record<string, unknown> & {errors: Array<Record<string, unknown>>}} extra
+   */
+  buildParcelPage(request, context, parcels, totalArea, { errors, requestedParcelId, ...extra }) {
+    const total = parcels.length
+    const paginated = total > this.parcelPageSize
+    const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
+    const requestedParcel = parcels.find(({ id }) => id === requestedParcelId)
+    return this.buildViewModel(request, context, {
+      ...extra,
+      ...(requestedParcel && { selectedParcelIds: [requestedParcel.id] }),
+      parcels,
+      totalArea,
+      parcelRange: { first: total ? 1 : 0, last: total, total },
+      ...(paginated && {
+        parcelPagination: { pageSize: this.parcelPageSize },
+        showParcelList:
+          payload?.parcelView === 'list' || (request.method === 'get' && request.query?.parcelPage !== undefined)
+      }),
+      ...(errors.length ? { errors } : {})
+    })
   }
 
   /**
