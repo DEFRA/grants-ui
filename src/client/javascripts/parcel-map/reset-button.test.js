@@ -57,18 +57,18 @@ describe('attachResetButton', () => {
     cleanups = []
   })
 
-  it('returns undefined when the map element has no wrapper parent', () => {
+  it('returns null when the map element has no wrapper parent', () => {
     const orphan = document.createElement('div')
-    expect(attachResetButton({ ml: makeMl(), store: { bbox: BBOX }, mapEl: orphan, cleanups })).toBeUndefined()
+    expect(attachResetButton({ ml: makeMl(), store: { bbox: BBOX }, mapEl: orphan, cleanups })).toBeNull()
   })
 
-  it('returns undefined when the map element is null', () => {
-    expect(attachResetButton({ ml: makeMl(), store: { bbox: BBOX }, mapEl: null, cleanups })).toBeUndefined()
+  it('returns null when the map element is null', () => {
+    expect(attachResetButton({ ml: makeMl(), store: { bbox: BBOX }, mapEl: null, cleanups })).toBeNull()
   })
 
-  it('returns undefined when there is no bbox', () => {
+  it('returns null when there is no bbox', () => {
     const mapEl = makeMapEl()
-    expect(attachResetButton({ ml: makeMl(), store: { bbox: null }, mapEl, cleanups })).toBeUndefined()
+    expect(attachResetButton({ ml: makeMl(), store: { bbox: null }, mapEl, cleanups })).toBeNull()
   })
 
   it('is hidden by default, in the bottom-left slot, and labelled "View all land parcels"', () => {

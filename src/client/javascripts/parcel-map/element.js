@@ -197,7 +197,7 @@ export class ParcelMap extends HTMLElement {
       }
       this.#labels = attachParcelLabels(context)
       const tooltip = attachTooltip(context)
-      this.#resetButton = attachResetButton({ ...context, frame: () => this.#frame(true) }) ?? null
+      this.#resetButton = attachResetButton({ ...context, frame: () => this.#frame(true) })
       this.#selectionRelay = attachSelectionRelay({ ...context, tooltip })
       this.#interactPlugin?.enable()
 
