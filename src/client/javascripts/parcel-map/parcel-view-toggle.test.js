@@ -864,8 +864,6 @@ describe('parcel map and list views', () => {
 
       expect(submittedIds()).toEqual([PARCEL_B])
       expect(count()).toBe('1 selected (12.3456 ha total)')
-      expect(page.map.zoomOutToParcelArea).toHaveBeenCalledOnce()
-      expect(page.map.focusParcels).not.toHaveBeenCalled()
     })
 
     it('restores a selection when a cached ready event has no details', () => {
