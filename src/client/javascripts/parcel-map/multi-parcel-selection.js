@@ -125,9 +125,9 @@ function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
     map.focus({ preventScroll: true })
   }
 
-  const showAllParcels = () => {
+  const zoomOutToParcelArea = () => {
     focusRequest?.abort()
-    map.focusParcels?.(true)
+    map.zoomOutToParcelArea?.()
   }
 
   action.addEventListener('click', () => {
@@ -138,19 +138,14 @@ function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
       dismiss()
     }
     toggleParcel(id)
-    if (removingLast) {
-      focusRequest?.abort()
-      map.zoomOutToParcelArea?.()
-      return
-    }
     if (removing) {
-      showAllParcels()
+      zoomOutToParcelArea()
     }
   })
   close.addEventListener('click', dismiss)
   return {
     syncSelection,
-    showAllParcels,
+    zoomOutToParcelArea,
     isOpen: () => !card.hidden,
     /** @param {string} id @param {number | undefined} hectares @param {boolean} focusParcel */
     show(id, hectares, focusParcel) {
@@ -230,7 +225,7 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
       selected.delete(id)
       render()
       if (!viewToggle?.isList()) {
-        card.showAllParcels()
+        card.zoomOutToParcelArea()
       }
     },
     () => {

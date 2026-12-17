@@ -864,6 +864,8 @@ describe('parcel map and list views', () => {
 
       expect(submittedIds()).toEqual([PARCEL_B])
       expect(count()).toBe('1 selected (12.3456 ha total)')
+      expect(page.map.zoomOutToParcelArea).toHaveBeenCalledOnce()
+      expect(page.map.focusParcels).not.toHaveBeenCalled()
     })
 
     it('restores a selection when a cached ready event has no details', () => {
@@ -1034,8 +1036,8 @@ describe('parcel map and list views', () => {
       expect(action().textContent).toBe('Add parcel')
       expect(action().classList.contains('govuk-button--secondary')).toBe(false)
       expect(submittedIds()).toEqual([])
-      expect(page.map.focusParcels).toHaveBeenCalledOnce()
-      expect(page.map.focusParcels).toHaveBeenLastCalledWith(true)
+      expect(page.map.focusParcels).not.toHaveBeenCalled()
+      expect(page.map.zoomOutToParcelArea).toHaveBeenCalledOnce()
       expect(page.map.focusParcel.mock.lastCall[2].aborted).toBe(true)
       action().click()
       expect(submittedIds()).toEqual([PARCEL_A])
@@ -1048,8 +1050,8 @@ describe('parcel map and list views', () => {
       expect(action().textContent).toBe('Add parcel')
       expect(action().classList.contains('govuk-button--secondary')).toBe(false)
       expect(page.map.highlightInspection).toHaveBeenLastCalledWith(PARCEL_A)
-      expect(page.map.focusParcels).toHaveBeenCalledOnce()
-      expect(page.map.zoomOutToParcelArea).toHaveBeenCalledOnce()
+      expect(page.map.focusParcels).not.toHaveBeenCalled()
+      expect(page.map.zoomOutToParcelArea).toHaveBeenCalledTimes(2)
     })
 
     it('keeps a selection when its list row is hidden and supports individual removal and clear all', () => {
