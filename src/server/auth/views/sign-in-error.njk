@@ -1,10 +1,13 @@
-{% extends 'errors/template.njk' %}
+{% extends 'layouts/page.njk' %}
+{% from "two-thirds-column/macro.njk" import appTwoThirdsColumn %}
 
 {% block pageTitle %}
   Sorry, there is a problem signing you in
 {% endblock %}
 
-{% block errorContent %}
-  <h1 class="govuk-heading-l">Sorry, there is a problem signing you in</h1>
-  <p class="govuk-body">Please try again later.</p>
+{% block content %}
+  {% call appTwoThirdsColumn() %}
+    <h1 class="govuk-heading-l">Sorry, there is a problem signing you in</h1>
+    <p class="govuk-body">We are aware there is a problem and are working to fix it. Please try again later.</p>
+  {% endcall %}
 {% endblock %}
