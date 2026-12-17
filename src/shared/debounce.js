@@ -16,19 +16,25 @@
  * @returns {Debounced<Args>}
  */
 export function debounce(fn, waitMs) {
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let timer
-  /** @type {Args | undefined} */
-  let lastArgs
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let timer = null
+  /** @type {Args | null} */
+  let lastArgs = null
+
+  const stop = () => {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
 
   const cancel = () => {
-    clearTimeout(timer)
-    timer = undefined
-    lastArgs = undefined
+    stop()
+    lastArgs = null
   }
 
   const flush = () => {
-    if (timer === undefined) {
+    if (timer === null) {
       return
     }
     const args = /** @type {Args} */ (lastArgs)
@@ -38,10 +44,10 @@ export function debounce(fn, waitMs) {
 
   /** @param {Args} args */
   const debounced = (...args) => {
-    clearTimeout(timer)
+    stop()
     lastArgs = args
     timer = setTimeout(flush, waitMs)
   }
 
-  return Object.assign(debounced, { cancel, flush, pending: () => timer !== undefined })
+  return Object.assign(debounced, { cancel, flush, pending: () => timer !== null })
 }
