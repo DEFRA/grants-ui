@@ -161,6 +161,86 @@ function clearParcelPageSelectionOnSubmit(list) {
 }
 
 /**
+ * @param {HTMLElement} list
+ * @param {HTMLInputElement | undefined} focusedInput
+ * @param {() => void} onRender
+ */
+function initPagination(list, focusedInput, onRender) {
+  const pagination = initParcelListPagination(list, focusedInput, onRender)
+  if (pagination) {
+    clearParcelPageSelectionOnSubmit(list)
+  }
+  return pagination
+}
+
+/** @param {HTMLInputElement[]} inputs */
+const checkedIds = (inputs) => inputs.filter((input) => input.checked).map((input) => input.value)
+
+/**
+ * The list opens when the user was using it: an input changed or focused
+ * before the page loaded, which the user's earlier list selection reports.
+ * @param {HTMLElement} list
+ * @param {HTMLInputElement[]} inputs
+ * @param {(ids: string[]) => void} onListSelection
+ */
+function initialListState(list, inputs, onListSelection) {
+  const focusedInput = inputs.find((input) => input === document.activeElement)
+  const selectionChanged = inputs.some((input) => input.checked !== input.defaultChecked)
+  if (selectionChanged) {
+    onListSelection(checkedIds(inputs))
+  }
+  return { focusedInput, view: selectionChanged || focusedInput ? 'list' : initialParcelView(list) }
+}
+
+/** @param {HTMLElement} list */
+function renderUnpaginatedRange(list) {
+  const count = matchingParcelRows(list).length
+  renderParcelRange(document.getElementById('parcel-range'), count ? 1 : 0, count, count)
+}
+
+/**
+ * Point the error summary's parcel links at what can fix the error: the active
+ * view, or the search when it matched nothing and so hid both views.
+ * @param {() => string} getView
+ */
+function createParcelErrorLinks(getView) {
+  const views = document.getElementById('parcel-views')
+  const links = [
+    ...document.querySelectorAll(
+      '.govuk-error-summary a[href="#land-parcels"], .govuk-error-summary a[href="#parcel-search-input"]'
+    )
+  ]
+  const target = () => {
+    if (views?.hidden) {
+      return '#parcel-search-input'
+    }
+    return getView() === 'map' ? '#parcel-map' : '#land-parcels'
+  }
+  return {
+    links,
+    retarget: () => links.forEach((errorLink) => errorLink.setAttribute('href', target()))
+  }
+}
+
+/** @param {HTMLElement} link */
+function setToggleLinkQuery(link) {
+  // A query-only link reloads this path without its fragment. Set the query
+  // through the URL property so location data cannot supply a link protocol.
+  link.setAttribute('href', '?')
+  ;/** @type {HTMLAnchorElement} */ (link).search = window.location.search
+}
+
+/**
+ * @param {HTMLElement} link
+ * @param {HTMLElement} label
+ * @param {boolean} isMap
+ */
+function labelToggleLink(link, label, isMap) {
+  link.dataset.targetView = isMap ? 'list' : 'map'
+  label.textContent = isMap ? 'Show as a list' : 'Show as a map'
+}
+
+/**
  * Enhance the server-rendered list without changing the form's field names.
  * Only the active view's inputs submit, so the selection cannot be duplicated.
  * @param {object} options
@@ -179,43 +259,24 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   document.getElementById('parcel-selection-map-hint')?.removeAttribute('hidden')
   const inputs = [...list.querySelectorAll('input')].filter((input) => input.name === 'landParcels')
   const panels = [...list.querySelectorAll('[data-parcel-details]')]
-  // A query-only link reloads this path without its fragment. Set the query
-  // through the URL property so location data cannot supply a link protocol.
-  link.setAttribute('href', '?')
-  ;/** @type {HTMLAnchorElement} */ (link).search = window.location.search
-  const views = document.getElementById('parcel-views')
-  const errorLinks = [
-    ...document.querySelectorAll(
-      '.govuk-error-summary a[href="#land-parcels"], .govuk-error-summary a[href="#parcel-search-input"]'
-    )
-  ]
-  const errorTarget = () => {
-    // A search with no matches hides both views, leaving the search to fix.
-    if (views?.hidden) {
-      return '#parcel-search-input'
-    }
-    return view === 'map' ? '#parcel-map' : '#land-parcels'
-  }
-  const retargetErrorLinks = () => {
-    const target = errorTarget()
-    errorLinks.forEach((errorLink) => errorLink.setAttribute('href', target))
-  }
-  const focusedInput = inputs.find((input) => input === document.activeElement)
-  const selectionChanged = inputs.some((input) => input.checked !== input.defaultChecked)
-  if (selectionChanged) {
-    onListSelection(inputs.filter((input) => input.checked).map((input) => input.value))
-  }
-  let view = selectionChanged || focusedInput ? 'list' : initialParcelView(list)
+  setToggleLinkQuery(link)
+  const initial = initialListState(list, inputs, onListSelection)
+  let view = initial.view
+  const errorLinks = createParcelErrorLinks(() => view)
   const updateHiddenSelection = () => renderHiddenSelection(list, view === 'list')
-  const pagination = initParcelListPagination(list, focusedInput, updateHiddenSelection)
-  if (pagination) {
-    clearParcelPageSelectionOnSubmit(list)
-  }
+  const pagination = initPagination(list, initial.focusedInput, updateHiddenSelection)
 
   /** @param {string[]} ids */
   const syncSelection = (ids) => {
     syncParcelSelection(inputs, panels, ids)
     updateHiddenSelection()
+  }
+  /** @param {string[]} ids */
+  const syncAndSaveSelection = (ids) => {
+    syncSelection(ids)
+    if (pagination) {
+      saveParcelPageSelection(ids)
+    }
   }
 
   const applyView = () => {
@@ -223,21 +284,17 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     applyParcelViewVisibility(list, map, inputs, isMap)
     pagination?.setMap(isMap)
     syncSelection(getSelectedIds())
-    link.dataset.targetView = isMap ? 'list' : 'map'
-    label.textContent = isMap ? 'Show as a list' : 'Show as a map'
-    retargetErrorLinks()
+    labelToggleLink(link, label, isMap)
+    errorLinks.retarget()
     if (isMap) {
       onMapView()
     }
   }
 
   list.addEventListener('change', () => {
-    const ids = inputs.filter((input) => input.checked).map((input) => input.value)
-    syncSelection(ids)
+    const ids = checkedIds(inputs)
+    syncAndSaveSelection(ids)
     onListSelection(ids)
-    if (pagination) {
-      saveParcelPageSelection(ids)
-    }
   })
   link.addEventListener('click', (event) => {
     // The search changes the URL after the page loads.
@@ -255,13 +312,8 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   document.getElementById('parcel-view-toggle-container')?.removeAttribute('hidden')
 
   return {
-    errorLinks,
-    syncSelection: (ids) => {
-      syncSelection(ids)
-      if (pagination) {
-        saveParcelPageSelection(ids)
-      }
-    },
+    errorLinks: errorLinks.links,
+    syncSelection: syncAndSaveSelection,
     isList: () => view === 'list',
     showList: () => {
       view = 'list'
@@ -269,12 +321,11 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     },
     // Re-pages the list after the search changes which rows it shows.
     refreshList: (/** @type {{ fromHistory?: boolean }} */ options) => {
-      retargetErrorLinks()
+      errorLinks.retarget()
       if (pagination) {
         pagination.refresh(options)
       } else {
-        const count = matchingParcelRows(list).length
-        renderParcelRange(document.getElementById('parcel-range'), count ? 1 : 0, count, count)
+        renderUnpaginatedRange(list)
         updateHiddenSelection()
       }
     }

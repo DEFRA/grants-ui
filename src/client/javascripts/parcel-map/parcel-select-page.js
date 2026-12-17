@@ -413,6 +413,36 @@ function createMapSelectionSync(mapEl) {
   }
 }
 
+/** @param {string[]} ids */
+const parcelsFromIds = (ids) => ids.map((id) => ({ id }))
+
+/**
+ * Narrow the map to the parcels the search matches. A hidden map cannot be
+ * sized or framed, so it catches up once it is shown: after the list view, or
+ * after a search that matched nothing.
+ * @param {ParcelMapElement} mapEl
+ * @param {() => { search: { hasMatches: () => boolean, term: () => string } | null, mapParcelIds: string[] }} read
+ */
+function createMapSearchFilter(mapEl, read) {
+  let resizePending = false
+  /** @param {{ resize: boolean }} options */
+  return ({ resize }) => {
+    const { search, mapParcelIds } = read()
+    if (search && !search.hasMatches()) {
+      resizePending = true
+      return
+    }
+    const shown = resize || resizePending
+    if (shown) {
+      resizePending = false
+      mapEl.resize?.()
+    }
+    const term = search?.term()
+    const ids = term ? mapParcelIds.filter((id) => matchesParcelSearch(id, term)) : null
+    mapEl.filterParcels?.(ids, { animate: !shown })
+  }
+}
+
 /**
  * Wire the page's form DOM to a <parcel-map> element's events.
  * @param {HTMLElement | null} mapEl
@@ -437,25 +467,9 @@ export function initParcelSelectPage(mapEl) {
   const mapWithSelection = /** @type {ParcelMapElement} */ (mapEl)
   const mapSelection = createMapSelectionSync(mapWithSelection)
   const updateSelectedParcelDetails = createSelectedParcelDetailsUpdater(mapEl)
-
-  // A hidden map cannot be sized or framed, so it catches up once it is shown:
-  // after the list view, or after a search that matched nothing.
-  let resizePending = false
-  /** @param {{ resize: boolean }} options */
-  const showSearchOnMap = ({ resize }) => {
-    if (search && !search.hasMatches()) {
-      resizePending = true
-      return
-    }
-    const shown = resize || resizePending
-    if (shown) {
-      resizePending = false
-      mapWithSelection.resize?.()
-    }
-    const term = search?.term()
-    const ids = term ? mapParcelIds.filter((id) => matchesParcelSearch(id, term)) : null
-    mapWithSelection.filterParcels?.(ids, { animate: !shown })
-  }
+  /** @param {string[]} ids - The list has no parcel details, so the panel shows references only. */
+  const showListSelectionDetails = (ids) => updateSelectedParcelDetails(parcelsFromIds(ids), {})
+  const showSearchOnMap = createMapSearchFilter(mapWithSelection, () => ({ search, mapParcelIds }))
   // Started first, so the list's first page already reflects the search.
   const search = initParcelSearch({
     onSearch: (_term, options) => {
@@ -468,7 +482,7 @@ export function initParcelSelectPage(mapEl) {
   const syncMapSelection = () => {
     mapEl.removeAttribute(DEFER_LOADING_ATTRIBUTE)
     showSearchOnMap({ resize: true })
-    const selectedParcels = selectedIds.map((id) => ({ id }))
+    const selectedParcels = parcelsFromIds(selectedIds)
     renderSelectedParcelDetails(selectedParcels, metaIndex)
     updateSelectedParcelDetails(selectedParcels, metaIndex)
     mapSelection.sync(selectedIds)
@@ -478,19 +492,13 @@ export function initParcelSelectPage(mapEl) {
       selectedIds = ids
       selectedParcelId = ids.length === 1 ? ids[0] : undefined
       writeHiddenInputs(ids)
-      updateSelectedParcelDetails(
-        ids.map((id) => ({ id })),
-        {}
-      )
+      showListSelectionDetails(ids)
     },
     onMapView: syncMapSelection,
     getSelectedIds: () => selectedIds
   })
   if (viewToggle?.isList() && selectedIds.length) {
-    updateSelectedParcelDetails(
-      selectedIds.map((id) => ({ id })),
-      {}
-    )
+    showListSelectionDetails(selectedIds)
   }
 
   mapEl.addEventListener(EVENT_SELECTION, (/** @type {Event} */ e) => {
