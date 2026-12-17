@@ -17,6 +17,7 @@ import { handleGasApiError } from '~/src/server/common/helpers/gas-error-message
 import { log, LogCodes } from '../common/helpers/logging/log.js'
 import { getTaskPageBackLink } from '~/src/server/task-list/task-list.helper.js'
 import { submitSfdDocuments } from '~/src/server/common/services/sfd-documents/sfd-documents.service.js'
+import { SfdDocumentsServiceError } from '~/src/server/common/utils/errors/SfdDocumentsServiceError.js'
 
 vi.mock('~/src/server/common/helpers/gas-error-messages.js')
 vi.mock('~/src/server/common/services/sfd-documents/sfd-documents.service.js', () => ({
@@ -703,13 +704,21 @@ describe('DeclarationPageController', () => {
         expect(mockH.redirect).toHaveBeenCalledWith('/example-grant-with-auth/confirmation')
       })
 
-      test('does not submit to GAS when SFD refuses the submission', async () => {
-        const error = new Error('SFD object processor request failed')
+      test('propagates an SFD refusal without submitting to GAS or logging it locally', async () => {
+        const error = new SfdDocumentsServiceError({
+          message: 'SFD object processor request failed: POST /api/v2/sbi/{sbi}/submissions',
+          source: 'SfdDocumentsService.sfdRequest',
+          reason: 'sfd_object_processor_request_failure',
+          status: 500,
+          upstreamStatus: 409,
+          upstreamCode: 'UPLOADS_INCOMPLETE'
+        })
         submitSfdDocuments.mockRejectedValue(error)
 
-        await expect(controller.makePostRouteHandler()(mockRequest, sfdContext(), mockH)).rejects.toThrow(error)
+        await expect(controller.makePostRouteHandler()(mockRequest, sfdContext(), mockH)).rejects.toBe(error)
 
         expect(submitGrantApplication).not.toHaveBeenCalled()
+        expect(log).not.toHaveBeenCalledWith(LogCodes.SUBMISSION.SUBMISSION_FAILURE, expect.anything(), mockRequest)
       })
     })
   })

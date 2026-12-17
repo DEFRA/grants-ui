@@ -34,6 +34,7 @@ import {
 } from '~/src/server/common/services/sfd-documents/sfd-documents-submission.js'
 import { getClaims, getCurrentClaim, markClaimSubmitted } from '~/src/server/claims/services/claim-state.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
+import { SfdDocumentsServiceError } from '~/src/server/common/utils/errors/SfdDocumentsServiceError.js'
 import { getRequiredConsents } from '~/src/server/common/utils/consents.js'
 
 const declarationContentEnv = new nunjucks.Environment(null, { autoescape: true })
@@ -518,6 +519,11 @@ export default class DeclarationPageController extends SummaryPageController {
    * @param {{ h: FormResponseToolkit, error: Error, request: AnyFormRequest, context: FormContext, sbi: unknown, crn: unknown }} options
    */
   handlePostError({ h, error, request, context, sbi, crn }) {
+    // Logged once by the global catchAll handler
+    if (error instanceof SfdDocumentsServiceError) {
+      throw error
+    }
+
     log(
       LogCodes.SUBMISSION.SUBMISSION_FAILURE,
       {
