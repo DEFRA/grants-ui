@@ -139,6 +139,24 @@ function replaceUrlPage(page) {
 const pageCount = (rowCount, pageSize) => Math.max(1, Math.ceil(rowCount / pageSize))
 
 /**
+ * The page to open with: the one holding the focused row, so focus survives
+ * a reload, otherwise the URL's. Keeps the URL on the page shown.
+ * @param {Element | null | undefined} focusedRow
+ * @param {number} urlPage
+ * @param {(row: Element) => number} pageOf
+ */
+function initialPage(focusedRow, urlPage, pageOf) {
+  if (!focusedRow) {
+    return urlPage
+  }
+  const page = pageOf(focusedRow)
+  if (page !== urlPage) {
+    window.history.replaceState(null, '', pageQuery(page))
+  }
+  return page
+}
+
+/**
  * @param {HTMLElement} list
  * @param {HTMLInputElement | undefined} focusedInput
  * @param {() => void} onRender - Runs after each page is shown.
@@ -202,13 +220,7 @@ export function initParcelListPagination(list, focusedInput, onRender) {
     }
   })
 
-  const focusedRow = focusedInput?.closest(PARCEL_ROW_SELECTOR)
-  const urlPage = pageFromUrl(lastPage, defaultPage)
-  const initialPage = focusedRow ? pageOf(focusedRow) : urlPage
-  if (focusedRow && initialPage !== urlPage) {
-    window.history.replaceState(null, '', pageQuery(initialPage))
-  }
-  renderPage(initialPage)
+  renderPage(initialPage(focusedInput?.closest(PARCEL_ROW_SELECTOR), pageFromUrl(lastPage, defaultPage), pageOf))
 
   return {
     setMap(/** @type {boolean} */ active) {
