@@ -29,6 +29,7 @@ export const STATE_VERSION = 1
  * @property {InspectorSelection} [stateInspector]  
  * @property {boolean} [localFormDefs]  
  * @property {boolean} [alwaysCopyEnv]  Copy the linked checkout's `.env` into picked worktrees without asking
+ * @property {string | null} [pendingSwitchRoot]  Worktree a TUI switch started on and has not finished; cleared by `down`
  */
 
 /** @returns {CliState} */
@@ -73,6 +74,7 @@ function normaliseState(raw) {
   if ('stateInspector' in state && !isPlainObject(state.stateInspector)) delete state.stateInspector
   if ('localFormDefs' in state && typeof state.localFormDefs !== 'boolean') delete state.localFormDefs
   if ('alwaysCopyEnv' in state && typeof state.alwaysCopyEnv !== 'boolean') delete state.alwaysCopyEnv
+  if ('pendingSwitchRoot' in state && typeof state.pendingSwitchRoot !== 'string') delete state.pendingSwitchRoot
   normaliseFormDefSelections(state)
   return /** @type {CliState} */ (state)
 }
@@ -102,6 +104,15 @@ export function saveAlwaysCopyEnv() {
 /** @param {string | null} root */
 export function savePublishedBrokerRoot(root) {
   writeState({ publishedBrokerRoot: root })
+}
+
+/** @param {string | null} root */
+export function savePendingSwitchRoot(root) {
+  try {
+    writeState({ pendingSwitchRoot: root })
+  } catch {
+    // Non-fatal: without it, a switch that left grants-ui stopped is retried by `up`.
+  }
 }
 
 export function saveState(addons, scale, localServices = [], localFormDefSelections = []) {

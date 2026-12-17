@@ -29,17 +29,13 @@ const result = (stdout = '', status = 0) => ({ stdout, status, stderr: '', pid: 
 
 beforeEach(() => vi.mocked(spawnSync).mockReset())
 
-test('interpolates Compose variables from the build worktree .env when it has one', () => {
+test("keeps the linked checkout's .env when building from a worktree with its own", () => {
   const worktree = mkdtempSync(join(tmpdir(), 'gt env-'))
   try {
+    writeFileSync(join(worktree, '.env'), 'COMPOSE_PROJECT_NAME=other\nGRANTS_UI_BACKEND_AUTH_TOKEN=other\n')
     vi.mocked(spawnSync).mockReturnValue(result())
     runCompose(['up'], false, worktree)
-    expect(vi.mocked(spawnSync).mock.calls[0][1]).toEqual(['compose', 'up'])
-    writeFileSync(join(worktree, '.env'), 'LAND_MAPS_API_KEY=test-key\n')
-    runCompose(['up'], false, worktree)
-    expect(vi.mocked(spawnSync).mock.calls[1][1]).toEqual(['compose', '--env-file', join(worktree, '.env'), 'up'])
-    runCompose(['up'], false, ROOT)
-    expect(vi.mocked(spawnSync).mock.calls[2][1]).toEqual(['compose', 'up'])
+    expect(spawnSync).toHaveBeenCalledWith('docker', ['compose', 'up'], expect.objectContaining({ cwd: ROOT }))
   } finally {
     rmSync(worktree, { recursive: true, force: true })
   }

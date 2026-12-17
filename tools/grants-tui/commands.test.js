@@ -3,7 +3,13 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { cmdDebug, cmdDown, cmdReset, cmdRestart, cmdUp } from './commands.js'
 import { getSelectedFormDefIds, publishWorktreeGrants, runApplyFormDefs } from './form-defs.js'
-import { clearState, getTailscaleShareIds, loadState, savePublishedBrokerRoot } from './cli-state.js'
+import {
+  clearState,
+  getTailscaleShareIds,
+  loadState,
+  savePendingSwitchRoot,
+  savePublishedBrokerRoot
+} from './cli-state.js'
 import { enableTailscaleServe, disableTailscaleServe, getTailscaleHostname } from './tailscale-serve.js'
 import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
 import { composeFileArgs, getBrokerBuildRoot, getRunningComposeFiles, runCompose } from './docker.js'
@@ -27,6 +33,7 @@ vi.mock('./cli-state.js', () => ({
   loadState: vi.fn(() => null),
   saveState: vi.fn(),
   savePublishedBrokerRoot: vi.fn(),
+  savePendingSwitchRoot: vi.fn(),
   clearState: vi.fn(),
   getTailscaleShareIds: vi.fn(() => []),
   saveTailscaleShareIds: vi.fn()
@@ -181,6 +188,8 @@ test('down removes matching proxies after the containers stop', () => {
   expect(vi.mocked(disableTailscaleServe).mock.invocationCallOrder[0]).toBeGreaterThan(
     vi.mocked(runCompose).mock.invocationCallOrder[0]
   )
+  // A deliberate stop is not a failed switch for the worktree picker to retry.
+  expect(savePendingSwitchRoot).toHaveBeenCalledWith(null)
 })
 
 test('down omits the Tailscale environment overlay from Compose interpolation', () => {

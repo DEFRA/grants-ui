@@ -34,12 +34,16 @@ export function cancelActiveAction() {
   return true
 }
 
-export function actionStatus(run) {
+/**
+ * @param {{ label: string, code: number, signal?: string | null, cancelled?: boolean }} run
+ * @param {number} [reserved] columns already used by text shown before this status
+ */
+export function actionStatus(run, reserved = 0) {
   const outcome = run.cancelled ? 'cancelled' : run.code === 0 ? 'completed' : 'failed'
   const detail = run.signal ? run.signal : `exit ${run.code}`
   const suffix = run.code === 0 ? '' : ` (${detail})`
   const colour = run.code === 0 ? GREEN : RED
-  const available = Math.max(4, (process.stdout.columns || 100) - outcome.length - suffix.length - 23)
+  const available = Math.max(4, (process.stdout.columns || 100) - outcome.length - suffix.length - 23 - reserved)
   const label = run.label.length > available ? run.label.slice(0, available - 1) + '…' : run.label
   return `${colour}${run.code === 0 ? '✔' : '✖'}${RESET_COLOR}  ${label} — ${outcome}${suffix}  ${DIM}l → output${RESET_COLOR}`
 }

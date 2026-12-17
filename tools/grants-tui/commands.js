@@ -36,7 +36,14 @@ import {
 } from './docker.js'
 import { getSelectedFormDefIds, publishWorktreeGrants, runApplyFormDefs } from './form-defs.js'
 import { cmdSonar } from './sonar.js'
-import { getTailscaleShareIds, loadState, saveState, savePublishedBrokerRoot, clearState } from './cli-state.js'
+import {
+  getTailscaleShareIds,
+  loadState,
+  saveState,
+  savePendingSwitchRoot,
+  savePublishedBrokerRoot,
+  clearState
+} from './cli-state.js'
 import { cmdTest, testLogPath } from './tests.js'
 import { disableTailscaleServe, enableTailscaleServe, getTailscaleHostname } from './tailscale-serve.js'
 import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
@@ -327,6 +334,7 @@ export function cmdDown(dryRun) {
   if (status === 0 && tailscaleOn) status = disableTailscaleServe(dryRun)
   if (status === 0 && !dryRun) {
     // Keep state so next `up` can pre-select the same addons
+    savePendingSwitchRoot(null)
     console.log(`  ${GREEN}✔${RESET_COLOR}  Containers stopped.\n`)
   }
   return status

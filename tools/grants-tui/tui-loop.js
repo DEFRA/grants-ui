@@ -1,6 +1,7 @@
 /* eslint-disable no-console, curly */
 
 import { basename, relative } from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import {
   ADDONS,
   ALT_SCREEN_ENTER,
@@ -48,7 +49,14 @@ import { getSelectedFormDefIds, listOverrideSources } from './form-defs.js'
 import { GAS_DIVIDER, gasStatusSegment, getGasStatus, setGasStatus } from './gas.js'
 import { gasStatusChoices, getGasGrant, listGasApplications, updateGasApplication } from './gas-state.js'
 import { journeySteps, listJourneys, loadJourneyMetadata } from './journey.js'
-import { emptyState, getTailscaleShareIds, loadState, saveAlwaysCopyEnv, saveState } from './cli-state.js'
+import {
+  emptyState,
+  getTailscaleShareIds,
+  loadState,
+  saveAlwaysCopyEnv,
+  savePendingSwitchRoot,
+  saveState
+} from './cli-state.js'
 import { promptScale, promptText, promptTextWithOptions, radioMenu, setRuntimeStatusLine, toggleMenu } from './tui.js'
 import { tailscaleEnabled, tailscaleSharesStatusSegment, tailscaleStatusSegment } from './tailscale.js'
 import { TAILSCALE_SHARE_API_KEY } from './tailscale-share.js'
@@ -78,8 +86,8 @@ export async function pickWorktree(current) {
 }
 
 /**
- * Offer the linked checkout's `.env` to a picked worktree without one, since
- * Compose then reads the worktree's copy when the stack builds from it.
+ * Offer the linked checkout's `.env` to a picked worktree without one, for tools
+ * run inside the worktree. Compose reads only the linked checkout's `.env`.
  * @param {boolean} dryRun
  * @param {string} worktree
  * @returns {Promise<string>} a failure status line, or ''
@@ -103,8 +111,27 @@ export async function offerEnvCopy(dryRun, worktree) {
     copyEnv(worktree)
     return ''
   } catch (error) {
-    return `${RED}✖${RESET_COLOR}  Could not copy .env: ${/** @type {Error} */ (error).message}`
+    // Only the error code: the message names both paths and would crowd the switch outcome off the line.
+    const { code, message } = /** @type {NodeJS.ErrnoException} */ (error)
+    return `${RED}✖${RESET_COLOR}  Could not copy .env (${code ?? message})`
   }
+}
+
+/**
+ * One status line for a worktree pick: a failed `.env` copy first, then the switch
+ * outcome sized to fit the rest of the line.
+ * @param {string} envStatus
+ * @param {ReturnType<typeof getLastRun>} lastRun the run before the switch
+ * @returns {string}
+ */
+export function worktreePickStatus(envStatus, lastRun) {
+  const completed = getLastRun()
+  if (completed === lastRun) return envStatus
+  const prefix = envStatus ? `${envStatus}  ${GAS_DIVIDER}  ` : ''
+  const switchStatus = completed.logPath
+    ? actionStatus(completed, stripVTControlCharacters(prefix).length)
+    : `${RED}✖${RESET_COLOR}  Could not run action: ${completed.error}`
+  return prefix + switchStatus
 }
 
 /** Compares paths, not strings: git and `resolve` format the same root differently on Windows. */
@@ -114,25 +141,28 @@ const isSamePath = (/** @type {string | null | undefined} */ path, /** @type {st
 /**
  * Rebuild a running grants-ui from `buildRoot` unless the stack has fully switched to it.
  * The UI label alone is not enough: a switch can recreate the UI and then fail to
- * publish the broker config, and picking the worktree again must retry it.
+ * publish the broker config, or leave the UI stopped, and picking the worktree again
+ * must retry it. A UI stopped by `down` is left for the next `up`.
  * @param {boolean} dryRun
  * @param {string} buildRoot
  * @returns {Promise<string>}
  */
 export async function switchRunningWorktree(dryRun, buildRoot) {
   const runningRoot = getUiBuildRoot({ runningOnly: true, fallback: null })
-  if (!runningRoot) return ''
+  const state = loadState()
+  if (!runningRoot && !state?.pendingSwitchRoot) return ''
   const switched =
     isSamePath(runningRoot, buildRoot) &&
     isSamePath(getBrokerBuildRoot(), buildRoot) &&
-    isSamePath(loadState()?.publishedBrokerRoot, buildRoot)
-  if (!switched) {
-    await runInteractiveAction(
-      'restart',
-      [['grants-ui'], dryRun, buildRoot],
-      `Switching grants-ui to ${basename(buildRoot)}`
-    )
-  }
+    isSamePath(state?.publishedBrokerRoot, buildRoot)
+  if (switched) return ''
+  if (!dryRun) savePendingSwitchRoot(buildRoot)
+  const status = await runInteractiveAction(
+    'restart',
+    [['grants-ui'], dryRun, buildRoot],
+    `Switching grants-ui to ${basename(buildRoot)}`
+  )
+  if (status === 0 && !dryRun) savePendingSwitchRoot(null)
   return ''
 }
 
@@ -1600,7 +1630,8 @@ export async function runInteractiveLoop(dryRun, buildRoot) {
       if (picked) {
         buildRoot = picked
         const envStatus = await offerEnvCopy(dryRun, picked)
-        statusLine = (await runCommandHandler(() => switchRunningWorktree(dryRun, picked), {}, lastRun)) || envStatus
+        await switchRunningWorktree(dryRun, picked)
+        statusLine = worktreePickStatus(envStatus, lastRun)
       }
     } else if (command === '__gas__') {
       statusLine = await handleGasCommand(gasStatus)
