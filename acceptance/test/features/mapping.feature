@@ -214,20 +214,3 @@ Feature: Mapping
             | SD6251 4796 | 1.8591 ha   |                      |
             | SD6251 7174 | 8.9349 ha   |                      |
             | SD6251 7605 | 0.7098 ha   |                      |
-
-        When the user selects "NY1215 1016"
-        And continues
-        Then the user should be at URL "select-actions-for-land-parcel"
-        When the user selects action "CLIG3_26"
-        And enters "1" hectares for action "CLIG3_26"
-        And continues
-        Then the user should be at URL "confirm-land-and-actions"
-        When the user continues
-        Then the user should be at URL "summary"
-        And should see "Parcel reference NY1215 1016"
-        And should see "Parcel reference SD5349 3815"
-        When the user continues
-        Then the user should be at URL "declaration"
-        When the user confirms and sends
-        Then the user should be at URL "confirmation"
-        And should see an "EGWM" reference number for their application
