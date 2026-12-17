@@ -5,8 +5,12 @@ import { PARCEL_ROW_SELECTOR, PARCEL_SEARCH_DEBOUNCE_MS, SEARCH_EXCLUDED_ATTRIBU
 export const PARCEL_SEARCH_QUERY_PARAM = 'parcelSearch'
 
 /** @param {number} count */
-const resultText = (count) =>
-  count === 0 ? 'No matching land parcels' : `${count} land parcel${count === 1 ? '' : 's'} found`
+function resultText(count) {
+  if (count === 0) {
+    return 'No matching land parcels'
+  }
+  return `${count} land parcel${count === 1 ? '' : 's'} found`
+}
 
 /**
  * @param {URL} url
@@ -31,6 +35,48 @@ function updateUrls(query) {
   if (form) {
     form.action = setSearchParam(new URL(form.action), query).href
   }
+}
+
+/**
+ * Applies the search after a pause in typing, at once on submit or either
+ * clear link, and when Back or Forward restores another query.
+ * @param {{ form: HTMLElement, input: HTMLInputElement, clear: HTMLElement | null }} controls
+ * @param {import('../../../shared/debounce.js').Debounced<[fromHistory?: boolean]>} applyWhenTypingPauses
+ * @param {(fromHistory?: boolean) => void} applyNow
+ */
+function bindSearchEvents({ form, input, clear }, applyWhenTypingPauses, applyNow) {
+  const clearSearch = (/** @type {Event} */ event) => {
+    event.preventDefault()
+    input.value = ''
+    clear?.toggleAttribute('hidden', true)
+    applyNow()
+    input.focus()
+  }
+
+  input.addEventListener('input', () => {
+    clear?.toggleAttribute('hidden', !input.value)
+    applyWhenTypingPauses()
+  })
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    applyNow()
+  })
+  clear?.addEventListener('click', clearSearch)
+  document.getElementById('parcel-search-empty-clear')?.addEventListener('click', clearSearch)
+  // A click on the view toggle or a page link, or Continue, reads the query
+  // from the URL or form action, so a search still waiting for the pause
+  // must be applied first.
+  document.addEventListener('click', applyWhenTypingPauses.flush, true)
+  document.getElementById('parcel-select-form')?.addEventListener('submit', applyWhenTypingPauses.flush, true)
+  // Pagination pushes history entries, each carrying the search it was made with.
+  window.addEventListener('popstate', () => {
+    const query = new URLSearchParams(window.location.search).get(PARCEL_SEARCH_QUERY_PARAM) ?? ''
+    if (query !== input.value.trim()) {
+      input.value = query
+      clear?.toggleAttribute('hidden', !query)
+      applyNow(true)
+    }
+  })
 }
 
 /**
@@ -88,39 +134,7 @@ export function initParcelSearch({ onSearch }) {
     applyWhenTypingPauses.cancel()
     apply(fromHistory)
   }
-
-  const clearSearch = (/** @type {Event} */ event) => {
-    event.preventDefault()
-    input.value = ''
-    clear?.toggleAttribute('hidden', true)
-    applyNow()
-    input.focus()
-  }
-
-  input.addEventListener('input', () => {
-    clear?.toggleAttribute('hidden', !input.value)
-    applyWhenTypingPauses()
-  })
-  form.addEventListener('submit', (event) => {
-    event.preventDefault()
-    applyNow()
-  })
-  clear?.addEventListener('click', clearSearch)
-  document.getElementById('parcel-search-empty-clear')?.addEventListener('click', clearSearch)
-  // A click on the view toggle or a page link, or Continue, reads the query
-  // from the URL or form action, so a search still waiting for the pause
-  // must be applied first.
-  document.addEventListener('click', applyWhenTypingPauses.flush, true)
-  document.getElementById('parcel-select-form')?.addEventListener('submit', applyWhenTypingPauses.flush, true)
-  // Pagination pushes history entries, each carrying the search it was made with.
-  window.addEventListener('popstate', () => {
-    const query = new URLSearchParams(window.location.search).get(PARCEL_SEARCH_QUERY_PARAM) ?? ''
-    if (query !== input.value.trim()) {
-      input.value = query
-      clear?.toggleAttribute('hidden', !query)
-      applyNow(true)
-    }
-  })
+  bindSearchEvents({ form, input, clear }, applyWhenTypingPauses, applyNow)
 
   // The browser can restore a different value than the server rendered.
   clear?.toggleAttribute('hidden', !input.value)
