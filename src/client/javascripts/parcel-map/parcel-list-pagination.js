@@ -1,4 +1,3 @@
-import { formatParcelReference } from '~/src/shared/format-parcel.js'
 import { PARCEL_ROW_SELECTOR, SEARCH_EXCLUDED_ATTRIBUTE } from './config.js'
 
 const PARCEL_PAGE_QUERY_PARAM = 'parcelPage'
@@ -139,21 +138,12 @@ function replaceUrlPage(page) {
 /** @param {number} rowCount @param {number} pageSize */
 const pageCount = (rowCount, pageSize) => Math.max(1, Math.ceil(rowCount / pageSize))
 
-/** @param {HTMLElement} list */
-function updateSelectionSummary(list) {
-  const summary = document.getElementById('carried-parcel-summary')
-  const text = summary?.querySelector('span')
-  if (summary && text) {
-    const references = [...list.querySelectorAll(`${PARCEL_ROW_SELECTOR}[hidden] input:checked`)]
-      .map((input) => formatParcelReference(/** @type {HTMLInputElement} */ (input).value))
-      .join(', ')
-    summary.hidden = !references
-    text.textContent = references
-  }
-}
-
-/** @param {HTMLElement} list @param {HTMLInputElement | undefined} focusedInput */
-export function initParcelListPagination(list, focusedInput) {
+/**
+ * @param {HTMLElement} list
+ * @param {HTMLInputElement | undefined} focusedInput
+ * @param {() => void} onRender - Runs after each page is shown.
+ */
+export function initParcelListPagination(list, focusedInput, onRender) {
   const pagination = document.getElementById('parcel-pagination-links')
   const range = document.getElementById('parcel-range')
   if (!pagination || !range) {
@@ -172,7 +162,6 @@ export function initParcelListPagination(list, focusedInput) {
   const renderControls = createPaginationControls(pagination)
   let page = 1
   let isMap = false
-  const updateSelection = () => updateSelectionSummary(list)
   const updateTitle = () => updatePageTitle(originalTitle, page, lastPage, isMap)
 
   /** @param {number} destination */
@@ -181,14 +170,13 @@ export function initParcelListPagination(list, focusedInput) {
     const first = (page - 1) * pageSize
     const end = Math.min(first + pageSize, rows.length)
     const shown = new Set(rows.slice(first, end))
-    // Excluded rows are hidden too, so a selection they hold shows as carried.
     allRows.forEach((row) => row.toggleAttribute('hidden', !shown.has(row)))
     renderParcelRange(range, first + 1, end, rows.length)
     pagination.hidden = lastPage <= 1
     renderControls(page, lastPage)
     updateFormAction(form, page)
-    updateSelection()
     updateTitle()
+    onRender()
   }
 
   pagination.addEventListener('click', (event) => {
@@ -223,7 +211,6 @@ export function initParcelListPagination(list, focusedInput) {
   renderPage(initialPage)
 
   return {
-    updateSelection,
     setMap(/** @type {boolean} */ active) {
       if (active !== isMap) {
         replaceUrlPage(active ? null : page)

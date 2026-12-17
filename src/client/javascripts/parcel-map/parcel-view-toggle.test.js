@@ -613,7 +613,7 @@ describe('parcel map and list views', () => {
     expect(radio(PARCEL_A).closest('.parcel-list-item').hidden).toBe(true)
     expect(submittedIds()).toEqual([PARCEL_A])
     expect(document.title).toContain('(page 2 of 2)')
-    expect(document.querySelector('#carried-parcel-summary').textContent).toContain('SO3757 3184')
+    expect(document.querySelector('#hidden-parcel-selection').textContent).toContain('SO3757 3184')
 
     const historyLength = window.history.length
     clickToggle()

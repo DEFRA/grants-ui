@@ -183,6 +183,17 @@
                   >
                 </p>
               </div>
+              {# Outside #parcel-views, which a search with no matches hides.
+                 parcel-view-toggle.js also counts parcels on other pages of the list. #}
+              {% set hiddenSelection = [] %}
+              {% for parcel in parcels %}
+                {% if parcel.excluded and parcel.id in (selectedParcelIds or []) %}
+                  {% set hiddenSelection = (hiddenSelection.push(parcel.reference), hiddenSelection) %}
+                {% endif %}
+              {% endfor %}
+              <p class="govuk-body" id="hidden-parcel-selection" {% if not hiddenSelection.length %}hidden{% endif %}>
+                Selected but not shown: <span>{{ hiddenSelection | join(", ") }}</span>
+              </p>
               <div class="govuk-form-group {% if errors and errors.length %}govuk-form-group--error{% endif %}">
                 {% if errors %}
                   {% set errorDescribedByIds = [] %}

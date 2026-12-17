@@ -52,7 +52,6 @@
   {% endif %}
   {% if parcelPagination %}
     <input type="hidden" name="parcelView" value="list" />
-    <p class="govuk-body" id="carried-parcel-summary" hidden>Selected on other pages: <span></span></p>
   {% endif %}
   {% set controlClass = "govuk-checkboxes" if multiSelect else "govuk-radios" %}
   <div class="{{ controlClass }}">

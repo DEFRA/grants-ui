@@ -193,6 +193,31 @@ describe('map-select-parcel.html', () => {
       expect($('.parcel-list-item').attr('data-search-excluded')).toBeDefined()
       expect(normalise($('#parcel-map-total-count').text())).toBe('1')
     })
+
+    it('lists selected parcels the search hides outside the hidden views', () => {
+      const $ = renderPage({
+        parcels: [
+          { id: 'SD6351-8781', reference: 'SD6351 8781', area: '1 ha', excluded: true },
+          { id: 'SO3757-3184', reference: 'SO3757 3184', area: '1 ha', excluded: true },
+          { id: 'SO3757-3185', reference: 'SO3757 3185', area: '1 ha', excluded: true }
+        ],
+        selectedParcelIds: ['SO3757-3185', 'SD6351-8781'],
+        parcelRange: { first: 0, last: 0, total: 0 },
+        parcelSearch: { ...parcelSearch, query: 'INVALID999', noMatches: true }
+      })
+      const summary = $('#hidden-parcel-selection')
+      expect(summary.attr('hidden')).toBeUndefined()
+      expect(summary.closest('#parcel-views')).toHaveLength(0)
+      expect(normalise(summary.text())).toBe('Selected but not shown: SD6351 8781, SO3757 3185')
+    })
+
+    it('hides the selection summary when every selected parcel is shown', () => {
+      const $ = renderPage({
+        parcels: [{ id: 'SO3757-3184', reference: 'SO3757 3184', area: '1 ha' }],
+        selectedParcelIds: ['SO3757-3184']
+      })
+      expect($('#hidden-parcel-selection').attr('hidden')).toBeDefined()
+    })
   })
 
   it('shows the range and hides pagination on a single page', () => {

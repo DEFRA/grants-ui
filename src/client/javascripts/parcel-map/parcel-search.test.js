@@ -2,7 +2,7 @@
 // @ts-nocheck
 import { initParcelSelectPage } from './parcel-select-page.js'
 import { PARCEL_VIEW_STORAGE_KEY, PARCEL_SELECTION_STORAGE_KEY } from './parcel-view-toggle.js'
-import { EVENT_READY, PARCEL_SEARCH_DEBOUNCE_MS } from './config.js'
+import { EVENT_READY, EVENT_SELECTION, PARCEL_SEARCH_DEBOUNCE_MS } from './config.js'
 import { createPageRenderer } from '~/src/server/common/test-helpers/component-helpers.js'
 
 const PARCEL_IDS = ['SD6351-8781', 'SO3757-3184', 'SO3757-3185']
@@ -183,6 +183,49 @@ describe('land parcel search', () => {
     expect(document.title).not.toContain('(page')
   })
 
+  it('lists ticked parcels the search hides on a single page, including when nothing matches', () => {
+    setup({ multiSelect: true })
+    const tick = (id) => document.querySelector(`input[name="landParcels"][value="${id}"]`).click()
+    tick('SD6351-8781')
+    tick('SO3757-3184')
+    expect(isHidden('hidden-parcel-selection')).toBe(true)
+
+    type('8781')
+    vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
+    expect(text('hidden-parcel-selection')).toBe('Selected but not shown: SO3757 3184')
+
+    type('INVALID999')
+    vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
+    expect(isHidden('parcel-views')).toBe(true)
+    expect(isHidden('hidden-parcel-selection')).toBe(false)
+    expect(text('hidden-parcel-selection')).toBe('Selected but not shown: SD6351 8781, SO3757 3184')
+    expect(new FormData(document.getElementById('parcel-select-form')).getAll('landParcels')).toEqual([
+      'SD6351-8781',
+      'SO3757-3184'
+    ])
+
+    type('')
+    vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
+    expect(isHidden('hidden-parcel-selection')).toBe(true)
+  })
+
+  it('counts only parcels the search hides from the map, and follows map selection changes', () => {
+    window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, 'map')
+    const map = setup({ multiSelect: true, parcelPagination: { pageSize: 1 } })
+    mapReady(map)
+    const selectOnMap = (...ids) =>
+      map.dispatchEvent(new CustomEvent(EVENT_SELECTION, { detail: { selectedParcels: ids.map((id) => ({ id })) } }))
+    selectOnMap('SO3757-3184', 'SO3757-3185')
+    expect(isHidden('hidden-parcel-selection')).toBe(true)
+
+    type('3184')
+    vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
+    expect(text('hidden-parcel-selection')).toBe('Selected but not shown: SO3757 3185')
+
+    selectOnMap('SO3757-3184')
+    expect(isHidden('hidden-parcel-selection')).toBe(true)
+  })
+
   it('lists a selected parcel the search hides with the selections on other pages', () => {
     setup({
       showParcelList: true,
@@ -192,7 +235,7 @@ describe('land parcel search', () => {
     type('so3757')
     vi.advanceTimersByTime(PARCEL_SEARCH_DEBOUNCE_MS)
 
-    expect(text('carried-parcel-summary')).toBe('Selected on other pages: SD6351 8781')
+    expect(text('hidden-parcel-selection')).toBe('Selected but not shown: SD6351 8781')
     expect(new FormData(document.getElementById('parcel-select-form')).getAll('landParcels')).toEqual(['SD6351-8781'])
   })
 

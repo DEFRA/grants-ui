@@ -1,3 +1,5 @@
+import { formatParcelReference } from '~/src/shared/format-parcel.js'
+import { PARCEL_ROW_SELECTOR, SEARCH_EXCLUDED_ATTRIBUTE } from './config.js'
 import { initParcelListPagination, matchingParcelRows, renderParcelRange } from './parcel-list-pagination.js'
 
 export const PARCEL_VIEW_STORAGE_KEY = 'grants-ui-parcel-view'
@@ -116,6 +118,28 @@ function applyParcelViewVisibility(list, map, inputs, isMap) {
   })
 }
 
+/**
+ * Lists the selected parcels out of view: those the search excludes and, in
+ * the list view, those on other pages. Continue still submits them.
+ * @param {HTMLElement} list
+ * @param {boolean} isList
+ */
+function renderHiddenSelection(list, isList) {
+  const summary = document.getElementById('hidden-parcel-selection')
+  const text = summary?.querySelector('span')
+  if (!summary || !text) {
+    return
+  }
+  const excludedRows = `${PARCEL_ROW_SELECTOR}[${SEARCH_EXCLUDED_ATTRIBUTE}]`
+  const hiddenRows = isList ? `${excludedRows}, ${PARCEL_ROW_SELECTOR}[hidden]` : excludedRows
+  const references = [...list.querySelectorAll(hiddenRows)]
+    .map((row) => /** @type {HTMLInputElement | null} */ (row.querySelector('input[name="landParcels"]')))
+    .filter((input) => input?.checked)
+    .map((input) => formatParcelReference(/** @type {HTMLInputElement} */ (input).value))
+  summary.hidden = !references.length
+  text.textContent = references.join(', ')
+}
+
 /** @param {string[]} ids */
 function saveParcelPageSelection(ids) {
   try {
@@ -182,7 +206,8 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
     onListSelection(inputs.filter((input) => input.checked).map((input) => input.value))
   }
   let view = selectionChanged || focusedInput ? 'list' : initialParcelView(list)
-  const pagination = initParcelListPagination(list, focusedInput)
+  const updateHiddenSelection = () => renderHiddenSelection(list, view === 'list')
+  const pagination = initParcelListPagination(list, focusedInput, updateHiddenSelection)
   if (pagination) {
     clearParcelPageSelectionOnSubmit(list)
   }
@@ -190,7 +215,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   /** @param {string[]} ids */
   const syncSelection = (ids) => {
     syncParcelSelection(inputs, panels, ids)
-    pagination?.updateSelection()
+    updateHiddenSelection()
   }
 
   const applyView = () => {
@@ -250,6 +275,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
       } else {
         const count = matchingParcelRows(list).length
         renderParcelRange(document.getElementById('parcel-range'), count ? 1 : 0, count, count)
+        updateHiddenSelection()
       }
     }
   }
