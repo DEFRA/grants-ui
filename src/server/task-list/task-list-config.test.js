@@ -25,9 +25,9 @@ describe('task list configuration', () => {
 
   it('reads task and page rules from legacy task list metadata', () => {
     const legacy = {
-      showAnyOrderHint: false,
-      tasks: { task: { completionOrder: 'any' } },
-      pages: { '/question': { completionOrder: 'any' } }
+      anyOrderHint: false,
+      taskRules: { task: { completionOrder: 'any' } },
+      pageRules: { '/question': { completionOrder: 'any' } }
     }
     const config = getTaskListConfig({ pages: [first], metadata: { tasklist: legacy } })
     expect(config).toBe(legacy)
@@ -37,7 +37,7 @@ describe('task list configuration', () => {
   })
 
   it('lets the first task list override the hint while retaining legacy ordering', () => {
-    const legacy = { tasks: { task: { completionOrder: 'any' } }, showAnyOrderHint: false }
+    const legacy = { taskRules: { task: { completionOrder: 'any' } }, anyOrderHint: false }
     const definition = {
       pages: [first, second],
       metadata: { tasklist: legacy, pageConfig: { '/tasks': { taskList: firstConfig } } }
@@ -54,10 +54,6 @@ describe('task list configuration', () => {
     expect(pageAllowsAnyOrder(config, { path: '/question' })).toBe(false)
     expect(getAnyOrderHint(config)).toBe('Choose a task')
     expect(getAnyOrderHint({ anyOrderHint: ' ' })).toBe('')
-  })
-
-  it('uses the new task group wording when the previous default was configured explicitly', () => {
-    expect(getAnyOrderHint({ anyOrderHint: 'Complete in any order' })).toBe(getAnyOrderHint({}))
   })
 
   it('lets form definitions customise or hide the question hint independently', () => {

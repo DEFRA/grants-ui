@@ -26,7 +26,8 @@ function createJourney(
     pageOrder,
     anyOrderHint,
     pageAnyOrderHint,
-    autoHideCompletionHints
+    autoHideCompletionHints,
+    terminalPlacement
   } = {}
 ) {
   const sections = Array.from({ length: 6 }, (_, index) => ({
@@ -67,6 +68,19 @@ function createJourney(
     components: [component],
     ...(condition && { condition })
   })
+  const terminalPage = (placement, condition) =>
+    terminalPlacement === placement
+      ? [
+          {
+            id: randomUUID(),
+            path: '/terminal',
+            title: 'Cannot continue',
+            controller: 'TerminalPageController',
+            components: [],
+            ...(condition && { condition })
+          }
+        ]
+      : []
   const model = new FormModel(
     {
       name: 'Task rules test',
@@ -102,6 +116,7 @@ function createJourney(
         { id: randomUUID(), path: '/tasks', title: 'Tasks', controller: 'TaskListPageController', components: [] },
         page('include', first, include),
         page('second', second, secondQuestion, conditionalPrerequisite ? taskCondition.id : undefined),
+        ...terminalPage('after-second', taskCondition.id),
         page('more', second),
         {
           ...page('third', third),
@@ -110,6 +125,7 @@ function createJourney(
         },
         page('details', fourth, details),
         page('extra', fourth, question('extra'), pageCondition.id),
+        ...terminalPage('in-conditional-task'),
         page('fifth', fifth),
         page('sixth', sixth),
         { ...page('outside', sixth), section: undefined },
@@ -120,7 +136,8 @@ function createJourney(
           title: 'Declaration',
           controller: 'DeclarationPageController',
           components: []
-        }
+        },
+        ...terminalPage('after-declaration')
       ]
     },
     { basePath: 'grant' },
@@ -146,6 +163,7 @@ function createJourney(
 
   const list = () => buildTaskListData({ serviceUrl: '/grant', page: { def: model.def } }, model, state)
   return {
+    model,
     state: () => state,
     summaryState: (context) => getTaskRelevantState(model, context),
     complete(patch) {
@@ -191,9 +209,49 @@ const taskOrderCopy = 'You can complete these tasks in any order'
 const questionOrderCopy = 'You can answer the available questions in any order'
 const statuses = ({ items }) => items.map(({ status }) => status.tag.text)
 const repeatAnswer = () => [{ third: 'one item', itemId: randomUUID() }]
+const completedTasks = () => ({
+  include: false,
+  second: 'Second',
+  more: 'More',
+  items: repeatAnswer(),
+  fifth: 'Fifth',
+  sixth: 'Sixth',
+  outside: 'Outside'
+})
 const renderTaskList = createPageRenderer(import.meta.url, 'views/task-list-page.html', { pageTitle: 'Tasks' })
 
 describe('task rules with the forms engine', () => {
+  it('links back to the question that routes to a terminal page in a task-only list', async () => {
+    const journey = createJourney(false, { terminalPlacement: 'after-second' })
+    journey.complete({ include: true })
+
+    expect(await journey.visit('second', { second: 'Answered' })).toEqual({ location: '/grant/terminal' })
+    const { items } = journey.list()[0]
+    expect(items[1]).toMatchObject({ status: { tag: { text: 'In progress' } }, href: '/grant/second' })
+    expect(items[2]).toMatchObject({ status: { tag: { text: cannotStart } } })
+    expect((await journey.visit('second')).payload.second).toBe('Answered')
+    expect(await journey.visit('more')).toEqual({ location: '/grant/tasks' })
+  })
+
+  it('lets the engine skip an unsectioned terminal page that belongs to a hidden task', async () => {
+    const journey = createJourney(false, { terminalPlacement: 'in-conditional-task' })
+    journey.complete(completedTasks())
+
+    expect(journey.stats().isComplete).toBe(true)
+    const context = await journey.visit('summary')
+    expect(context.paths).toContain('/summary')
+    expect(context.paths).not.toContain('/terminal')
+  })
+
+  it('does not block Check answers or Declaration for a trailing unconditional terminal page', async () => {
+    const journey = createJourney(false, { terminalPlacement: 'after-declaration' })
+    journey.complete(completedTasks())
+
+    expect(journey.stats().isComplete).toBe(true)
+    expect((await journey.visit('summary')).paths).toContain('/summary')
+    expect((await journey.visit('declaration')).paths).toContain('/declaration')
+  })
+
   it('unlocks a group of tasks after its prerequisites and waits for the whole group before unlocking the next task', async () => {
     const journey = createJourney(false)
     const taskStatuses = () => statuses(journey.list()[0])
@@ -351,6 +409,7 @@ describe('task rules with the forms engine', () => {
       expect(await journey.visit('extra', { extra: 'Stale POST' })).toEqual({ location: '/grant/tasks' })
 
       const after = await journey.visit('outside')
+      expect(after.translator).toBeDefined()
       expect(after.paths).not.toEqual(expect.arrayContaining(['/details', '/extra']))
       expect(after.relevantState).not.toHaveProperty('details')
       expect(after.relevantState).not.toHaveProperty('extra')
@@ -420,7 +479,15 @@ describe('task rules with the forms engine', () => {
     expect(peer.relevantState).not.toHaveProperty('second')
     expect(await journey.visit('more', { more: 'Peer edit' })).toEqual({ location: '/grant/tasks' })
     expect(journey.state().more).toBe('Peer edit')
-    expect((await journey.visit('second')).errors[0].name).toBe('second')
+    const translator = journey.model.createTranslator()
+    const translate = translator.t
+    translator.t = (key, options) =>
+      key === 'errors.optionsMismatch' ? 'Translated selection error' : translate(key, options)
+    const createTranslator = vi.spyOn(journey.model, 'createTranslator').mockReturnValueOnce(translator)
+    const invalidPage = await journey.visit('second')
+    createTranslator.mockRestore()
+    expect(invalidPage.translator).toBe(translator)
+    expect(invalidPage.errors[0]).toMatchObject({ name: 'second', text: 'Translated selection error' })
 
     await journey.visit('second', { second: 'other' })
     expect(statuses(journey.list()[2])).toEqual([completed])

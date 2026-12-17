@@ -1,6 +1,6 @@
 import { getPage } from '@defra/forms-engine-plugin/engine/helpers.js'
 import { evaluateCondition, getTaskListConfig, getTaskRule, hasTaskListRules } from './task-list-config.js'
-import { canAccessTaskPage, getTaskProgress, isTaskListCheckpoint } from './task-list-progress.js'
+import { canAccessTaskPage, getTaskProgress, getTaskSection, isTaskListCheckpoint } from './task-list-progress.js'
 import { resetInvalidEvaluationValues } from './task-list-validation.js'
 import { deferRepeatTaskResume, getRepeatTaskResume } from './task-list-repeat-resume.js'
 
@@ -32,13 +32,13 @@ export function enableTaskListRules(model, taskListPath) {
   model.makeFilteredSchema = (pages) =>
     makeFilteredSchema(skippedPaths ? pages.filter(({ path }) => !skippedPaths.has(path)) : pages)
 
-  Reflect.set(model, 'pageStateIsInvalid', (context, page) => {
+  Reflect.set(model, 'pageStateIsInvalid', (context, page, translator) => {
     if (!skippedPaths?.has(page.path)) {
-      return checkPageState(context, page)
+      return checkPageState(context, page, translator)
     }
 
     const errors = []
-    if (checkPageState({ ...context, errors }, page)) {
+    if (checkPageState({ ...context, errors }, page, translator)) {
       resetInvalidEvaluationValues(page, context.evaluationState, errors)
       for (const { name } of errors) {
         delete context.relevantState[name]
@@ -47,7 +47,7 @@ export function enableTaskListRules(model, taskListPath) {
     return false
   })
 
-  model.getFormContext = (request, state, errors) => {
+  model.getFormContext = (request, state, errors, translator) => {
     if (!conditionsInstalled) {
       installTaskConditions(model, config)
       conditionsInstalled = true
@@ -58,7 +58,7 @@ export function enableTaskListRules(model, taskListPath) {
     const resume = getRepeatTaskResume(model, state)
     const checksAccess = pageDef.section || isTaskListCheckpoint(pageDef)
     if (!checksAccess && !resume) {
-      return getFormContext(request, state, errors)
+      return getFormContext(request, state, errors, translator)
     }
 
     // Check persisted answers before the engine merges the current POST payload.
@@ -75,7 +75,7 @@ export function enableTaskListRules(model, taskListPath) {
     skippedPaths = getSkippedPaths(progress, pageDef, available)
     try {
       const contextRequest = getContextRequest(request, available)
-      const context = getFormContext(contextRequest, contextState, errors)
+      const context = getFormContext(contextRequest, contextState, errors, translator)
       if (!available && !context.isForceAccess) {
         blockedContexts.set(context, currentPage.getHref(taskListPath))
       }
@@ -102,10 +102,11 @@ function shouldDeferRepeatResume(progress, request, resume) {
 }
 
 function installTaskConditions(model, config) {
+  let precedingSection
   for (const page of model.pages) {
-    const section =
-      page.pageDef.section ??
-      (page.pageDef.controller === 'TerminalPageController' ? (page.section?.id ?? page.section?.name) : undefined)
+    const { pageDef } = page
+    const section = getTaskSection(pageDef, precedingSection)
+    precedingSection = pageDef.section ?? precedingSection
     const taskCondition = getTaskRule(config, section)?.condition
     if (taskCondition) {
       const { condition } = page

@@ -195,6 +195,13 @@ pages:
         options:
           required: true
 
+  - title: Task terminal page example
+    id: 15e3f3aa-c8b8-4c68-8e17-096526072d20
+    path: /task-terminal-page
+    controller: TerminalPageController
+    condition: 8399132a-3715-4cd2-90e6-8e0e19c03cbe
+    components: []
+
   - title: Example optional choice
     id: 4340dde5-89cc-4809-910a-86d60d3944d8
     path: /optional-choice-task-page
@@ -485,6 +492,14 @@ conditions:
         operator: is
         type: BooleanValue
         value: false
+  - id: 8399132a-3715-4cd2-90e6-8e0e19c03cbe
+    displayName: exampleTaskExit
+    items:
+      - id: 2ef690bb-8684-44b7-9d74-c4baccb2275f
+        componentId: 0c1f6b5e-a8a1-4b3c-b11e-95fcbf86cd92
+        operator: is
+        type: StringValue
+        value: Ineligible
   - id: 90c6a203-25f7-4ff2-9f18-afc7da612e52
     displayName: conditionalQuestionYes
     items:

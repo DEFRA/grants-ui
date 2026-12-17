@@ -191,7 +191,8 @@ export function buildTaskListData(
     const items = taskList.map((task) => {
       const firstPage = task.pages.find((page) => page.visible)
       const firstIncomplete = task.pages.find((page) => page.completed === false)
-      const destination = task.started && !task.completed ? firstIncomplete : firstPage
+      const exitTrigger = task.pages.find((page) => page.visible && page.exits)
+      const destination = exitTrigger ?? (task.started && !task.completed ? firstIncomplete : firstPage)
       const available = task.available && (!hasRules || canAccessTaskPage(progress, destination.page))
       const status = getStatus(task.completed, task.started, available)
       const href = available ? hrefFor(destination.page) : undefined

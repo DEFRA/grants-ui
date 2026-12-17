@@ -48,9 +48,24 @@ Feature: Task Lists Hiding Questions
         And the page is analyzed for accessibility
         When the user enters the following
             | FIELD                  | VALUE       |
-            | First name             | James       |
+            | First name             | Ineligible  |
             | Middle name (optional) | Joseph      |
             | Last name              | Test-Farmer |
+        And continues
+
+        Then the user should be at URL "task-terminal-page"
+        Given the user navigates to "/example-grant-with-task-list-hide-questions/tasks"
+        Then the user should be at URL "tasks"
+        And should see the following task list without questions
+            | Example task one              | In progress      |
+            | Example task two              | Cannot start yet |
+            | Project delivery               | Cannot start yet |
+            | Example check and submit task | Cannot start yet |
+        When the user selects task "Example task one"
+        Then the user should be at URL "multiple-components-task-page"
+        When the user enters the following
+            | FIELD      | VALUE |
+            | First name | James |
         And continues
 
         # optional-choice-task-page - back out to task list

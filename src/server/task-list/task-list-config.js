@@ -8,12 +8,12 @@ export function getTaskListConfig(definition, taskListPath) {
 }
 
 export function hasTaskListRules(config) {
-  const { showQuestions, tasks, taskRules, pages, pageRules } = config
-  return Boolean(taskRules || tasks || (showQuestions !== false && (pageRules || pages)))
+  const { showQuestions, taskRules, pageRules } = config
+  return Boolean(taskRules || (showQuestions !== false && pageRules))
 }
 
 export function getTaskRule(config, section) {
-  return config.taskRules?.[section] ?? config.tasks?.[section]
+  return config.taskRules?.[section]
 }
 
 export function taskAllowsAnyOrder(config, section) {
@@ -25,26 +25,24 @@ export function pageAllowsAnyOrder(config, pageDef) {
     return false
   }
 
-  const rule = config.pageRules?.[pageDef.path] ?? config.pages?.[pageDef.path]
+  const rule = config.pageRules?.[pageDef.path]
   return (rule?.completionOrder ?? getTaskRule(config, pageDef.section)?.pageCompletionOrder) === 'any'
 }
 
 export function getAnyOrderHint(config) {
-  const { anyOrderHint, showAnyOrderHint } = config
-  const defaultHint = 'You can complete these tasks in any order'
+  const { anyOrderHint } = config
   if (typeof anyOrderHint === 'string') {
-    const hint = anyOrderHint.trim()
-    return hint === 'Complete in any order' ? defaultHint : hint
+    return anyOrderHint.trim()
   }
-  return anyOrderHint === false || showAnyOrderHint === false ? '' : defaultHint
+  return anyOrderHint === false ? '' : 'You can complete these tasks in any order'
 }
 
 export function getPageAnyOrderHint(config) {
-  const { pageAnyOrderHint, anyOrderHint, showAnyOrderHint } = config
+  const { pageAnyOrderHint, anyOrderHint } = config
   if (typeof pageAnyOrderHint === 'string') {
     return pageAnyOrderHint.trim()
   }
-  return pageAnyOrderHint === false || anyOrderHint === false || showAnyOrderHint === false
+  return pageAnyOrderHint === false || anyOrderHint === false
     ? ''
     : 'You can answer the available questions in any order'
 }

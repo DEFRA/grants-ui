@@ -266,11 +266,11 @@ unfinished items in its group are available. The left border hides with the task
 hint.
 Set `anyOrderHint: false` to hide both hints by default. Set `pageAnyOrderHint`
 to a string or `false` to override the question hint independently.
-An explicit `anyOrderHint: 'Complete in any order'` uses the current task group wording.
 
 Page ordering applies only to task pages with `showQuestions: true`. With
 `showQuestions: false`, the task opens at its first visible page or resumes at
-its first incomplete page.
+its first incomplete page. If an answer routes the applicant to a terminal page,
+the task links back to the question so they can change their answer.
 
 #### Conditional tasks
 

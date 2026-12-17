@@ -255,6 +255,10 @@ function isPageVisible(page, section, model, config, evaluationState) {
   )
 }
 
+export function getTaskSection(page, precedingSection) {
+  return page.section ?? (page.controller === 'TerminalPageController' ? precedingSection : undefined)
+}
+
 /**
  * Evaluate conditions in journey order, with the same field values as the engine.
  * A skipped page contributes no answers to conditions further down the journey.
@@ -274,11 +278,10 @@ function getVisiblePages(definition, model, state, config) {
   const invalid = new Set()
   let precedingTaskPage
   for (const page of pages) {
-    const terminal = page.controller === 'TerminalPageController'
-    const section = page.section ?? (terminal ? precedingTaskPage?.section : undefined)
+    const section = getTaskSection(page, precedingTaskPage?.section)
     if (isPageVisible(page, section, model, config, evaluationState)) {
       visible.add(page)
-      if (terminal && precedingTaskPage) {
+      if (page.controller === 'TerminalPageController' && page.condition && precedingTaskPage) {
         exits.add(precedingTaskPage)
       }
       assignPageValues(page, state)
