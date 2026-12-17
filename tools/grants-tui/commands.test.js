@@ -156,7 +156,7 @@ test('a fresh restart process resolves the hostname for a running Tailscale stac
 test('debug keeps the running UI worktree', () => {
   expect(cmdDebug()).toBe(0)
   expect(runCompose).toHaveBeenCalledWith(
-    expect.arrayContaining(['--no-deps', 'grants-ui']),
+    ['-f', 'compose.debug.yml', 'up', '-d', '--no-deps', 'grants-ui'],
     false,
     '/checkouts/running-ui'
   )
