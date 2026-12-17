@@ -162,7 +162,8 @@ function setupAuthRoutes(server) {
     method: ['GET'],
     path: '/auth/sign-in-oidc',
     options: {
-      auth: { strategy: 'defra-id', mode: 'try' }
+      auth: { strategy: 'defra-id', mode: 'try' },
+      ext: { onPreAuth: { method: handleProviderError } }
     },
     handler: handleOidcSignIn
   })
@@ -400,6 +401,32 @@ function redirectAfterSignIn(request, h) {
     authError.from(/** @type {Error} */ (redirectError))
     throw authError
   }
+}
+
+/**
+ * Shows the sign-in error page when Defra ID returns an OAuth error.
+ * Bell handles only `access_denied`. For any other error without a code, Bell
+ * starts a new sign-in and sends the user straight back to Defra ID.
+ * @param {AnyRequest} request
+ * @param {ResponseToolkit} h
+ */
+function handleProviderError(request, h) {
+  const { error, error_description: errorDescription } = request.query
+  if (!error || error === 'access_denied') {
+    return h.continue
+  }
+
+  log(
+    LogCodes.AUTH.SIGN_IN_FAILURE,
+    {
+      userId: UNKNOWN_USER,
+      errorMessage: `Defra ID returned ${error}: ${errorDescription ?? 'no description'}`,
+      step: 'defra_id_callback_error'
+    },
+    request
+  )
+
+  return h.view('sign-in-error').code(statusCodes.serviceUnavailable).takeover()
 }
 
 /**

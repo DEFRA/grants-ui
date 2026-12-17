@@ -10,6 +10,7 @@ import { contentSecurityPolicy } from '~/src/plugins/content-security-policy.js'
 import { YarKeys } from '~/src/server/common/constants/session-keys.js'
 import permissionsPlugin from '~/src/plugins/permissions.js'
 import { fetchBusinessPermissions } from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
+import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 
 vi.mock('~/src/server/common/services/consolidated-view/consolidated-view.service.js', () => ({
   fetchBusinessPermissions: vi.fn()
@@ -527,6 +528,43 @@ describe('auth router - /auth/sign-in-oidc', () => {
       const response = await server.inject({ url: '/auth/sign-in-oidc?state=xyz', headers: { cookie } })
 
       expect(response.headers.location).toBe('/legacy-return-path')
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('shows the sign-in error page, without starting a new sign-in, when Defra ID returns a server error', async () => {
+    const server = await buildServer({ credentials: bellCredentials() })
+    try {
+      const response = await server.inject({
+        url: '/auth/sign-in-oidc?error=server_error&error_description=AADB2C%3a+Sorry%2c+an+error+occurred!%0d%0aCorrelation+ID%3a+abc-123'
+      })
+
+      expect(response.statusCode).toBe(503)
+      expect(response.headers.location).toBeUndefined()
+      expect(response.payload).toContain('Sorry, there is a problem signing you in')
+      expect(response.payload).toContain('There is a technical problem with the Defra account sign in service.')
+      expect(response.payload).not.toContain('AADB2C')
+      expect(log).toHaveBeenCalledWith(
+        LogCodes.AUTH.SIGN_IN_FAILURE,
+        expect.objectContaining({
+          errorMessage: 'Defra ID returned server_error: AADB2C: Sorry, an error occurred!\r\nCorrelation ID: abc-123',
+          step: 'defra_id_callback_error'
+        }),
+        expect.anything()
+      )
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('leaves access_denied to the authentication strategy', async () => {
+    const server = await buildServer({ authenticated: false })
+    try {
+      const response = await server.inject({ url: '/auth/sign-in-oidc?error=access_denied' })
+
+      expect(response.statusCode).toBe(401)
+      expect(response.payload).toContain('You are not able to complete this grant application')
     } finally {
       await server.stop()
     }
