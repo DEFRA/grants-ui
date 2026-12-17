@@ -820,6 +820,7 @@ describe('parcel map and list views', () => {
     radio(PARCEL_B).click()
     expect(submittedIds()).toEqual([PARCEL_A, PARCEL_B])
     expect(document.getElementById('parcel-selection-count').textContent).toBe('2 selected (24.6912 ha total)')
+    expect(document.getElementById('carried-parcel-summary')).toBeNull()
 
     window.history.replaceState(null, '', '/?parcelPage=1')
     window.dispatchEvent(new window.PopStateEvent('popstate'))

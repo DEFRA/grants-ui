@@ -52,7 +52,9 @@
   {% endif %}
   {% if parcelPagination %}
     <input type="hidden" name="parcelView" value="list" />
-    <p class="govuk-body" id="carried-parcel-summary" hidden>Selected on other pages: <span></span></p>
+    {% if not multiSelect %}
+      <p class="govuk-body" id="carried-parcel-summary" hidden>Selected on other pages: <span></span></p>
+    {% endif %}
   {% endif %}
   {% set controlClass = "govuk-checkboxes" if multiSelect else "govuk-radios" %}
   {% set groupClass = "govuk-checkboxes govuk-checkboxes--small" if multiSelect else controlClass %}
