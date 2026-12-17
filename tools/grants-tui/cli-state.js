@@ -28,6 +28,8 @@ export const STATE_VERSION = 1
  * @property {string[]} [tailscaleShareIds]  
  * @property {InspectorSelection} [stateInspector]  
  * @property {boolean} [localFormDefs]  
+ * @property {boolean} [alwaysCopyEnv]  Copy the linked checkout's `.env` into picked worktrees without asking
+ * @property {string | null} [pendingSwitchRoot]  Worktree a TUI switch started on and has not finished; cleared by `down` and a successful `up` or `grants-ui` restart
  */
 
 /** @returns {CliState} */
@@ -71,6 +73,8 @@ function normaliseState(raw) {
   if ('tailscaleShareIds' in state && !Array.isArray(state.tailscaleShareIds)) delete state.tailscaleShareIds
   if ('stateInspector' in state && !isPlainObject(state.stateInspector)) delete state.stateInspector
   if ('localFormDefs' in state && typeof state.localFormDefs !== 'boolean') delete state.localFormDefs
+  if ('alwaysCopyEnv' in state && typeof state.alwaysCopyEnv !== 'boolean') delete state.alwaysCopyEnv
+  if ('pendingSwitchRoot' in state && typeof state.pendingSwitchRoot !== 'string') delete state.pendingSwitchRoot
   normaliseFormDefSelections(state)
   return /** @type {CliState} */ (state)
 }
@@ -93,9 +97,28 @@ function writeState(patch) {
   }
 }
 
+/** @returns {boolean} whether the preference was saved; a failed write is not fatal */
+export function saveAlwaysCopyEnv() {
+  try {
+    writeState({ alwaysCopyEnv: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** @param {string | null} root */
 export function savePublishedBrokerRoot(root) {
   writeState({ publishedBrokerRoot: root })
+}
+
+/** @param {string | null} root */
+export function savePendingSwitchRoot(root) {
+  try {
+    writeState({ pendingSwitchRoot: root })
+  } catch {
+    // Non-fatal: without it, a switch that left grants-ui stopped is retried by `up`.
+  }
 }
 
 export function saveState(addons, scale, localServices = [], localFormDefSelections = []) {
