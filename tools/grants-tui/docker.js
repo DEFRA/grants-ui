@@ -118,6 +118,11 @@ export function tailscaleComposeArgs(runningFiles, enabled, localServices = []) 
   return files.flatMap((f) => ['-f', f])
 }
 
+/**
+ * Compose always runs from the linked checkout and reads its `.env`, whichever
+ * worktree grants-ui builds from: a live switch recreates only grants-ui and the
+ * broker, so the project name and shared credentials must not change with it.
+ */
 export function runCompose(args, dryRun = false, buildRoot = ROOT) {
   const fullArgs = ['compose', ...args]
   const displayArgs = fullArgs.map((a) => {

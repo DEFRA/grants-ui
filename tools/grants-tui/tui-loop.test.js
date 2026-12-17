@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,41 +12,76 @@ import {
   handleTailscaleCommand,
   handleTailscaleSharesCommand,
   handleToolsCommand,
+  offerEnvCopy,
   pickWorktree,
-  refreshRuntimeStatus
+  refreshRuntimeStatus,
+  switchRunningWorktree,
+  worktreePickStatus
 } from './tui-loop.js'
 import { getGasGrant, listGasApplications, updateGasApplication } from './gas-state.js'
 import { journeySteps, listJourneys, loadJourneyMetadata } from './journey.js'
-import { YELLOW } from './constants.js'
-import { promptText, radioMenu, setRuntimeStatusLine, toggleMenu } from './tui.js'
-import { getRunningComposeFiles, getRunningAppBaseUrl, getRunningServices, getUiBuildRoot } from './docker.js'
+import { RESET_COLOR, YELLOW } from './constants.js'
+import { promptText, radioMenu, setRuntimeStatusLine, toggleMenu, truncateVisible } from './tui.js'
+import {
+  getBrokerBuildRoot,
+  getRunningComposeFiles,
+  getRunningAppBaseUrl,
+  getRunningServices,
+  getUiBuildRoot
+} from './docker.js'
+import { emptyState, loadState, saveAlwaysCopyEnv, savePendingSwitchRoot } from './cli-state.js'
+import { canCopyEnv, copyEnv } from './worktrees.js'
 import { getGasStatus } from './gas.js'
-import { getLastRun, runInteractiveAction, setActionMenu } from './actions.js'
+import { actionStatus, getLastRun, runInteractiveAction, setActionMenu } from './actions.js'
 import { viewOutput } from './output.js'
 import { inspectState } from './state-inspector.js'
 import { getTailscaleSharingPolicyStatus } from './tailscale-policy.js'
 
 vi.mock('./worktrees.js', () => ({
+  canCopyEnv: vi.fn(() => false),
+  copyEnv: vi.fn(),
   listWorktrees: () => [
     { path: '/first', label: 'main' },
     { path: '/second', label: 'feature' }
   ]
 }))
 
-vi.mock('./tui.js', () => ({
-  promptText: vi.fn(),
-  radioMenu: vi.fn(),
-  toggleMenu: vi.fn(),
-  setRuntimeStatusLine: vi.fn()
-}))
-vi.mock('./docker.js', async (importOriginal) => ({
-  ...(await importOriginal()),
-  getRunningComposeFiles: vi.fn(),
-  getRunningServices: vi.fn(),
-  getRunningAppBaseUrl: vi.fn(() => 'https://test.example.ts.net'),
-  getUiBuildRoot: vi.fn(),
-  journeyBaseUrl: vi.fn(() => 'http://localhost:3000')
-}))
+vi.mock('./tui.js', async (importOriginal) => {
+  /** @type {typeof import('./tui.js')} */
+  const { statusLineWidth, truncateVisible, visibleLen } = await importOriginal()
+  return {
+    promptText: vi.fn(),
+    radioMenu: vi.fn(),
+    toggleMenu: vi.fn(),
+    setRuntimeStatusLine: vi.fn(),
+    statusLineWidth,
+    truncateVisible,
+    visibleLen
+  }
+})
+vi.mock('./cli-state.js', async (importOriginal) => {
+  /** @type {typeof import('./cli-state.js')} */
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    loadState: vi.fn(actual.loadState),
+    saveAlwaysCopyEnv: vi.fn(() => true),
+    savePendingSwitchRoot: vi.fn()
+  }
+})
+vi.mock('./docker.js', async (importOriginal) => {
+  /** @type {typeof import('./docker.js')} */
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    getBrokerBuildRoot: vi.fn(actual.getBrokerBuildRoot),
+    getRunningComposeFiles: vi.fn(),
+    getRunningServices: vi.fn(),
+    getRunningAppBaseUrl: vi.fn(() => 'https://test.example.ts.net'),
+    getUiBuildRoot: vi.fn(),
+    journeyBaseUrl: vi.fn(() => 'http://localhost:3000')
+  }
+})
 vi.mock('./gas.js', async (importOriginal) => ({ ...(await importOriginal()), getGasStatus: vi.fn() }))
 vi.mock('./actions.js', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -243,8 +278,248 @@ test.each([false, true])('can pick a build worktree with containersRunning=%s', 
     expect.any(String),
     expect.objectContaining({ initialKey: '/first' })
   )
-  expect(await pickWorktree('/second')).toBe('/second')
+  expect(await pickWorktree('/second')).toBeNull()
+})
+
+/**
+ * @param {{ ui: string | null, broker?: string, published?: string | null, pending?: string }} roots
+ */
+function mockStackRoots({ ui, broker = '/second', published = '/second', pending }) {
+  vi.mocked(getUiBuildRoot).mockReturnValue(ui)
+  vi.mocked(getBrokerBuildRoot).mockReturnValue(broker)
+  vi.mocked(loadState).mockReturnValue({
+    ...emptyState(),
+    publishedBrokerRoot: published,
+    ...(pending && { pendingSwitchRoot: pending })
+  })
+  onTestFinished(() => {
+    vi.mocked(getBrokerBuildRoot).mockReset()
+    vi.mocked(loadState).mockReset()
+  })
+}
+
+test.each([
+  ['runs from another worktree', { ui: '/first', broker: '/first', published: '/first' }, false],
+  ['runs from another worktree in a dry run', { ui: '/first', broker: '/first', published: '/first' }, true],
+  ['runs from it but the broker does not', { ui: '/second', broker: '/first' }, false],
+  ['runs from it but its config was never published', { ui: '/second', published: null }, false],
+  ['stopped during a switch to it while the backend kept running', { ui: null, pending: '/second' }, false],
+  ['stopped during a switch elsewhere while the backend kept running', { ui: null, pending: '/first' }, false]
+])('picking a worktree rebuilds the UI from it when the UI %s', async (_, roots, dryRun) => {
+  mockStackRoots(roots)
+  if (roots.ui === null) {
+    vi.mocked(getRunningServices).mockReturnValueOnce(['grants-ui-backend'])
+  }
+  await switchRunningWorktree(dryRun, '/second')
+  expect(getUiBuildRoot).toHaveBeenCalledWith({ runningOnly: true, fallback: null })
+  expect(runInteractiveAction).toHaveBeenCalledWith(
+    'restart',
+    [['grants-ui'], dryRun, '/second'],
+    'Switching grants-ui to second'
+  )
+  if (dryRun) {
+    expect(savePendingSwitchRoot).not.toHaveBeenCalled()
+  }
+})
+
+test.each([
+  ['the stack has fully switched to it', { ui: '/second' }, false, false],
+  ['the UI label spells the same path differently', { ui: '/first/../second/' }, false, false],
+  ['the UI is not running and no switch is unfinished', { ui: null }, false, false],
+  ['the stack has switched but the pending marker remains', { ui: '/second', pending: '/first' }, false, true],
+  ['the backend has stopped with a pending switch', { ui: null, pending: '/second' }, false, true],
+  ['a dry run encounters a stale marker after a completed switch', { ui: '/second', pending: '/second' }, true, false],
+  ['a dry run encounters a pending switch with the backend stopped', { ui: null, pending: '/second' }, true, false]
+])('picking a worktree leaves the stack alone when %s', async (_, roots, dryRun, clearsPending) => {
+  mockStackRoots(roots)
+  await switchRunningWorktree(dryRun, '/second')
   expect(runInteractiveAction).not.toHaveBeenCalled()
+  expect(vi.mocked(savePendingSwitchRoot).mock.calls).toEqual(clearsPending ? [[null]] : [])
+})
+
+test.each([0, 1])('the TUI records the pending worktree before a restart that exits %i', async (status) => {
+  mockStackRoots({ ui: '/first', broker: '/first', published: '/first' })
+  vi.mocked(runInteractiveAction).mockResolvedValueOnce(status)
+  await switchRunningWorktree(false, '/second')
+  expect(vi.mocked(savePendingSwitchRoot).mock.calls).toEqual([['/second']])
+  expect(vi.mocked(savePendingSwitchRoot).mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(runInteractiveAction).mock.invocationCallOrder[0]
+  )
+})
+
+test.each([
+  ['yes', true, false],
+  ['always', true, true],
+  ['no', false, false]
+])('picking %s when offered the .env copies it=%s and remembers it=%s', async (choice, copies, remembers) => {
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce(emptyState())
+  vi.mocked(radioMenu).mockResolvedValueOnce(choice)
+  expect(await offerEnvCopy(false, '/second')).toEqual({ status: '', brief: '' })
+  expect(radioMenu).toHaveBeenCalledWith(expect.any(Array), 'Copy your .env into second?', expect.any(Object))
+  expect(copyEnv).toHaveBeenCalledTimes(copies ? 1 : 0)
+  expect(saveAlwaysCopyEnv).toHaveBeenCalledTimes(remembers ? 1 : 0)
+})
+
+test('escaping the .env prompt cancels the worktree pick rather than declining the copy', async () => {
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce(emptyState())
+  vi.mocked(radioMenu).mockResolvedValueOnce('__quit__')
+
+  expect(await offerEnvCopy(false, '/second')).toBeNull()
+  expect(copyEnv).not.toHaveBeenCalled()
+  expect(runInteractiveAction).not.toHaveBeenCalled()
+})
+
+test('a failed always preference save warns after copying the .env', async () => {
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce(emptyState())
+  vi.mocked(radioMenu).mockResolvedValueOnce('always')
+  vi.mocked(saveAlwaysCopyEnv).mockReturnValueOnce(false)
+
+  expect(await offerEnvCopy(false, '/second')).toEqual({
+    status: `${YELLOW}⚠${RESET_COLOR}  Copied .env; could not save always`,
+    brief: `${YELLOW}⚠${RESET_COLOR}  always not saved`
+  })
+  expect(copyEnv).toHaveBeenCalledWith('/second')
+  expect(vi.mocked(copyEnv).mock.invocationCallOrder[0]).toBeLessThan(
+    vi.mocked(saveAlwaysCopyEnv).mock.invocationCallOrder[0]
+  )
+})
+
+test('an always choice copies the .env without asking again', async () => {
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce({ ...emptyState(), alwaysCopyEnv: true })
+  await offerEnvCopy(false, '/second')
+  expect(radioMenu).not.toHaveBeenCalled()
+  expect(copyEnv).toHaveBeenCalledWith('/second')
+})
+
+test.each([
+  ['in a dry run', true],
+  ['when the worktree has a .env or the checkout has none', false]
+])('the .env is neither offered nor copied %s', async (_, dryRun) => {
+  vi.mocked(canCopyEnv).mockReturnValue(dryRun)
+  onTestFinished(() => {
+    vi.mocked(canCopyEnv).mockReturnValue(false)
+  })
+  expect(await offerEnvCopy(dryRun, '/second')).toEqual({ status: '', brief: '' })
+  expect(radioMenu).not.toHaveBeenCalled()
+  expect(copyEnv).not.toHaveBeenCalled()
+})
+
+const copyFailure = Object.assign(
+  new Error(
+    "EACCES: permission denied, copyfile '/home/developer/dev/defra/grants-ui/.env' -> '/home/developer/dev/defra/worktrees/TGC-1981-tui-worktree-switch/.env'"
+  ),
+  { code: 'EACCES' }
+)
+
+/** @param {Error} [error] */
+async function failedEnvCopy(error = copyFailure) {
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce(emptyState())
+  vi.mocked(radioMenu).mockResolvedValueOnce('always')
+  vi.mocked(copyEnv).mockImplementationOnce(() => {
+    throw error
+  })
+  const notice = await offerEnvCopy(false, '/TGC-1981-tui-worktree-switch')
+  if (notice === null) {
+    throw new Error('Expected an .env copy failure, not cancellation')
+  }
+  return notice
+}
+
+test('a failed .env copy reports its error code and does not save the always preference', async () => {
+  const { status, brief } = await failedEnvCopy()
+  expect(stripVTControlCharacters(status)).toBe('✖  Could not copy .env (EACCES)')
+  expect(stripVTControlCharacters(brief)).toBe('✖  .env (EACCES)')
+  expect(saveAlwaysCopyEnv).not.toHaveBeenCalled()
+})
+
+test('the worktree status shows only the .env status when no switch ran', () => {
+  const previousRun = { code: 0, label: 'Previous action', logPath: '/tmp/previous.log' }
+  vi.mocked(getLastRun).mockReturnValueOnce(previousRun)
+
+  expect(worktreePickStatus({ status: 'Could not copy .env', brief: '.env' }, previousRun)).toBe('Could not copy .env')
+})
+
+test('the worktree status shows the action status alone when there is no .env warning', () => {
+  const completed = { code: 0, label: 'Switching grants-ui', logPath: '/tmp/switch.log' }
+  vi.mocked(getLastRun).mockReturnValueOnce(completed)
+
+  expect(worktreePickStatus({ status: '', brief: '' }, null)).toBe(actionStatus(completed))
+})
+
+test('the worktree status reports when the switch could not start', () => {
+  vi.mocked(getLastRun).mockReturnValueOnce({
+    code: 1,
+    label: 'Switching grants-ui',
+    logPath: null,
+    error: 'permission denied'
+  })
+
+  expect(stripVTControlCharacters(worktreePickStatus({ status: '', brief: '' }, null))).toBe(
+    '✖  Could not run action: permission denied'
+  )
+})
+
+const switchOutcomes = /** @type {const} */ ([
+  [0, 'completed'],
+  [1, 'failed (exit 1)'],
+  [130, 'cancelled (exit 130)']
+])
+
+/**
+ * The status line as the main menu shows it: indented two columns and truncated to columns - 1.
+ * @param {number} columns
+ * @param {import('./tui-loop.js').EnvNotice} notice
+ * @param {number} code
+ */
+function shownPickStatus(columns, notice, code) {
+  const previous = process.stdout.columns
+  process.stdout.columns = columns
+  onTestFinished(() => {
+    process.stdout.columns = previous
+  })
+  vi.mocked(getLastRun).mockReturnValueOnce({
+    code,
+    signal: null,
+    cancelled: code === 130,
+    label: 'Switching grants-ui to TGC-1981-tui-worktree-switch',
+    logPath: '/tmp/switch.log'
+  })
+  return stripVTControlCharacters(truncateVisible(`  ${worktreePickStatus(notice, null)}`, columns - 1))
+}
+
+test.each(
+  [80, 72, 64].flatMap((columns) =>
+    switchOutcomes.map(([code, outcome]) => /** @type {[number, number, string]} */ ([columns, code, outcome]))
+  )
+)('a %i-column status line keeps a failed .env copy and a switch that exited %i', async (columns, code, outcome) => {
+  const shown = shownPickStatus(columns, await failedEnvCopy(), code)
+  expect(shown).toMatch(/✖ {2}(Could not copy )?\.env \(EACCES\)/)
+  expect(shown).toContain(outcome)
+  expect(shown).toContain('l → output')
+})
+
+test.each([
+  [80, 0, 'Could not copy .env (EACCES)'],
+  [64, 1, '.env (EACCES)']
+])('a %i-column line after a switch that exited %i names the copy failure as "%s"', async (columns, code, text) => {
+  expect(shownPickStatus(columns, await failedEnvCopy(), code)).toContain(`✖  ${text}  │`)
+})
+
+test('a CJK error message and a failed preference save keep the switch outcome at 64 columns', async () => {
+  expect(shownPickStatus(64, await failedEnvCopy(new Error('権限外')), 130)).toMatch(
+    /\.env \(権限外\).*cancelled \(exit 130\) {2}l → output/
+  )
+  vi.mocked(canCopyEnv).mockReturnValueOnce(true)
+  vi.mocked(loadState).mockReturnValueOnce(emptyState())
+  vi.mocked(radioMenu).mockResolvedValueOnce('always')
+  vi.mocked(saveAlwaysCopyEnv).mockReturnValueOnce(false)
+  const notice = /** @type {import('./tui-loop.js').EnvNotice} */ (await offerEnvCopy(false, '/second'))
+  expect(shownPickStatus(64, notice, 130)).toMatch(/⚠ {2}always not saved .*cancelled \(exit 130\) {2}l → output/)
 })
 
 test('example refresh is available only while containers are running', () => {
