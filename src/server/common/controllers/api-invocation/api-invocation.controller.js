@@ -1,5 +1,6 @@
 import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/QuestionPageController.js'
 import { withDerivedState } from '~/src/server/common/helpers/state/with-derived-state.js'
+import { withConditionalRedirects } from '~/src/server/common/helpers/with-conditional-redirects.js'
 import {
   mappedStatePaths,
   validateApiInvocationConfig
@@ -11,9 +12,12 @@ import { callConfiguredApi } from '~/src/server/common/services/api-invocation/a
  * block, saves the mapped response as derived answers and renders them.
  * Freshness compares `derivedState.calculationInputs`, which defaults to the state
  * paths mapped in `query` and `body`, so Check answers never calls the API itself.
+ * Optional `config.conditionalRedirects` choose the next page from the saved response.
  * See docs/DERIVED-STATE-PAGES.md.
  */
-export default class ApiInvocationController extends withDerivedState(QuestionPageController) {
+export default class ApiInvocationController extends withConditionalRedirects(
+  withDerivedState(QuestionPageController)
+) {
   /**
    * Validates the apiInvocation config at form load, after the derived-state contract,
    * and defaults the freshness inputs to the state paths the request reads.

@@ -30,7 +30,7 @@ export function findPageByPath(pages, path) {
  * @param {AdditionalSectionItem} item
  * @param {unknown} value
  */
-function formatItemValue(item, value) {
+export function formatItemValue(item, value) {
   if (item.stateValue === 'totalPayment' && typeof value === 'string') {
     return formatSavedPayment(value)
   }

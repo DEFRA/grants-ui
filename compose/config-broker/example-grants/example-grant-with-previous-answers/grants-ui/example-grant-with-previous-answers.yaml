@@ -1,0 +1,290 @@
+engine: V2
+name: Example grant with previous answers
+metadata:
+  id: b8202f66-f6f4-4bde-a628-9a6303c66bb2
+  surveyLabel: Example grant with previous answers
+  enabledInProd: false
+  referenceNumberPrefix: EGPA
+  grantRedirectRules:
+    excludedPaths: ['print-submitted-application', 'not-eligible']
+  permissions:
+    enforce: false
+pages:
+  - title: Apply for Example Grant with Previous Answers
+    path: /start
+    controller: StartPageController
+    id: 2637bdc9-7af1-43ba-95d3-11078d223c50
+    components:
+      - name: startInfo
+        id: e0ffae4a-6012-40b5-a0f9-c4e6125bc651
+        type: Html
+        content: |
+          <p class="govuk-body">This example grant shows a <code>CheckPreviousAnswersPageController</code> page. It reviews answers that were prepopulated into the application state, before the user continues.</p>
+          <p class="govuk-body">Prepopulate the state first. Example state:</p>
+          <pre class="govuk-body-s">{
+            "projectType": "EXTENSION",
+            "numberOfAnimals": 120,
+            "buildings": [
+              { "itemId": "6f1c2a3e-4b5d-4c6e-8f70-819203a4b5c6", "buildingName": "North barn", "buildingSize": 450 },
+              { "itemId": "7a2d3b4f-5c6e-4d7f-9081-92a3b4c5d6e7", "buildingName": "Calf shed", "buildingSize": 120 }
+            ],
+            "additionalAnswers": {
+              "businessName": "Example Farm Ltd",
+              "previousApplicationReference": "EGPA-123-456",
+              "previousGrantAmount": 25000,
+              "previousPayments": [
+                { "year": "2024", "amount": 12500, "description": "First instalment" },
+                { "year": "2025", "amount": 12500, "description": "Final instalment" }
+              ]
+            }
+          }</pre>
+          <p class="govuk-body">Choosing <strong>New building</strong> as the project type makes the eligibility API return <code>NOT_ELIGIBLE</code>, which redirects to the not eligible page.</p>
+
+  # Shows the configured answers. Editable answers (field, repeater) get change links with a
+  # returnUrl back to this page. On every GET and POST, stale derivedStatePages are refreshed
+  # (here: /eligibility-check calls the eligibility API when projectType or numberOfAnimals
+  # changed), then that page's conditionalRedirects may send the user elsewhere.
+  # Continue skips the change and API pages placed straight after this page.
+  # The declaration must be ticked to continue; later pages redirect here until it is.
+  # checkAnswersSummary replaces these answers on the check your answers page.
+  - title: Check your previous answers
+    path: /check-previous-answers
+    controller: CheckPreviousAnswersPageController
+    id: 123d25f3-39bb-4c68-adb8-76f683724f7c
+    config:
+      derivedStatePages:
+        - /eligibility-check
+      declaration:
+        stateKey: previousAnswersConfirmed
+        heading: Declaration
+        text: You must tell us if any of these answers are no longer correct.
+        label: I confirm these answers are correct
+        errorMessage: Confirm that these answers are correct
+      checkAnswersSummary:
+        title: Previous answers
+        items:
+          - title: Previous application reference
+            stateValue: additionalAnswers.previousApplicationReference
+          - title: Previous answers
+            text: Confirmed
+          - title: Eligibility
+            stateValue: additionalAnswers.eligibilityStatus
+      previousAnswers:
+        - title: Your business
+          items:
+            - title: Business name
+              stateValue: additionalAnswers.businessName
+            - title: Previous application reference
+              stateValue: additionalAnswers.previousApplicationReference
+            - title: Previous grant amount
+              stateValue: additionalAnswers.previousGrantAmount
+              format: currency:gbp
+        - title: Your project
+          items:
+            - field: projectType
+            - field: numberOfAnimals
+              title: Animals housed
+            - title: Eligibility
+              stateValue: additionalAnswers.eligibilityStatus
+        - title: Buildings
+          items:
+            - repeater: /buildings
+        - title: Previous payments
+          items:
+            - title: Payment
+              stateValue: additionalAnswers.previousPayments
+              fields:
+                - title: Year
+                  key: year
+                - title: Amount
+                  key: amount
+                  format: currency:gbp
+                - title: Description
+                  key: description
+    components:
+      - name: checkPreviousAnswersInfo
+        id: 549277fb-b5d1-47c5-a083-c51afd95e7c6
+        type: Html
+        content: |
+          <p class="govuk-body">These answers come from your previous application. Check they are still correct before you continue.</p>
+
+  # Change pages: reachable through the engine's page walk because they follow the check
+  # previous answers page, and skipped by its Continue button.
+  - title: What type of project is it?
+    path: /project-type
+    id: 2e7b90ec-98ac-4eec-85f8-e0e11a0c29eb
+    components:
+      - name: projectType
+        id: 21575fe4-9846-4f40-be11-0a01bcf5ebb6
+        title: What type of project is it?
+        type: RadiosField
+        list: 7eec43b7-a18e-421b-a382-a471223b5356
+        options:
+          required: true
+        shortDescription: Project type
+
+  - title: How many animals will the buildings house?
+    path: /number-of-animals
+    id: c108b9de-ca52-4efd-83f5-3250ef53ede9
+    components:
+      - name: numberOfAnimals
+        id: 74990680-957c-4474-bcbe-1708eb5c4d1a
+        title: How many animals will the buildings house?
+        type: NumberField
+        options:
+          required: true
+          classes: govuk-!-width-one-third
+        schema:
+          min: 1
+          max: 100000
+        shortDescription: Number of animals
+
+  - title: Buildings
+    path: /buildings
+    controller: RepeatPageController
+    id: f1f386dd-32a8-4dee-ae22-7945c7633ca5
+    repeat:
+      options:
+        name: buildings
+        title: Building
+      schema:
+        min: 1
+        max: 10
+    components:
+      - name: buildingName
+        id: 62cf4219-a0f5-45e6-8a36-5b83e75f6a29
+        title: Building name
+        type: TextField
+        options:
+          required: true
+        schema:
+          max: 100
+        shortDescription: Building name
+      - name: buildingSize
+        id: 9a59227f-e1ef-4497-9aa4-1edddc14b94f
+        title: Floor area
+        type: NumberField
+        options:
+          required: true
+          suffix: square metres
+          classes: govuk-!-width-one-third
+        schema:
+          min: 1
+          max: 100000
+        shortDescription: Floor area (square metres)
+
+  # The existing API invocation block. requiresAcknowledgement: false lets the check previous
+  # answers page refresh it without a visit; it calls the API only when the mapped inputs
+  # changed. conditionalRedirects is the separate redirect block: the first matching rule
+  # becomes this page's next path, and the check previous answers page applies it after a refresh.
+  - title: Eligibility check
+    path: /eligibility-check
+    controller: ApiInvocationController
+    id: 9edafde5-0702-419f-8f81-3dee3f48b0cb
+    config:
+      derivedState:
+        stateKeys: [eligibilityStatus]
+        requiresAcknowledgement: false
+      apiInvocation:
+        method: GET
+        service:
+          cdpService: grants-scoring-api
+        path: /example-grant-with-previous-answers/eligibility
+        auth:
+          strategy: aws-sts
+          audience: grants-scoring-api
+        query:
+          projectType: projectType
+          numberOfAnimals: numberOfAnimals
+        response:
+          eligibilityStatus: eligibilityStatus
+      conditionalRedirects:
+        - stateValue: additionalAnswers.eligibilityStatus
+          equals: NOT_ELIGIBLE
+          redirectTo: /not-eligible
+    components:
+      - name: eligibilityResult
+        id: c21854be-32a4-4158-979b-16a4ae676e0f
+        type: Html
+        content: |
+          <p class="govuk-body">Eligibility: {{ context.state.additionalAnswers.eligibilityStatus }}</p>
+
+  - title: What has changed since your previous application?
+    path: /what-has-changed
+    id: b1f42eaa-49fd-4f85-bf13-f97ffaef9e2d
+    components:
+      - name: whatHasChanged
+        id: 5701350d-e2e3-45d7-a769-040a1fa3290b
+        title: What has changed since your previous application?
+        type: MultilineTextField
+        options:
+          required: true
+        schema:
+          max: 500
+        shortDescription: What has changed
+
+  - title: Check your answers
+    path: /summary
+    controller: CheckResponsesPageController
+    id: 3fea5c4e-4cfd-4179-9398-dd8a14c6c93d
+    config:
+      derivedStatePages:
+        - /eligibility-check
+
+  - title: Confirm and send
+    path: /declaration
+    controller: DeclarationPageController
+    id: 0018bcc9-0de9-4a9b-b7af-44a337af5533
+
+  - title: Confirmation
+    path: /confirmation
+    controller: ConfirmationPageController
+    id: 613b6924-62ae-4761-b75e-4518b3a78268
+    config:
+      panelTitle: 'Application submitted'
+      panelText: 'Your reference number'
+    components:
+      - name: confirmationContent
+        id: 29535664-356a-4f45-ab85-7ad94107ab31
+        type: Html
+        content: |
+          <p class="govuk-body">This is an example grant with no real next steps.</p>
+
+          <p class="govuk-body"><a class="govuk-link" href="/{{SLUG}}/print-submitted-application" target="_blank">View / Print submitted application (opens in new tab)</a></p>
+
+  - title: PrintSubmittedApplication
+    path: /print-submitted-application
+    controller: PrintSubmittedApplicationController
+    id: 828d1061-d7f3-4058-a694-473e7e33f2c7
+
+  # Reached only through the eligibility check's conditionalRedirects.
+  - title: Your project is not eligible
+    path: /not-eligible
+    controller: TerminalPageController
+    id: 94a4d52d-3cb6-4ccc-b7ef-d25b31fad452
+    components:
+      - name: notEligibleInfo
+        id: cb0cea03-36ee-47a0-a284-b48bb5f65ca8
+        type: Html
+        content: |
+          <p class="govuk-body">New buildings are not eligible for this grant.</p>
+          <p class="govuk-body"><a class="govuk-link" href="/example-grant-with-previous-answers/project-type?returnUrl=/example-grant-with-previous-answers/check-previous-answers">Change the project type</a></p>
+
+lists:
+  - title: Project type
+    name: projectTypeList
+    type: string
+    id: 7eec43b7-a18e-421b-a382-a471223b5356
+    items:
+      - text: Extension
+        value: EXTENSION
+        id: 8944c5be-42f0-4df1-9c05-7ef16bcb0363
+      - text: Refurbishment
+        value: REFURBISHMENT
+        id: ba30e455-2d8e-4360-ad46-74e04ea816d4
+      - text: New building
+        value: NEW_BUILDING
+        id: e5aff053-97ee-4974-9a69-ae77841f1acf
+sections: []
+conditions: []
+schema: 2

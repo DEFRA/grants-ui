@@ -488,5 +488,30 @@
       "statusCode": 200,
       "body": { "totalScore": 80 }
     }
+  },
+  {
+    "id": "example-grant-with-previous-answers-eligibility-new-building-200",
+    "priority": 1,
+    "httpRequest": {
+      "method": "GET",
+      "path": "/example-grant-with-previous-answers/eligibility",
+      "queryStringParameters": { "projectType": ["NEW_BUILDING"] }
+    },
+    "httpResponse": {
+      "statusCode": 200,
+      "body": { "eligibilityStatus": "NOT_ELIGIBLE" }
+    }
+  },
+  {
+    "id": "example-grant-with-previous-answers-eligibility-200",
+    "priority": 0,
+    "httpRequest": {
+      "method": "GET",
+      "path": "/example-grant-with-previous-answers/eligibility"
+    },
+    "httpResponse": {
+      "statusCode": 200,
+      "body": { "eligibilityStatus": "ELIGIBLE" }
+    }
   }
 ]

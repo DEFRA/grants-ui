@@ -18,7 +18,7 @@ import { getNumberFieldInputs } from '../common/helpers/state/persist-formatting
 
 const NOT_PROVIDED = 'Not provided'
 
-function renderAnswerValue(field, itemState) {
+export function renderAnswerValue(field, itemState) {
   if (field instanceof CheckboxesField || field instanceof FileUploadField) {
     const html = markdown.parse(escapeText(getAnswerMarkdown(field, itemState)), { async: false }).trim()
     return html ? { html } : { text: NOT_PROVIDED }

@@ -4,7 +4,8 @@ import { findPageByPath, resolveAdditionalAnswerSections } from '~/src/server/co
 import { getTaskPageBackLink } from '~/src/server/task-list/task-list.helper.js'
 import { buildConfirmLandAndActionsViewModel } from '~/src/server/land-grants/view-models/confirm-land-and-actions.view-model.js'
 import { CONFIRM_LAND_AND_ACTIONS_PATH } from '~/src/server/land-grants/utils/confirm-land-and-actions-navigation.js'
-import { statusCodes } from '~/src/server/common/constants/status-codes.js'
+import { refreshDerivedPages } from '~/src/server/common/helpers/state/refresh-derived-pages.js'
+import CheckPreviousAnswersPageController from '~/src/server/check-previous-answers/check-previous-answers.controller.js'
 import { applyRepeatAnswerCards, buildRepeatAnswerCards } from './repeat-answers.js'
 import { shouldDisplayAnswer } from '../common/helpers/answer-components.js'
 
@@ -35,8 +36,7 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
   /**
    * Refreshes applicable derived pages in configured dependency order, visiting
    * pages that require review and refreshing other results before rendering.
-   * Include returnUrl in the destination: the engine strips it from GET redirects
-   * made through getRelevantPath, losing the return to this Check answers page.
+   * Pages excluded from the journey are not in `relevantPages` and are skipped.
    * @param {AnyFormRequest} request
    * @param {FormContext} context
    * @param {FormResponseToolkit} h
@@ -47,21 +47,13 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
       return undefined
     }
 
-    for (const path of this.derivedStatePages) {
-      const page = context.relevantPages.find((candidate) => candidate.path === path)
-      const derivedPage = /** @type {DerivedStatePage | undefined} */ (/** @type {unknown} */ (page))
-      if (typeof derivedPage?.isStateStale === 'function' && (await derivedPage.isStateStale(request, context))) {
-        if (derivedPage.derivedState?.requiresAcknowledgement === false) {
-          context.state = await derivedPage.refreshState(request, context)
-        } else {
-          const query = new URLSearchParams({ returnUrl: this.getHref(this.path) })
-          return h
-            .redirect(`${this.getHref(derivedPage.path)}?${query}`)
-            .code(request.method === 'post' ? statusCodes.seeOther : statusCodes.redirect)
-        }
-      }
-    }
-    return undefined
+    const pages = this.derivedStatePages.map(
+      (path) =>
+        /** @type {DerivedStatePage | undefined} */ (
+          /** @type {unknown} */ (context.relevantPages.find((candidate) => candidate.path === path))
+        )
+    )
+    return refreshDerivedPages(this, pages, request, context, h)
   }
 
   makeGetRouteHandler() {
@@ -276,32 +268,87 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
 
   /**
    * Hides check-details answers unless this summary page explicitly includes them.
-   * Keep the engine's detail items and rendered rows aligned when removing answers.
    * @param {{ details?: any[], checkAnswers?: any[] }} viewModel
    */
   #excludeCheckDetailsEntries(viewModel) {
-    if (this.showDetailsConfirmation || !Array.isArray(viewModel.details)) {
+    if (this.showDetailsConfirmation) {
       return
     }
 
-    const excludedPaths = new Set(
-      (this.model?.def?.pages ?? [])
-        .filter((/** @type {any} */ page) => page.controller === 'CheckDetailsController')
-        .map((/** @type {any} */ page) => page.path)
+    this.#excludePages(
+      viewModel,
+      new Set(
+        (this.model?.def?.pages ?? [])
+          .filter((/** @type {any} */ page) => page.controller === 'CheckDetailsController')
+          .map((/** @type {any} */ page) => page.path)
+      )
     )
-    if (excludedPaths.size === 0) {
+  }
+
+  /**
+   * Hides the answers reviewed on check previous answers pages that configure a
+   * `checkAnswersSummary`, and builds those summaries to show in their place.
+   * @param {{ details?: any[], checkAnswers?: any[] }} viewModel
+   * @param {FormContext} context
+   * @returns {{ summaries: any[], before: object | undefined }} `before` is the section the summaries go before
+   */
+  #excludePreviousAnswers(viewModel, context) {
+    const pages = context.relevantPages.filter(
+      (page) => page instanceof CheckPreviousAnswersPageController && page.checkAnswersSummary
+    )
+    const summarisedPaths = new Set(
+      pages.flatMap((page) => [.../** @type {CheckPreviousAnswersPageController} */ (page).summarisedPaths])
+    )
+    return {
+      summaries: pages.map((page) =>
+        /** @type {CheckPreviousAnswersPageController} */ (page).getCheckAnswersSummary(
+          context,
+          this.getHref(this.path)
+        )
+      ),
+      before: this.#excludePages(viewModel, summarisedPaths)
+    }
+  }
+
+  /**
+   * Inserts the previous answer summaries where the hidden answers were. Runs last, because
+   * the other customisations rely on `details` and `checkAnswers` staying aligned.
+   * @param {{ checkAnswers?: any[] }} viewModel
+   * @param {{ summaries: any[], before: object | undefined }} previousAnswers
+   */
+  #insertPreviousAnswerSummaries(viewModel, { summaries, before }) {
+    if (!summaries.length || !viewModel.checkAnswers) {
       return
+    }
+    const index = viewModel.checkAnswers.indexOf(before)
+    viewModel.checkAnswers.splice(index === -1 ? viewModel.checkAnswers.length : index, 0, ...summaries)
+  }
+
+  /**
+   * Removes the answers from the given pages, keeping the engine's detail items and rendered
+   * rows aligned.
+   * @param {{ details?: any[], checkAnswers?: any[] }} viewModel
+   * @param {Set<string>} excludedPaths
+   * @returns {object | undefined} The first remaining section at or after the first removed answer
+   */
+  #excludePages(viewModel, excludedPaths) {
+    if (excludedPaths.size === 0 || !Array.isArray(viewModel.details)) {
+      return undefined
     }
 
     /** @type {any[]} */
     const keptDetails = []
     /** @type {any[]} */
     const keptCheckAnswers = []
+    let removedAny = false
+    /** @type {object | undefined} */
+    let firstSectionAfterRemoval
 
     viewModel.details.forEach((detail, di) => {
       const items = detail.items ?? []
       const keep = items.map((/** @type {any} */ item) => !excludedPaths.has(item.page?.path))
       const filteredItems = items.filter((/** @type {any} */ _item, /** @type {number} */ i) => keep[i])
+      removedAny ||= filteredItems.length < items.length
       if (filteredItems.length === 0) {
         return
       }
@@ -309,7 +356,7 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
       keptDetails.push({ ...detail, items: filteredItems })
       const checkAnswer = viewModel.checkAnswers?.[di]
       if (checkAnswer) {
-        keptCheckAnswers.push({
+        const keptCheckAnswer = {
           ...checkAnswer,
           summaryList: {
             ...checkAnswer.summaryList,
@@ -317,12 +364,17 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
               (/** @type {any} */ _row, /** @type {number} */ i) => keep[i]
             )
           }
-        })
+        }
+        keptCheckAnswers.push(keptCheckAnswer)
+        if (removedAny) {
+          firstSectionAfterRemoval ??= keptCheckAnswer
+        }
       }
     })
 
     viewModel.details = keptDetails
     viewModel.checkAnswers = keptCheckAnswers
+    return firstSectionAfterRemoval
   }
 
   /**
@@ -392,6 +444,7 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
     const sectionTitle = this.section?.hideTitle !== true ? this.section?.title : ''
 
     this.#excludeCheckDetailsEntries(viewModel)
+    const previousAnswers = this.#excludePreviousAnswers(viewModel, context)
     const excludedAnswerRows = this.#getExcludedAnswerRows(viewModel)
     const repeatCards = buildRepeatAnswerCards(viewModel, context, this.getHref(this.path))
     const state = /** @type {Record<string, any>} */ (/** @type {unknown} */ (context?.state ?? {}))
@@ -405,6 +458,7 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
     )
     applyRepeatAnswerCards(viewModel, repeatCards)
     this.#excludeAnswerRows(viewModel, excludedAnswerRows)
+    this.#insertPreviousAnswerSummaries(viewModel, previousAnswers)
 
     // SummaryViewModel is a class with a private `summaryDetails` member and does not
     // permit extra properties (`sectionTitle`), so a structural spread cannot satisfy
@@ -437,17 +491,10 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
 }
 
 /**
- * @typedef {object} DerivedStatePage
- * @property {string} path
- * @property {{ requiresAcknowledgement: boolean }} [derivedState]
- * @property {(request: AnyFormRequest, context: FormContext) => boolean | Promise<boolean>} [isStateStale]
- * @property {(request: AnyFormRequest, context: FormContext) => Promise<FormContext['state']>} refreshState
- */
-
-/**
  * @import { FormContext, FormContextRequest, AnyFormRequest, FormResponseToolkit, BackLink } from '@defra/forms-engine-plugin/types'
  * @import { ResponseObject } from '@hapi/hapi'
  * @import { FormModel, SummaryViewModel } from '@defra/forms-engine-plugin/engine/models/index.js'
  * @import { PageSummary } from '@defra/forms-model'
  * @import { AdditionalSection } from '~/src/server/common/helpers/additional-answers.js'
+ * @import { DerivedStatePage } from '~/src/server/common/helpers/state/refresh-derived-pages.js'
  */

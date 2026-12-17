@@ -15,6 +15,14 @@ vi.mock('~/src/server/task-list/repeat-task-context.js', () => ({
   enableRepeatTaskContext: vi.fn()
 }))
 
+vi.mock('~/src/server/check-previous-answers/hide-owned-pages-from-back-links.js', () => ({
+  hideOwnedPagesFromBackLinks: vi.fn()
+}))
+
+vi.mock('~/src/server/check-previous-answers/previous-answers-declaration-redirect.js', () => ({
+  previousAnswersDeclarationRedirect: vi.fn((_request, h) => h.continue)
+}))
+
 vi.mock('./redirects/application-deleted-redirect.js', () => ({
   applicationDeletedRedirect: vi.fn()
 }))

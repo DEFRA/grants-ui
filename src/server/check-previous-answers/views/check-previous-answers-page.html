@@ -1,0 +1,82 @@
+{% extends baseLayoutPath %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "partials/components.html" import componentList with context %}
+
+{% block pageTitle %}
+  {{ "Error: " if declarationError }}{{ pageTitle | evaluate }}
+  | {{ name | default(serviceName) }}
+{% endblock %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if declarationError %}
+        {{
+          govukErrorSummary({
+            titleText: "There is a problem",
+            errorList: [{ text: declarationError, href: "#" + declaration.stateKey }]
+          })
+        }}
+      {% endif %}
+      {% if sectionTitle %}
+        <span class="govuk-caption-l">{{ sectionTitle }}</span>
+      {% endif %}
+      <h1 class="govuk-heading-l">{{ pageTitle }}</h1>
+
+      {{ componentList(components) }}
+
+      {% for section in previousAnswerSections %}
+        {% if section.title %}
+          <h2 class="govuk-heading-m">{{ section.title }}</h2>
+        {% endif %}
+
+        {% for answers in section.groups %}
+          {% if answers.card %}
+            {%
+              set answers = {
+                rows: answers.rows,
+                card: {
+                  title: { text: answers.card.title.text, headingLevel: 3 if section.title else 2 },
+                  actions: answers.card.actions
+                }
+              }
+            %}
+          {% endif %}
+          <div class="check-answers-summary">{{ govukSummaryList(answers) }}</div>
+        {% endfor %}
+      {% endfor %}
+
+      <form method="post" novalidate>
+        <input type="hidden" name="crumb" value="{{ crumb }}" />
+        {% if declaration %}
+          {% if declaration.heading %}
+            <h2 class="govuk-heading-m">{{ declaration.heading }}</h2>
+          {% endif %}
+          {% if declaration.text %}
+            <p class="govuk-body">{{ declaration.text }}</p>
+          {% endif %}
+          {{
+            govukCheckboxes({
+              name: declaration.stateKey,
+              errorMessage: { text: declarationError } if declarationError,
+              items: [{ value: "true", text: declaration.label }]
+            })
+          }}
+        {% endif %}
+        <div class="govuk-button-group">
+          {{
+            govukButton({
+              text: "Continue",
+              name: "action",
+              value: "validate",
+              preventDoubleClick: true
+            })
+          }}
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}
