@@ -108,17 +108,18 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
 }
 
 .parcel-map-choice__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: govuk-spacing(1);
+  position: relative;
+  padding-inline-end: 34px;
 }
 
 .parcel-map-choice__close {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: -10px;
+  transform: translateY(-50%);
   display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   min-width: 44px;
   min-height: 44px;
   padding: 0;
@@ -161,8 +162,8 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
   @include govuk-font(16);
   display: inline-flex;
   align-items: center;
-  gap: govuk-spacing(1);
-  padding: 2px govuk-spacing(1);
+  gap: 3px;
+  padding: 0 7px;
   border: 1px solid govuk-colour('mid-grey');
   color: govuk-colour('black');
   background: govuk-colour('light-grey');
@@ -174,7 +175,7 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
   justify-content: center;
   flex: 0 0 auto;
   width: 24px;
-  height: 24px;
+  height: 34px;
   padding: 0;
   border: 0;
   background: transparent;
