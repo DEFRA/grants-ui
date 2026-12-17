@@ -59,8 +59,9 @@ function validateCompletionOrder(path, setting, order) {
 }
 
 function invalidRule(path, setting, reason) {
+  const pageContext = path ? ` on page ${path}` : ''
   return new SystemError({
-    message: `Invalid task list setting ${setting}${path ? ` on page ${path}` : ''}`,
+    message: `Invalid task list setting ${setting}${pageContext}`,
     source: 'validateTaskListRules',
     reason,
     status: 500

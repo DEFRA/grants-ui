@@ -29,8 +29,8 @@ export function deferRepeatTaskResume(request, state) {
     referenceNumber: state.$$__referenceNumber,
     draft: state[STATE_NOT_YET_VALIDATED]
   })
-  // Keep the engine's undefined marker so persistence can restore the draft.
   const contextState = { ...state }
+  // eslint-disable-next-line sonarjs/no-undefined-assignment -- An own property set to undefined defers repeat resume and lets persistence restore the draft.
   contextState[STATE_NOT_YET_VALIDATED] = undefined
   return contextState
 }

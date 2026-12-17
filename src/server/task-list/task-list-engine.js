@@ -87,7 +87,7 @@ export function enableTaskListRules(model, taskListPath) {
 }
 
 function getContextRequest(request, available) {
-  // The forms engine's form-params schema defaults an undefined payload to {}.
+  // eslint-disable-next-line sonarjs/no-undefined-assignment -- The forms engine defaults an undefined payload to {} and skips payload validation.
   return !available && request.payload ? Object.create(request, { payload: { value: undefined } }) : request
 }
 
