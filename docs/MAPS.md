@@ -166,9 +166,10 @@ pages:
 
 #### Page `config` flags
 
-| Flag          | Type      | Default | Effect                                           |
-| ------------- | --------- | ------- | ------------------------------------------------ |
-| `multiSelect` | `boolean` | `false` | Allow selecting more than one parcel. See above. |
+| Flag             | Type             | Default | Effect                                                                  |
+| ---------------- | ---------------- | ------- | ----------------------------------------------------------------------- |
+| `multiSelect`    | `boolean`        | `false` | Allow selecting more than one parcel. See above.                        |
+| `parcelPageSize` | Positive integer | `20`    | Parcels per text-list page. Missing and invalid values fall back to 20. |
 
 With `multiSelect`, the text list renders checkboxes instead of radios, and the map and list keep every selected parcel when switching views. Available actions and requirements are only shown when exactly one parcel is selected.
 
@@ -184,6 +185,8 @@ Extends `QuestionPageController` (wrapped in `withTaskContext`). Renders `map-se
 
 - Writes `selectedParcelId` (first parcel), `selectedParcelIds` (full array), and `selectedParcelsDisplay` (comma-separated string) to session state.
 - In single-select mode, appends `?parcelId=<id>` to the redirect URL so downstream controllers (e.g. `SelectLandActionsPageController`) receive the parcel ID via query string.
+
+The server renders the full text list once. When the list exceeds `parcelPageSize`, JavaScript uses the GOV.UK pagination controls to show one page of parcels at a time and updates `parcelPage` in the URL. Page turns keep selections in the same form without a request. A bookmark restores the page number. Unsaved choices are held in the open form. The full list remains usable when JavaScript is disabled or the page module fails to load. Continue submits the complete selection and keeps the active view if validation fails.
 
 ##### Session state written by `MapSelectPageController`
 

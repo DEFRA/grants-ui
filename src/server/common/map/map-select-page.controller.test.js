@@ -114,6 +114,55 @@ describe('MapSelectPageController', () => {
     })
   })
 
+  describe('parcel pagination', () => {
+    function seedParcels(count) {
+      fetchParcels.mockResolvedValue(
+        Array.from({ length: count }, (_, index) => ({
+          sheetId: 'SD7148',
+          parcelId: String(9000 + index),
+          area: { value: 1.5 }
+        })).reverse()
+      )
+    }
+
+    it.each([
+      [20, undefined],
+      [21, { pageSize: 20 }]
+    ])('renders all %i parcels with pagination enabled only above the threshold', async (total, parcelPagination) => {
+      seedParcels(total)
+      const h = makeH()
+      await makeController().handleGet(makeRequest(), makeContext(), h)
+      const view = h.view.mock.lastCall[1]
+      expect(view.parcels).toHaveLength(total)
+      expect(view.parcelRange).toEqual({ first: 1, last: total, total })
+      expect(view.parcelPagination).toEqual(parcelPagination)
+    })
+
+    it('passes the configured page size to the list', async () => {
+      seedParcels(8)
+      const h = makeH()
+      await makeController({ parcelPageSize: 5 }).handleGet(makeRequest(), makeContext(), h)
+      expect(h.view.mock.lastCall[1].parcelPagination).toEqual({ pageSize: 5 })
+    })
+
+    it.each([
+      [{}, false],
+      [{ parcelView: 'list' }, true]
+    ])('keeps the active view on a rejected Continue with %j', async (payload, showParcelList) => {
+      seedParcels(45)
+      const request = { ...makeRequest(payload), method: 'post', query: { parcelPage: '2' } }
+      const h = makeH()
+
+      await makeController().handlePost(request, makeContext(), h)
+
+      expect(h.view.mock.lastCall[1]).toMatchObject({
+        parcelRange: { first: 1, last: 45, total: 45 },
+        errors: [{ text: 'Select a land parcel before you continue.', href: '#land-parcels' }],
+        showParcelList
+      })
+    })
+  })
+
   describe('handleGet', () => {
     it('requests only basic parcel data before a parcel is selected', async () => {
       const h = makeH()
@@ -192,15 +241,27 @@ describe('MapSelectPageController', () => {
       )
     })
 
-    it('omits selectedParcelIds, so the view renders no pre-filled hidden inputs', async () => {
+    it('starts a fresh selection without preselecting the last parcel from state', async () => {
       const h = makeH()
 
-      await makeController().handleGet(makeRequest(), makeContext(), h)
+      await makeController().handleGet(makeRequest(), makeContext({ selectedParcelId: 'SD7148-9160' }), h)
 
       expect(h.view).toHaveBeenCalledWith(
         'map-select-parcel',
         expect.not.objectContaining({ selectedParcelIds: expect.anything() })
       )
+    })
+
+    it.each([
+      ['SD7148-9160', ['SD7148-9160']],
+      ['SD7148-9999', undefined]
+    ])('only preselects the requested parcel %s if it is available', async (parcelId, selectedParcelIds) => {
+      const h = makeH()
+      const request = { ...makeRequest(), query: { parcelId } }
+
+      await makeController().handleGet(request, makeContext(), h)
+
+      expect(h.view.mock.lastCall[1].selectedParcelIds).toEqual(selectedParcelIds)
     })
 
     it('passes the grant journey enabled actions to the map view', async () => {
