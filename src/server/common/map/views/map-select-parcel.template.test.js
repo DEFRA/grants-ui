@@ -52,7 +52,7 @@ describe('parcel view before the page modules load', () => {
     (preference) => {
       const dom = openPage({ preference })
       const { document, getComputedStyle } = dom.window
-      expect(document.body.firstElementChild.matches('script[nonce="test-nonce"]')).toBe(true)
+      expect(document.querySelector('.govuk-skip-link + script[nonce="test-nonce"]')).not.toBeNull()
       expect(document.body.classList.contains('map-select-parcel--map')).toBe(true)
       expect(getComputedStyle(document.querySelector('.govuk-width-container')).maxWidth).toBe('1400px')
       expect(getComputedStyle(document.getElementById('land-parcels')).display).toBe('none')
@@ -112,15 +112,6 @@ describe('parcel view before the page modules load', () => {
 })
 
 describe('map-select-parcel.html', () => {
-  it('renders the banner once between the skip link and the map bootstrap', () => {
-    const $ = renderPage({ environmentBanner: buildEnvironmentBannerConfig('local') })
-    const $banner = $('[data-testid="environment-banner"]')
-
-    expect($banner).toHaveLength(1)
-    expect($banner.prev().is('.govuk-skip-link')).toBe(true)
-    expect($banner.next('script').text()).toContain('grants-ui-parcel-view')
-  })
-
   it('shows the range and hides pagination on a single page', () => {
     const $ = renderPage({ parcelRange: { first: 1, last: 8, total: 8 } })
     expect(normalise($('#land-parcels').text())).toContain('Showing 1 to 8 of 8 parcels')
@@ -163,6 +154,15 @@ describe('map-select-parcel.html', () => {
     const data = new FormData(form)
     expect(data.getAll('landParcels')).toEqual([second.id])
     dom.window.close()
+  })
+
+  it('renders the banner once between the skip link and the map bootstrap', () => {
+    const $ = renderPage({ environmentBanner: buildEnvironmentBannerConfig('local') })
+    const $banner = $('[data-testid="environment-banner"]')
+
+    expect($banner).toHaveLength(1)
+    expect($banner.prev().is('.govuk-skip-link')).toBe(true)
+    expect($banner.next('script').text()).toContain('grants-ui-parcel-view')
   })
 
   it('uses the DAL business name in both the account bar and parcel sidebar', () => {
