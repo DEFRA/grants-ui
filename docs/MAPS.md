@@ -166,12 +166,17 @@ pages:
 
 #### Page `config` flags
 
-| Flag             | Type             | Default | Effect                                                                  |
-| ---------------- | ---------------- | ------- | ----------------------------------------------------------------------- |
-| `multiSelect`    | `boolean`        | `false` | Allow selecting more than one parcel. See above.                        |
-| `parcelPageSize` | Positive integer | `20`    | Parcels per text-list page. Missing and invalid values fall back to 20. |
+| Flag                | Type             | Default | Effect                                                                                   |
+| ------------------- | ---------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `multiSelect`       | `boolean`        | `false` | Allow selecting more than one parcel.                                                    |
+| `showParcelDetails` | `boolean`        | `true`  | Show expandable action and consent details when one parcel is selected in the text list. |
+| `parcelPageSize`    | Positive integer | `20`    | Parcels per text-list page. Missing and invalid values fall back to 20.                  |
 
-With `multiSelect`, the text list renders checkboxes instead of radios, and the map and list keep every selected parcel when switching views. Available actions and requirements are only shown when exactly one parcel is selected.
+With `multiSelect`, the text list renders checkboxes. On the map, clicking an unadded parcel opens its details card and highlights it yellow. **Add parcel** adds it to the selection and turns it blue. Opening an added parcel offers **Remove parcel**. Closing the card leaves the selection as it was.
+
+Both views share a selection summary with the parcel references, selected count and total area in hectares. Users can remove individual parcels or use **Clear all**. The map highlights and list checkboxes stay in sync when switching views. With JavaScript disabled, users can submit the text list directly.
+
+`showParcelDetails` applies independently of selection mode. Example Grant with Map sets it to `false` on its multi-select page to demonstrate the compact list.
 
 ### What the page controllers do
 
@@ -179,22 +184,23 @@ With `multiSelect`, the text list renders checkboxes instead of radios, and the 
 
 Extends `QuestionPageController` (wrapped in `withTaskContext`). Renders `map-select-parcel.html`.
 
-**GET** loads the user's parcels with `fetchParcels` (references and areas only, sharing the per-SBI cache with the map routes) and passes the server-rendered list (`parcels`, `totalArea`) to the view, together with `multiSelect`, `enabledLandActions` and `formAction`. A failed lookup renders a generic error summary and logs the upstream detail; an account with no parcels renders a "No land parcels were found" error summary and a disabled Continue button.
+**GET** loads the user's parcels with `fetchParcels` and passes the parcel list, total area and page settings to the view. It restores the saved selection when a user revisits a multi-select page. A failed lookup renders an error summary and logs the upstream detail. If the account has no parcels, the page shows an error and disables Continue.
 
-**POST** reads `landParcels` from the request payload: the list's native radios/checkboxes in the list view, or hidden inputs written by `parcel-select-page.js` in the map view. Only the active view's inputs are enabled, so a value is never submitted twice. Validates that at least one parcel was selected; returns the form with an inline error if not. It then checks each selected parcel has at least one eligible action (skipped when the grant has no `enabledLandActions`); if any selected parcel has none, the form re-renders with an inline error instead of proceeding — state is left untouched so a previously completed selection isn't destroyed. A re-render keeps these validation errors alongside any parcel-lookup error. On success:
+**Continue (POST)** reads the submitted `landParcels` IDs. The JavaScript multi-select flow submits the full selection through hidden inputs in either view. The text-list fallback submits native form controls. The controller requires at least one parcel and, in multi-select mode, checks that every submitted ID is available to the signed-in business. When the grant configures `enabledLandActions`, it checks that each selected parcel has an eligible action. If any parcel has none, it re-renders the page with an error and preserves the previously saved selection. On success:
 
-- Writes `selectedParcelId` (first parcel), `selectedParcelIds` (full array), and `selectedParcelsDisplay` (comma-separated string) to session state.
+- Saves `selectedParcelIds` and `selectedParcelsDisplay` through Grants UI Backend. Multi-select also saves a copy keyed by page path for restoration on return.
 - In single-select mode, appends `?parcelId=<id>` to the redirect URL so downstream controllers (e.g. `SelectLandActionsPageController`) receive the parcel ID via query string.
 
 The server renders the full text list once. When the list exceeds `parcelPageSize`, JavaScript uses the GOV.UK pagination controls to show one page of parcels at a time and updates `parcelPage` in the URL. Page turns keep selections in the same form without a request. A bookmark restores the page number. Unsaved choices are held in the open form. The full list remains usable when JavaScript is disabled or the page module fails to load. Continue submits the complete selection and keeps the active view if validation fails.
 
 ##### Session state written by `MapSelectPageController`
 
-| Key                      | Type       | Description                                                  |
-| ------------------------ | ---------- | ------------------------------------------------------------ |
-| `selectedParcelId`       | `string`   | First (or only) selected parcel ID (single-select mode only) |
-| `selectedParcelIds`      | `string[]` | All selected parcel IDs                                      |
-| `selectedParcelsDisplay` | `string`   | Comma-separated IDs, used by the summary page                |
+| Key                          | Type                       | Description                                                  |
+| ---------------------------- | -------------------------- | ------------------------------------------------------------ |
+| `selectedParcelId`           | `string`                   | First (or only) selected parcel ID (single-select mode only) |
+| `selectedParcelIds`          | `string[]`                 | All selected parcel IDs                                      |
+| `selectedParcelsDisplay`     | `string`                   | Comma-separated IDs, used by the summary page                |
+| `multiSelectParcelIdsByPage` | `Record<string, string[]>` | Saved multi-select IDs keyed by page path                    |
 
 #### `MapSubmissionPageController`
 
@@ -206,6 +212,7 @@ A complete working example is [`example-grant-with-map.yaml`](../compose/config-
 
 - Single parcel selection with `MapSelectPageController`
 - Actions selection with `SelectLandActionsPageController` (receives `?parcelId=` from the redirect)
+- Multi-select after the land and actions step
 - Check-your-answers with `MapSubmissionPageController`
 - Confirmation page
 
@@ -220,21 +227,23 @@ A complete working example is [`example-grant-with-map.yaml`](../compose/config-
 | `multi-select`  | `"true"` / `"false"` | `"false"` | Allow selecting more than one parcel at a time                                                 |
 | `defer-loading` | boolean attribute    | absent    | Do not initialise the map until the attribute is removed (used while the list view is showing) |
 
-**Single-select:** clicking a parcel selects it and deselects any previously selected one. Clicking the same parcel again deselects it.
+**Single-select:** clicking a parcel selects it and replaces any previous selection. Clicking the same parcel keeps it selected.
 
-**Multi-select:** clicking toggles each parcel independently. Multiple parcels can be selected simultaneously.
+**Multi-select page:** a map interaction opens the parcel card. The page clears the map plugin's temporary selection and draws the inspected and added highlights separately from that selection.
 
 `multi-select` is read once when the component connects. Changing it afterwards has no effect (re-create the element to reconfigure).
 
 ### Methods
 
-| Method               | Description                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `selectParcels(ids)` | Select the given parcel IDs once the map is ready                                                            |
-| `clearSelection()`   | Deselect every parcel                                                                                        |
-| `focusParcels()`     | Re-fit the viewport to every selectable parcel                                                               |
-| `resize()`           | Resize the map to its container and re-fit the parcels; call after showing a map that was initialised hidden |
-| `getLastEvent(type)` | The last `parcel-map:ready`/`parcel-map:error` event, for listeners attached after it fired                  |
+| Method                    | Description                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `selectParcels(ids)`      | Select the given parcel IDs once the map is ready                                                            |
+| `clearSelection()`        | Deselect every parcel                                                                                        |
+| `highlightSelection(ids)` | Draw the blue overlay for parcels added by the page. Pass an empty array to clear it.                        |
+| `highlightInspection(id)` | Draw the yellow overlay for the unadded parcel in the open card. Omit the ID to clear it.                    |
+| `focusParcels()`          | Re-fit the viewport to every selectable parcel                                                               |
+| `resize()`                | Resize the map to its container and re-fit the parcels; call after showing a map that was initialised hidden |
+| `getLastEvent(type)`      | The last `parcel-map:ready`/`parcel-map:error` event, for listeners attached after it fired                  |
 
 ### Height
 

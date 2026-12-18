@@ -4,8 +4,6 @@
 import {
   DEFER_LOADING_ATTRIBUTE,
   ENABLED_LAND_ACTIONS_ATTRIBUTE,
-  EVENT_ERROR,
-  EVENT_READY,
   EVENT_SELECTION,
   PARCEL_DETAILS_DEBOUNCE_MS,
   PARCEL_DETAILS_REQUEST_TIMEOUT_MS,
@@ -15,6 +13,8 @@ import {
 import { formatParcelReference } from '../../../shared/format-parcel.js'
 import { initParcelViewToggle, restoreParcelViewSelection } from './parcel-view-toggle.js'
 import { createParcelListDetailsRenderer, renderRequirementItems, requirementsText } from './parcel-list-details.js'
+import { initMultiParcelSelection } from './multi-parcel-selection.js'
+import { bindMapErrorLinks, bindMapStatusEvents } from './map-page-events.js'
 
 // DOM ids this script expects map-select-parcel.html to provide.
 const DOM_ID_PARCEL_MAP = 'parcel-map'
@@ -116,8 +116,8 @@ const renderSelectedParcelDetails = (selectedParcels, metaIndex = {}) => {
   details.hidden = false
 }
 
-/** @param {string[]} selectedIds */
-const writeHiddenInputs = (selectedIds) => {
+/** @param {string[]} selectedIds @param {boolean} [multiSelect] */
+const writeHiddenInputs = (selectedIds, multiSelect = false) => {
   const container = document.getElementById(DOM_ID_SELECTED_PARCELS_INPUTS)
   if (!container) {
     return
@@ -128,7 +128,7 @@ const writeHiddenInputs = (selectedIds) => {
     input.type = 'hidden'
     input.name = 'landParcels'
     input.value = id
-    input.disabled = document.getElementById('land-parcels')?.hidden === false
+    input.disabled = !multiSelect && document.getElementById('land-parcels')?.hidden === false
     container.appendChild(input)
   })
 }
@@ -330,45 +330,24 @@ function createSelectedParcelDetailsUpdater(mapEl) {
   }
 }
 
-/**
- * Attach terminal-event listeners and replay an event emitted before this
- * script loaded, when customElements.define() upgraded the map element.
- * @param {HTMLElement} mapEl
- * @param {(detail: ReadyDetail) => void} handleReady
- * @param {() => void} handleError
- */
-function bindMapStatusEvents(mapEl, handleReady, handleError) {
-  mapEl.addEventListener(EVENT_READY, (event) => {
-    handleReady(/** @type {CustomEvent<ReadyDetail>} */ (event).detail ?? {})
-  })
-  mapEl.addEventListener(EVENT_ERROR, handleError)
-
-  const mapWithHistory = /** @type {HTMLElement & { getLastEvent?: (type: string) => CustomEvent | null }} */ (mapEl)
-  const lastReady = mapWithHistory.getLastEvent?.(EVENT_READY)
-  if (lastReady) {
-    handleReady(/** @type {ReadyDetail} */ (lastReady.detail ?? {}))
+/** @param {HTMLElement} mapEl */
+function createListDetailsUpdater(mapEl) {
+  if (!document.querySelector('#land-parcels [data-parcel-details]')) {
+    return undefined
   }
-  if (mapWithHistory.getLastEvent?.(EVENT_ERROR)) {
-    handleError()
-  }
+  const updateDetails = createSelectedParcelDetailsUpdater(mapEl)
+  return (/** @type {string[]} */ ids) =>
+    updateDetails(
+      ids.map((id) => ({ id })),
+      {}
+    )
 }
 
-/**
- * @param {HTMLElement & { clearSelection?: () => void, focusParcels?: () => void }} mapEl
- * @param {{ errorLinks: Element[], isList: () => boolean } | null} viewToggle
- */
-function bindParcelNavigation(mapEl, viewToggle) {
+/** @param {ParcelMapElement} mapEl */
+function bindChangeParcelLink(mapEl) {
   document.getElementById(DOM_ID_SELECTED_PARCEL_CHANGE)?.addEventListener('click', (event) => {
     event.preventDefault()
     mapEl.clearSelection?.()
-  })
-  // The toggle retargets these links at the active view, so bind them all once.
-  viewToggle?.errorLinks.forEach((link) => {
-    link.addEventListener('click', () => {
-      if (!viewToggle.isList()) {
-        mapEl.focusParcels?.()
-      }
-    })
   })
 }
 
@@ -423,23 +402,43 @@ export function initParcelSelectPage(mapEl) {
     return
   }
 
-  /** @type {import('./helpers.js').MetaIndex} */
-  let metaIndex = {}
-
   restoreParcelViewSelection(mapEl)
   const serverSelectedIds = (mapEl.dataset[DATASET_SELECTED_PARCELS] ?? '').split(',').filter(Boolean)
+  const mapWithSelection = /** @type {ParcelMapElement} */ (mapEl)
+  if (
+    mapEl.getAttribute('multi-select') === 'true' &&
+    initMultiParcelSelection(
+      mapWithSelection,
+      serverSelectedIds,
+      (ids) => writeHiddenInputs(ids, true),
+      updateMapFromReadyDetail,
+      createListDetailsUpdater(mapEl)
+    )
+  ) {
+    return
+  }
+  initDirectParcelSelection(mapWithSelection, serverSelectedIds)
+}
+
+/**
+ * @param {ParcelMapElement} mapEl
+ * @param {string[]} serverSelectedIds
+ */
+function initDirectParcelSelection(mapEl, serverSelectedIds) {
+  /** @type {import('./helpers.js').MetaIndex} */
+  let metaIndex = {}
   writeHiddenInputs(serverSelectedIds)
   let selectedIds = serverSelectedIds
   /** @type {string | undefined} */
   let selectedParcelId = serverSelectedIds[0]
 
-  const mapWithSelection = /** @type {ParcelMapElement} */ (mapEl)
-  const mapSelection = createMapSelectionSync(mapWithSelection)
+  const mapSelection = createMapSelectionSync(mapEl)
   const updateSelectedParcelDetails = createSelectedParcelDetailsUpdater(mapEl)
+  const listDetailsEnabled = Boolean(document.querySelector('#land-parcels [data-parcel-details]'))
 
   const syncMapSelection = () => {
     mapEl.removeAttribute(DEFER_LOADING_ATTRIBUTE)
-    mapWithSelection.resize?.()
+    mapEl.resize?.()
     const selectedParcels = selectedIds.map((id) => ({ id }))
     renderSelectedParcelDetails(selectedParcels, metaIndex)
     updateSelectedParcelDetails(selectedParcels, metaIndex)
@@ -450,15 +449,19 @@ export function initParcelSelectPage(mapEl) {
       selectedIds = ids
       selectedParcelId = ids.length === 1 ? ids[0] : undefined
       writeHiddenInputs(ids)
-      updateSelectedParcelDetails(
-        ids.map((id) => ({ id })),
-        {}
-      )
+      if (listDetailsEnabled) {
+        updateSelectedParcelDetails(
+          ids.map((id) => ({ id })),
+          {}
+        )
+      } else {
+        updateSelectedParcelDetails([], {})
+      }
     },
     onMapView: syncMapSelection,
     getSelectedIds: () => selectedIds
   })
-  if (viewToggle?.isList() && selectedIds.length) {
+  if (listDetailsEnabled && viewToggle?.isList() && selectedIds.length) {
     updateSelectedParcelDetails(
       selectedIds.map((id) => ({ id })),
       {}
@@ -491,7 +494,8 @@ export function initParcelSelectPage(mapEl) {
     // server renders the no-parcels and parcel-load errors, so none is shown here.
     () => viewToggle?.showList()
   )
-  bindParcelNavigation(mapWithSelection, viewToggle)
+  bindChangeParcelLink(mapEl)
+  bindMapErrorLinks(mapEl, viewToggle)
 }
 
 initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))
@@ -500,8 +504,13 @@ initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))
  * @typedef {HTMLElement & {
  *   clearSelection?: () => void,
  *   selectParcels?: (ids: string[]) => void,
- *   focusParcels?: () => void,
- *   resize?: () => void
+ *   focusParcel?: (id: string, card: HTMLElement, signal: AbortSignal) => Promise<void>,
+ *   focusParcels?: (animate?: boolean) => void,
+ *   zoomOutToParcelArea?: () => void,
+ *   resize?: (options?: {fitParcels?: boolean}) => void,
+ *   highlightSelection?: (ids: string[]) => void,
+ *   highlightInspection?: (id?: string) => void,
+ *   getLastEvent?: (type: string) => CustomEvent | null
  * }} ParcelMapElement
  */
 
