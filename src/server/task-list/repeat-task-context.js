@@ -68,7 +68,7 @@ export function enableRepeatTaskContext(formRequest) {
     // handler-local receiver so only that handler's next path is task-aware;
     // the model's journey walk and concurrent requests keep the original method.
     const summaryPage = Object.create(this)
-    summaryPage.getNextPath = (context) => getTaskPageNextPath(this, this.getNextPath(context))
+    summaryPage.getNextPath = (context) => getTaskPageNextPath(this, this.getNextPath(context), context.state)
     return makePostListSummaryRouteHandler.call(summaryPage)
   }
 

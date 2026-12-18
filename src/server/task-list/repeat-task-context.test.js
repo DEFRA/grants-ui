@@ -195,6 +195,19 @@ describe('repeat task context with the forms engine', () => {
     expect(other.statusCode).toBe(200)
   })
 
+  it('goes to the next unfinished question on summary Continue when the task defaults to any page order', async () => {
+    const journey = createJourney({
+      sameSection: true,
+      tasklist: { taskRules: { items: { pageCompletionOrder: 'any' } } }
+    })
+    const continueSummary = () =>
+      journey.dispatch('/grant/items/summary', { method: 'post', payload: { action: 'continue' } })
+
+    expect((await continueSummary()).location).toBe('/grant/task-list')
+    delete journey.state().otherAnswer
+    expect((await continueSummary()).location).toBe('/grant/other')
+  })
+
   it('honours returnUrl on edits and summary Continue', async () => {
     const journey = createJourney()
     const itemId = journey.state().items[0].itemId
@@ -381,8 +394,7 @@ describe('repeat task completion with the forms engine', () => {
   it('excludes a repeat task when its condition is false', () => {
     const journey = createJourney()
     journey.page.pageDef.condition = 'includeItems'
-    journey.model.conditions.includeItems = {}
-    vi.spyOn(journey.model, 'makeCondition').mockReturnValue({ fn: () => false })
+    journey.model.conditions.includeItems = { fn: () => false }
     journey.state().items = []
 
     expect(getCompletionStats(journey.taskViewModel, journey.model, journey.state())).toEqual({
@@ -390,7 +402,8 @@ describe('repeat task completion with the forms engine', () => {
       total: 1,
       isComplete: true
     })
-    expect(buildTaskListData(journey.taskViewModel, journey.model, journey.state())[0].items).toEqual([])
+    const tasks = buildTaskListData(journey.taskViewModel, journey.model, journey.state())
+    expect(tasks.map(({ title }) => title)).toEqual(['Other details'])
   })
 
   it.each([true, false])(

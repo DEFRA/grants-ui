@@ -40,6 +40,7 @@ export default [
       'sonarjs/cognitive-complexity': ['error', 15],
       'sonarjs/nested-control-flow': ['error', { maximumNestingLevel: 3 }],
       'sonarjs/max-lines': ['error', { maximum: 500 }],
+      'sonarjs/no-nested-template-literals': 'error',
       'sonarjs/no-undefined-assignment': 'warn',
       'sonarjs/too-many-break-or-continue-in-loop': 'error',
       'no-shadow': ['error', { hoist: 'all' }],

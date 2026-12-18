@@ -272,53 +272,67 @@ Then('(the user )should see claim reference number {string}', async function (cl
   await expect(selector).toHaveText(`${referenceNumbers.current}${claimNumberSuffix}`)
 })
 
-Then(
-  '(the user )should see the following task list with questions with {int} of {int} task pages completed',
-  async function (completedTasks, totalTasks, dataTable) {
-    const expectedGroupOfQuestions = []
-    let group = null
+Then('the task list completion summary should be hidden', async function () {
+  await expect(this.page.getByRole('heading', { name: 'Application status', exact: true })).toHaveCount(0)
+  await expect(this.page.getByText(/^You have completed \d+ of \d+ task pages\.$/)).toHaveCount(0)
+})
 
-    for (const row of dataTable.raw()) {
-      if (!row[0]) {
-        continue
-      }
+Then('(the user )should see the following task list with questions', async function (dataTable) {
+  const expectedGroupOfQuestions = []
+  let group = null
 
-      if (!row[1]) {
-        group = { groupName: row[0], tasks: [] }
-        expectedGroupOfQuestions.push(group)
-      } else {
-        group.tasks.push({ taskName: row[0], status: row[1] })
-      }
+  for (const [taskName, status] of dataTable.raw()) {
+    if (!taskName) {
+      continue
     }
 
-    const taskList = new TaskListPage(this.page)
-    const applicationStatus = await taskList.applicationStatus()
-    expect(applicationStatus.completedTasks).toEqual(completedTasks)
-    expect(applicationStatus.totalTasks).toEqual(totalTasks)
-
-    const actualGroupsOfQuestions = await taskList.groupsOfQuestions()
-    expect(actualGroupsOfQuestions).toEqual(expectedGroupOfQuestions)
-  }
-)
-
-Then(
-  '(the user )should see the following task list without questions with {int} of {int} task pages completed',
-  async function (completedTasks, totalTasks, dataTable) {
-    const expectedTasks = []
-
-    for (const row of dataTable.raw()) {
-      expectedTasks.push({ taskName: row[0], status: row[1] })
+    if (!status) {
+      group = { groupName: taskName, tasks: [] }
+      expectedGroupOfQuestions.push(group)
+    } else {
+      group.tasks.push({ taskName, status })
     }
-
-    const taskList = new TaskListPage(this.page)
-    const applicationStatus = await taskList.applicationStatus()
-    expect(applicationStatus.completedTasks).toEqual(completedTasks)
-    expect(applicationStatus.totalTasks).toEqual(totalTasks)
-
-    const actualTasks = await taskList.tasksWithoutQuestions()
-    expect(actualTasks).toEqual(expectedTasks)
   }
-)
+
+  const taskList = new TaskListPage(this.page)
+  expect(await taskList.groupsOfQuestions()).toEqual(expectedGroupOfQuestions)
+})
+
+Then('(the user )should see {string} below the {string} task list heading', async function (hint, sectionName) {
+  const taskList = new TaskListPage(this.page)
+  const heading = this.page.getByRole('heading', { name: sectionName, exact: true })
+  await expect(heading.locator('xpath=following-sibling::*[1]')).toHaveText(hint)
+  const section = taskList.sectionList(sectionName)
+  await expect(section).toHaveAccessibleDescription(hint)
+  await expect(section.getByText(hint, { exact: true })).toHaveCount(0)
+})
+
+Then('(the user )should not see {string} below the {string} task list heading', async function (hint, sectionName) {
+  const taskList = new TaskListPage(this.page)
+  const heading = this.page.getByRole('heading', { name: sectionName, exact: true })
+  const hintBelowHeading = heading
+    .locator('xpath=following-sibling::*[1]')
+    .and(this.page.getByText(hint, { exact: true }))
+  await expect(hintBelowHeading).toHaveCount(0)
+  await expect(taskList.sectionList(sectionName)).toHaveAccessibleDescription('')
+})
+
+Then('(the user )should see the following task {word}s in the same any-order group', async function (role, dataTable) {
+  const group = this.page.locator('.app-task-list__group')
+  await expect(group).toHaveCount(1)
+  await expect(group).toHaveAccessibleName('You can complete these tasks in any order')
+  await expect(group.getByRole(role)).toHaveText(dataTable.raw().flat())
+})
+
+Then('the task list should have no any-order task group', async function () {
+  await expect(this.page.locator('.app-task-list__group')).toHaveCount(0)
+})
+
+Then('(the user )should see the following task list without questions', async function (dataTable) {
+  const expectedTasks = dataTable.raw().map(([taskName, status]) => ({ taskName, status }))
+  const taskList = new TaskListPage(this.page)
+  expect(await taskList.tasksWithoutQuestions()).toEqual(expectedTasks)
+})
 
 Then('(the user )should see {string} as the selected radio option', async function (option) {
   await expect(

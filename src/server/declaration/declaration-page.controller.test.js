@@ -709,6 +709,29 @@ describe('DeclarationPageController', () => {
       )
     })
 
+    test('excludes calculated answers from a hidden task from the GAS payload', () => {
+      mockModel.def.metadata.tasklist = { taskRules: { costs: { condition: 'show-costs' } } }
+      mockModel.pages = [
+        {
+          path: '/costs',
+          pageDef: { section: 'costs' },
+          condition: { fn: () => false },
+          derivedState: { stateKeys: ['estimate'] }
+        }
+      ]
+      const state = { ...mockContext.state, additionalAnswers: { estimate: 500, total: 1200 } }
+
+      controller.buildApplicationData(mockRequest, { ...mockContext, state, relevantPages: [] })
+
+      expect(transformStateObjectToGasApplication).toHaveBeenCalledWith(
+        expect.anything(),
+        { referenceNumber: 'REF123', field1: 'value1', declaration: true, total: 1200 },
+        expect.any(Function),
+        '1.1.1'
+      )
+      expect(state.additionalAnswers.estimate).toBe(500)
+    })
+
     test('uses woodland transformer when grant code is woodland', () => {
       const woodlandRequest = mockHapiRequest({
         ...mockRequest,

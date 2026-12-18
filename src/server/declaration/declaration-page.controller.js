@@ -23,6 +23,7 @@ import { ApplicationStatus } from '~/src/server/common/constants/application-sta
 import { handleGasApiError } from '~/src/server/common/helpers/gas-error-messages.js'
 import { log, LogCodes } from '../common/helpers/logging/log.js'
 import { getTaskPageBackLink } from '~/src/server/task-list/task-list.helper.js'
+import { getTaskRelevantState } from '~/src/server/task-list/task-list-answers.js'
 import { getGrantCode } from '../common/helpers/grant-code.js'
 import { transformWoodlandAnswers } from '~/src/server/woodland/mappers/state-to-gas-answers-mapper.js'
 import { transformGrasslandsAnswers } from '~/src/server/schemes/grasslands/mappers/state-to-gas-answers-mapper.js'
@@ -306,7 +307,8 @@ export default class DeclarationPageController extends SummaryPageController {
    * @returns {Record<string, unknown>} The GAS application payload
    */
   buildApplicationData(request, context) {
-    const { state, relevantState, referenceNumber, payload } = context
+    const { relevantState, referenceNumber, payload } = context
+    const state = getTaskRelevantState(this.model, context)
 
     // Include form fields from declaration page and convert to booleans as appropriate
     const { action, consentOptional, ...rest } = payload

@@ -1,5 +1,7 @@
-import { buildTaskListData, getCompletionStats } from './task-list.helper.js'
+import { buildTaskListData, getCompletionStats, getTaskProgress, groupTaskListData } from './task-list.helper.js'
 import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/QuestionPageController.js'
+import { enableTaskListRules } from './task-list-engine.js'
+import { getTaskListConfig } from './task-list-config.js'
 
 export default class TaskListPageController extends QuestionPageController {
   /**
@@ -9,6 +11,7 @@ export default class TaskListPageController extends QuestionPageController {
   constructor(model, pageDef) {
     super(model, pageDef)
     this.viewName = 'task-list-page.html'
+    enableTaskListRules(model, pageDef.path)
   }
 
   /**
@@ -22,22 +25,22 @@ export default class TaskListPageController extends QuestionPageController {
     const formModel = /** @type {FormModel} */ (request.app.model)
     const state = context.state ?? {}
 
-    // Config options
-    const tasklistConfig =
-      /** @type {{ tasklist?: object } | undefined} */ (viewModel.page.def.metadata)?.tasklist ?? {}
+    const taskListConfig = getTaskListConfig(viewModel.page.def, this.path)
 
     // Build task list data from tasks and task pages
-    const tasks = buildTaskListData(viewModel, formModel, state)
-    const completionStats = getCompletionStats(viewModel, formModel, state)
+    const progress = getTaskProgress(formModel.def, formModel, state, taskListConfig)
+    const tasks = buildTaskListData(viewModel, formModel, state, progress)
+    const completionStats = getCompletionStats(viewModel, formModel, state, progress)
 
     // Split viewModel.components into aboveComponents and belowComponents
     const [aboveComponents, belowComponents] = splitComponents(viewModel.page.collection?.components ?? [])
 
     return {
       ...viewModel,
+      ...taskListConfig,
       tasks,
+      taskGroups: groupTaskListData(tasks, taskListConfig),
       completionStats,
-      ...tasklistConfig,
       isComplete: completionStats.completed === completionStats.total,
       aboveComponents,
       belowComponents
@@ -96,6 +99,7 @@ function splitComponents(components) {
 /**
  * @typedef {FormPageViewModel & {
  *   tasks: Task[]
+ *   taskGroups: ReturnType<typeof groupTaskListData>
  *   completionStats: { completed: number, total: number, isComplete: boolean }
  *   isComplete: boolean
  *   aboveComponents: MappedViewModelComponent[]

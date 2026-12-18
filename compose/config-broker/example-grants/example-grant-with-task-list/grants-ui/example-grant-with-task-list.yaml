@@ -11,26 +11,6 @@ metadata:
     serviceName: Farm and Land Service
     cookiePolicyUrl: /cookies
     expiryDays: 365
-  tasklist:
-    returnAfterSection: true # Optional, defaults to true - returns to task list after each section
-    showCompletionStatus: true # Optional, defaults to true - show "X of Y" completion status
-    showQuestions: true # Optional, defaults to true
-    statuses: # Optional completion status display overrides (defaults shown below)
-      cannotStart:
-        text: 'Cannot start yet'
-        classes: 'govuk-tag--grey'
-      notStarted:
-        text: 'Not started'
-        classes: 'govuk-tag--yellow'
-      inProgress:
-        text: 'In progress'
-        classes: 'govuk-tag--blue'
-      cannotContinue:
-        text: 'On hold'
-        classes: 'govuk-tag--purple'
-      completed:
-        text: 'Completed'
-        classes: 'govuk-tag--green'
   grantRedirectRules:
     preSubmission:
       - toPath: '/tasks'
@@ -80,6 +60,12 @@ sections:
   - name: example-task-two
     title: Example task two
     id: e6cf973b-3ab2-4906-8807-6cdb81f3ea4d
+  - name: project-funding
+    title: Project funding
+    id: 60e31702-167b-4aaa-b765-4f9276b9558c
+  - name: project-delivery
+    title: Project delivery
+    id: 5cf6a5d1-8d5e-4881-8eb2-ba8bb88ea807
   - name: example-submit-task
     title: Example check and submit task
     id: 31370d87-fb56-4fb3-aa2b-f35781073300
@@ -96,7 +82,7 @@ pages:
         type: Html
         content: |
           <p class="govuk-body">This is an example of a grant application that uses a task list.</p>
-          <p class="govuk-body">There are optional settings within the YAML file under <code>metadata.tasklist</code> that change how the task list behaves.</p>
+          <p class="govuk-body">There are optional settings within the YAML file under <code>config.taskList</code> that change how the task list behaves.</p>
 
   # Pre task pages - no section, e.g. eligibility check or confirmation of farm details
   - title: Example Eligibility Check
@@ -131,6 +117,40 @@ pages:
     id: aa9333de-c8c2-4644-bc83-ace20a916a13
     path: /tasks
     controller: TaskListPageController
+    config:
+      taskList:
+        returnAfterSection: true # Optional, defaults to true - returns to task list after each section
+        showCompletionStatus: false # Optional, defaults to true - show "X of Y" completion status
+        showQuestions: true # Optional, defaults to true
+        autoHideCompletionHints: true # Optional, defaults to false. Hides an order hint when fewer than two unfinished items in its group are available.
+        taskRules:
+          e6cf973b-3ab2-4906-8807-6cdb81f3ea4d: # Example task two
+            completionOrder: any
+          60e31702-167b-4aaa-b765-4f9276b9558c: # Project funding
+            completionOrder: any
+            condition: 90c6a203-25f7-4ff2-9f18-afc7da612e52 # Optional choice is Yes
+          5cf6a5d1-8d5e-4881-8eb2-ba8bb88ea807: # Project delivery
+            completionOrder: any
+            pageCompletionOrder: any
+        pageRules:
+          /project-location:
+            completionOrder: sequential
+        statuses: # Optional completion status display overrides (defaults shown below)
+          cannotStart:
+            text: 'Cannot start yet'
+            classes: 'govuk-tag--grey'
+          notStarted:
+            text: 'Not started'
+            classes: 'govuk-tag--yellow'
+          inProgress:
+            text: 'In progress'
+            classes: 'govuk-tag--blue'
+          cannotContinue:
+            text: 'Cannot continue'
+            classes: 'govuk-tag--grey'
+          completed:
+            text: 'Completed'
+            classes: 'govuk-tag--green'
     components:
       - name: taskListGuidance
         id: 184a3b28-53a2-4154-a544-f7d641106dc0
@@ -312,6 +332,71 @@ pages:
           precision: 2
         shortDescription: Capacity without number formatting
 
+  - title: Project funding requested
+    id: e060dee7-a5a0-4e7a-b7ec-7c063b96e080
+    path: /project-funding-requested
+    section: 60e31702-167b-4aaa-b765-4f9276b9558c
+    controller: TaskPageController
+    components:
+      - name: projectFundingRequested
+        id: 86c8fac8-e07d-49ca-959b-ed66de3f5dfe
+        type: NumberField
+        title: Project funding requested
+        schema:
+          min: 1
+          max: 1000000
+
+  - title: Project start year
+    id: 466f27ba-7d03-4f4d-b239-8131d7925e9e
+    path: /project-start-year
+    section: 5cf6a5d1-8d5e-4881-8eb2-ba8bb88ea807
+    controller: TaskPageController
+    components:
+      - name: projectStartYear
+        id: 84eca933-2a24-40cc-93fb-06f3f19d5a4e
+        type: NumberField
+        title: Project start year
+        schema:
+          min: 2026
+          max: 2099
+
+  - title: Project duration in months
+    id: 69076d95-4c34-4672-aad9-26db53be4847
+    path: /project-duration
+    section: 5cf6a5d1-8d5e-4881-8eb2-ba8bb88ea807
+    controller: TaskPageController
+    components:
+      - name: projectDuration
+        id: 98cad000-09f7-4795-98ac-9d1becfe4fbf
+        type: NumberField
+        title: Project duration in months
+        schema:
+          min: 1
+          max: 60
+
+  - title: Your project must last at least two months
+    id: 64f9a5bb-dbbd-4e27-8864-b40d51a5acf9
+    path: /project-duration-too-short
+    section: 5cf6a5d1-8d5e-4881-8eb2-ba8bb88ea807
+    controller: TerminalPageController
+    condition: 1a4d66ad-c43a-4dd5-9a19-4004b6d415ea
+    components:
+      - name: projectDurationGuidance
+        id: 26a44526-d638-43bb-9812-b4d2890703db
+        type: Html
+        content: <p class="govuk-body">Go back to change your project duration if the answer is incorrect.</p>
+
+  - title: Project location
+    id: 42c6020b-9f13-4025-9d99-e7abb1973757
+    path: /project-location
+    section: 5cf6a5d1-8d5e-4881-8eb2-ba8bb88ea807
+    controller: TaskPageController
+    components:
+      - name: projectLocation
+        id: 2af17716-66e3-48c1-9119-ef35ecc1899f
+        type: TextField
+        title: Project location
+
   # Task pages - Example check and submit task
   - title: Check your answers
     path: /summary
@@ -386,6 +471,15 @@ conditions:
         operator: is
         type: BooleanValue
         value: true
+
+  - id: 1a4d66ad-c43a-4dd5-9a19-4004b6d415ea
+    displayName: projectDurationTooShort
+    items:
+      - id: 6b6c155e-5f93-485d-8ecd-7785a696d06f
+        componentId: 98cad000-09f7-4795-98ac-9d1becfe4fbf
+        operator: is
+        type: NumberValue
+        value: 1
 
 lists: []
 schema: 2

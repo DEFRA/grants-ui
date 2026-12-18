@@ -5,6 +5,7 @@ import { formsRequestPipeline } from './forms-request-pipeline.js'
 import { enforcePagePermission } from './permissions/enforce-page-permission.js'
 import { formsStatusRedirect } from './redirects/forms-status-redirect.js'
 import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
+import { getBlockedTaskPageRedirect } from '~/src/server/task-list/task-list-engine.js'
 import { enableRepeatPageItemNames } from '../helpers/repeat-page-item-names.js'
 
 vi.mock('../helpers/repeat-page-item-names.js', () => ({
@@ -13,6 +14,10 @@ vi.mock('../helpers/repeat-page-item-names.js', () => ({
 
 vi.mock('~/src/server/task-list/repeat-task-context.js', () => ({
   enableRepeatTaskContext: vi.fn()
+}))
+
+vi.mock('~/src/server/task-list/task-list-engine.js', () => ({
+  getBlockedTaskPageRedirect: vi.fn()
 }))
 
 vi.mock('./redirects/application-deleted-redirect.js', () => ({
@@ -128,5 +133,22 @@ describe('formsRequestPipeline', () => {
     expect(enableRepeatPageItemNames).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
     expect(enforcePagePermission).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
     expect(result).toBe(h.continue)
+  })
+
+  test.each([
+    ['get', 302],
+    ['post', 303]
+  ])('redirects an unavailable task page on %s before preparing its handler', async (method, statusCode) => {
+    vi.mocked(formsStatusRedirect).mockResolvedValue(h.continue)
+    vi.mocked(enforcePagePermission).mockResolvedValue(h.continue)
+    vi.mocked(getBlockedTaskPageRedirect).mockReturnValueOnce('/test-grant/tasks')
+    const response = { statusCode }
+    const code = vi.fn(() => ({ takeover: () => response }))
+    h.redirect.mockReturnValueOnce({ code })
+
+    expect(await formsRequestPipeline({ ...request, method }, h, context)).toBe(response)
+    expect(h.redirect).toHaveBeenCalledWith('/test-grant/tasks')
+    expect(code).toHaveBeenCalledWith(statusCode)
+    expect(enableRepeatTaskContext).not.toHaveBeenCalled()
   })
 })

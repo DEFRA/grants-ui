@@ -33,7 +33,8 @@ Feature: Task Lists Showing Questions
         Then the user should be at URL "tasks"
         And should see heading "Example Task List"
         And the page is analyzed for accessibility
-        And should see the following task list with questions with 0 of 8 task pages completed
+        And the task list completion summary should be hidden
+        And should see the following task list with questions
             | Example task one              |                  |
             | Example multiple components   | Not started      |
             | Optional choice               | Cannot start yet |
@@ -42,6 +43,10 @@ Feature: Task Lists Showing Questions
             | Compound component            | Cannot start yet |
             | Land parcels                  | Cannot start yet |
             | Example with guidance         | Cannot start yet |
+            | Project delivery              |                  |
+            | Project start year            | Cannot start yet |
+            | Project duration in months    | Cannot start yet |
+            | Project location              | Cannot start yet |
             | Example check and submit task |                  |
             | Check your answers            | Cannot start yet |
             | Confirm and send              | Cannot start yet |
@@ -78,7 +83,7 @@ Feature: Task Lists Showing Questions
         # tasks
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
-        And should see the following task list with questions with 3 of 8 task pages completed
+        And should see the following task list with questions
           | Example task one              |                  |
           | Example multiple components   | Completed        |
           | Optional choice               | Completed        |
@@ -87,9 +92,17 @@ Feature: Task Lists Showing Questions
           | Compound component            | Not started      |
           | Land parcels                  | Cannot start yet |
           | Example with guidance         | Cannot start yet |
+          | Project delivery              |                  |
+          | Project start year            | Not started      |
+          | Project duration in months    | Not started      |
+          | Project location              | Cannot start yet |
           | Example check and submit task |                  |
           | Check your answers            | Cannot start yet |
           | Confirm and send              | Cannot start yet |
+        And should see the following task headings in the same any-order group
+          | Example task two |
+          | Project delivery |
+        And should see "You can answer the available questions in any order" below the "Project delivery" task list heading
         When the user selects task "Compound component"
 
         # compound-component-task-page
@@ -125,7 +138,7 @@ Feature: Task Lists Showing Questions
         # tasks
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
-        And should see the following task list with questions with 6 of 8 task pages completed
+        And should see the following task list with questions
           | Example task one              |                  |
           | Example multiple components   | Completed        |
           | Optional choice               | Completed        |
@@ -134,8 +147,12 @@ Feature: Task Lists Showing Questions
           | Compound component            | Completed        |
           | Land parcels                  | Completed        |
           | Example with guidance         | Completed        |
+          | Project delivery              |                  |
+          | Project start year            | Not started      |
+          | Project duration in months    | Not started      |
+          | Project location              | Cannot start yet |
           | Example check and submit task |                  |
-          | Check your answers            | Not started      |
+          | Check your answers            | Cannot start yet|
           | Confirm and send              | Cannot start yet |
 
         # revisit a task
@@ -150,7 +167,7 @@ Feature: Task Lists Showing Questions
         # tasks
         Then the user should be back at URL "tasks"
         And the page is analyzed for accessibility
-        And should see the following task list with questions with 6 of 8 task pages completed
+        And should see the following task list with questions
         | Example task one              |                  |
         | Example multiple components   | Completed        |
         | Optional choice               | Completed        |
@@ -159,9 +176,43 @@ Feature: Task Lists Showing Questions
         | Compound component            | Completed        |
         | Land parcels                  | Completed        |
         | Example with guidance         | Completed        |
+        | Project delivery              |                  |
+        | Project start year            | Not started      |
+        | Project duration in months    | Not started      |
+        | Project location              | Cannot start yet |
         | Example check and submit task |                  |
-        | Check your answers            | Not started      |
+        | Check your answers            | Cannot start yet|
         | Confirm and send              | Cannot start yet |
+        And should see "You can answer the available questions in any order" below the "Project delivery" task list heading
+        When the user selects task "Project duration in months"
+
+        Then the user should be at URL "project-duration"
+        When the user enters "1" for "Project duration in months"
+        And continues
+        Then the user should be at URL "project-duration-too-short"
+        And should see heading "Your project must last at least two months"
+        When the user navigates to "/example-grant-with-task-list/declaration"
+        Then the user should be back at URL "tasks"
+        When the user selects task "Project duration in months"
+        Then the user should be at URL "project-duration"
+        When the user enters "12" for "Project duration in months"
+        And continues
+        Then the user should be back at URL "tasks"
+        And should not see "You can answer the available questions in any order" below the "Project delivery" task list heading
+        When the user navigates to "/example-grant-with-task-list/project-location"
+        Then the user should be back at URL "tasks"
+        When the user selects task "Project start year"
+
+        Then the user should be at URL "project-start-year"
+        When the user enters "2027" for "Project start year"
+        And continues
+        Then the user should be at URL "project-location"
+        And the page is analyzed for accessibility
+        When the user enters "Northamptonshire" for "Project location"
+        And continues
+        Then the user should be back at URL "tasks"
+        And the task list should have no any-order task group
+        And should not see "You can answer the available questions in any order" below the "Project delivery" task list heading
         When the user selects task "Check your answers"
 
         # summary
@@ -169,6 +220,7 @@ Feature: Task Lists Showing Questions
         And should see heading "Check your answers"
         And the user should see answer "200,000.50m³" for question "Number with guidance"
         And the user should see answer "200000.50m³" for question "Capacity without number formatting (optional)"
+        And the user should see answer "Northamptonshire" for question "Project location"
         And the page is analyzed for accessibility
         When the user continues
 

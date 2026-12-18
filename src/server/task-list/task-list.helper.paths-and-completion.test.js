@@ -116,8 +116,7 @@ describe('task-list.helper', () => {
       const formModel = {
         def: { metadata: {}, pages: mockModel.page.def.pages },
         pageMap: buildPageMap(mockModel.page.def.pages),
-        conditions: {},
-        makeCondition: () => ({ fn: () => true })
+        conditions: {}
       }
       const state = { q1: true }
 
@@ -380,11 +379,8 @@ describe('task-list.helper', () => {
       const formModel = {
         pageMap: buildPageMap(mockModel.page.def.pages),
         conditions: {
-          cond1: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => false
-        })
+          cond1: { fn: () => false }
+        }
       }
       const state = {}
       expect(getCompletionStats(mockModel, formModel, state).completed).toBe(0)
@@ -408,11 +404,8 @@ describe('task-list.helper', () => {
       const formModel = {
         pageMap: buildPageMap(mockModel.page.def.pages),
         conditions: {
-          cond1: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => true
-        })
+          cond1: { fn: () => true }
+        }
       }
       const state = { q1: 'value' }
       expect(getCompletionStats(mockModel, formModel, state).completed).toBe(1)
@@ -525,11 +518,8 @@ describe('task-list.helper', () => {
           pages: mockModel.page.def.pages
         },
         conditions: {
-          exitCond: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => true
-        })
+          exitCond: { fn: () => true }
+        }
       }
       const state = { q1: false }
 
@@ -557,11 +547,8 @@ describe('task-list.helper', () => {
           pages: mockModel.page.def.pages
         },
         conditions: {
-          exitCond: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => false
-        })
+          exitCond: { fn: () => false }
+        }
       }
       const state = { q1: true }
 
@@ -589,11 +576,8 @@ describe('task-list.helper', () => {
           pages: mockModel.page.def.pages
         },
         conditions: {
-          exitCond: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => true
-        })
+          exitCond: { fn: () => true }
+        }
       }
       const state = { q1: false }
 
