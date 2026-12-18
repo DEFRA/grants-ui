@@ -1,0 +1,8 @@
+services:
+  grants-ui:
+    command: ['npm', 'run', 'dev:debug']
+    environment:
+      # Docker forwards connections to the container's network interface.
+      NODE_INSPECT_ADDRESS: '0.0.0.0:9229'
+    ports:
+      - '127.0.0.1:9229:9229'

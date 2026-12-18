@@ -85,7 +85,12 @@ pages:
   - title: Check your answers
     id: a1b2c3d4-0001-0001-0001-000000000011
     path: /summary
-    controller: MapSubmissionPageController
+    controller: CheckResponsesPageController
+
+  - title: Confirm and send
+    id: a1b2c3d4-0001-0001-0001-000000000015
+    path: /declaration
+    controller: DeclarationPageController
 
   - title: Confirmation
     id: a1b2c3d4-0001-0001-0001-000000000006
@@ -100,7 +105,7 @@ pages:
         type: Html
         content: |
           <h2 class="govuk-heading-m">What happens next</h2>
-          <p class="govuk-body">Defra will review your selected land parcel and contact you within 5 working days.</p>
+          <p class="govuk-body">This is an example grant. There are no further steps.</p>
 
   - title: Remove land parcel
     id: a1b2c3d4-0001-0001-0001-000000000013
