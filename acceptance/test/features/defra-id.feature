@@ -1,6 +1,6 @@
-Feature: Defra ID Signout
+Feature: Defra ID
 
-    Scenario: Sign out of Defra ID and sign in as another user
+    Scenario: Sign out of Defra ID, sign in as another user and handle a Defra ID error
         Given there is no application data for SBI "800000023" and grant "example-grant-with-auth"
         And there is no application data for SBI "800000019" and grant "example-grant-with-auth"
 
@@ -81,3 +81,10 @@ Feature: Defra ID Signout
         # autocomplete-field, check previously entered answer
         Then the user should be at URL "autocomplete-field"
         And should see "England" selected for AutocompleteField "Country"
+
+        # simulate Defra ID returning an error to the sign-in callback
+        Given the user signs out of Defra ID
+        And navigates to "/auth/sign-in-oidc?error=server_error&error_description=AADB2C%3a+Sorry%2c+an+error+occurred!%0d%0aCorrelation+ID%3a+0b5c6f1e-2d3a-4b8c-9e7f-1a2b3c4d5e6f"
+        Then the user should be at URL "auth/sign-in-oidc"
+        And should see heading "Service unavailable"
+        And should see "You cannot access this service at the moment because of a technical problem."
