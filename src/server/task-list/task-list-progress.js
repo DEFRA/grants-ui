@@ -231,10 +231,13 @@ export function resolveTaskPagePath(pageDef, state, formModel) {
   return taskPages?.confirmPage.path ?? pageDef.path
 }
 
-const EXCLUDED_CONTROLLERS = new Set(['TerminalPageController', 'SelectActionsPageController', 'ConsentPageController'])
+const TERMINAL_PAGE_CONTROLLER = 'TerminalPageController'
+const EXCLUDED_CONTROLLERS = new Set([TERMINAL_PAGE_CONTROLLER, 'SelectActionsPageController', 'ConsentPageController'])
+
+const isTaskPage = (page) => page.section && !EXCLUDED_CONTROLLERS.has(page.controller)
 
 export function getTaskPages(definition) {
-  return definition.pages.filter((page) => page.section && !EXCLUDED_CONTROLLERS.has(page.controller))
+  return definition.pages.filter(isTaskPage)
 }
 
 export function isTaskListChoice(pageDef, model, config) {
@@ -256,15 +259,15 @@ function isPageVisible(page, section, model, config, evaluationState) {
 }
 
 export function getTaskSection(page, precedingSection) {
-  return page.section ?? (page.controller === 'TerminalPageController' ? precedingSection : undefined)
+  // A standalone page ends the preceding task's scope in the journey.
+  return page.section ?? (page.controller === TERMINAL_PAGE_CONTROLLER ? precedingSection : undefined)
 }
 
 /**
  * Evaluate conditions in journey order, with the same field values as the engine.
  * A skipped page contributes no answers to conditions further down the journey.
  */
-function getVisiblePages(definition, model, state, config) {
-  const pages = definition.pages
+function getVisiblePages(pages, model, state, config) {
   const evaluationState = {}
   const assignPageValues = (pageDef, values) => {
     if (!pageDef.repeat) {
@@ -274,29 +277,31 @@ function getVisiblePages(definition, model, state, config) {
 
   pages.forEach((page) => assignPageValues(page, {}))
   const visible = new Set()
-  const exits = new Set()
+  const terminalSources = new Map()
+  const lastVisibleTaskPages = new Map()
   const invalid = new Set()
-  let precedingTaskPage
+  let precedingSection
   for (const page of pages) {
-    const section = getTaskSection(page, precedingTaskPage?.section)
+    const section = getTaskSection(page, precedingSection)
+    precedingSection = section
     if (isPageVisible(page, section, model, config, evaluationState)) {
-      visible.add(page)
-      if (page.controller === 'TerminalPageController' && page.condition && precedingTaskPage) {
-        exits.add(precedingTaskPage)
+      visible.add(page.path)
+      if (page.controller === TERMINAL_PAGE_CONTROLLER && lastVisibleTaskPages.has(section)) {
+        terminalSources.set(page.path, lastVisibleTaskPages.get(section))
+      }
+      if (isTaskPage(page)) {
+        lastVisibleTaskPages.set(section, page)
       }
       assignPageValues(page, state)
       const controller = model.pageMap.get(page.path)
       const errors = getInvalidListAnswers(model, controller, state, evaluationState)
       if (errors.length) {
-        invalid.add(page)
+        invalid.add(page.path)
         resetInvalidEvaluationValues(controller, evaluationState, errors)
       }
     }
-    if (page.section) {
-      precedingTaskPage = page
-    }
   }
-  return { visible, exits, invalid }
+  return { visible, terminalSources, invalid }
 }
 
 /**
@@ -339,23 +344,23 @@ export function isTaskListCheckpoint(page) {
 
 /** Check answers and Declaration depend on the preceding applicable work even when reached by a saved URL. */
 export function canAccessTaskPage(progress, page) {
-  if (!progress.visible.has(page)) {
+  if (!progress.visible.has(page.path)) {
     return false
   }
 
   if (isTaskListCheckpoint(page)) {
     // Check answers has no saved completion marker. Its Continue button can
     // open Declaration once the preceding questions have been answered.
-    const pageIndex = progress.pageIndexes.get(page)
+    const pageIndex = progress.pageIndexes.get(page.path)
     return progress.pages.every(
       (entry) =>
-        progress.pageIndexes.get(entry.page) >= pageIndex ||
+        progress.pageIndexes.get(entry.page.path) >= pageIndex ||
         (!entry.exits && (entry.completed !== false || isCheckAnswers(entry.page)))
     )
   }
 
   const task = progress.tasks.get(page.section)
-  const taskPage = task?.pages.find((candidate) => candidate.page === page)
+  const taskPage = task?.pages.find((candidate) => candidate.page.path === page.path)
   return (task?.available ?? true) && (taskPage?.available ?? true)
 }
 
@@ -364,7 +369,16 @@ export function canAccessTaskPage(progress, page) {
  * and task, using form definition order.
  */
 export function getTaskProgress(definition, model, state, config = getTaskListConfig(model.def)) {
-  const { visible, exits, invalid } = getVisiblePages(definition, model, state, config)
+  // The engine can insert a page into the journey after the definition was loaded.
+  const pages = model.pageDefMap
+    ? model.pages.map(({ path, pageDef }) => model.pageDefMap.get(path) ?? pageDef)
+    : definition.pages
+  const { visible, terminalSources, invalid } = getVisiblePages(pages, model, state, config)
+  const exits = new Set(
+    pages
+      .filter(({ path, condition }) => condition && terminalSources.has(path))
+      .map(({ path }) => terminalSources.get(path).path)
+  )
   const tasks = new Map()
   for (const page of getTaskPages(definition)) {
     if (!tasks.has(page.section)) {
@@ -376,13 +390,15 @@ export function getTaskProgress(definition, model, state, config = getTaskListCo
       })
     }
 
+    const isVisible = visible.has(page.path)
+    const hasInvalidAnswer = invalid.has(page.path)
     tasks.get(page.section).pages.push({
       page,
-      visible: visible.has(page),
-      exits: exits.has(page),
-      started: invalid.has(page),
+      visible: isVisible,
+      exits: exits.has(page.path),
+      started: hasInvalidAnswer,
       anyOrder: pageAllowsAnyOrder(config, page),
-      completed: visible.has(page) ? !invalid.has(page) && isTaskPageCompleted(page, state, model, config) : null
+      completed: isVisible ? !hasInvalidAnswer && isTaskPageCompleted(page, state, model, config) : null
     })
   }
 
@@ -398,7 +414,8 @@ export function getTaskProgress(definition, model, state, config = getTaskListCo
     config,
     tasks,
     visible,
+    terminalSources,
     pages: [...tasks.values()].flatMap((task) => task.pages),
-    pageIndexes: new Map(definition.pages.map((page, index) => [page, index]))
+    pageIndexes: new Map(pages.map((page, index) => [page.path, index]))
   }
 }

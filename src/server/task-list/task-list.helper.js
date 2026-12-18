@@ -189,11 +189,12 @@ export function buildTaskListData(
 
   if (config.showQuestions === false) {
     const items = taskList.map((task) => {
-      const firstPage = task.pages.find((page) => page.visible)
-      const firstIncomplete = task.pages.find((page) => page.completed === false)
-      const exitTrigger = task.pages.find((page) => page.visible && page.exits)
-      const destination = exitTrigger ?? (task.started && !task.completed ? firstIncomplete : firstPage)
-      const available = task.available && (!hasRules || canAccessTaskPage(progress, destination.page))
+      const canOpen = ({ visible, page }) => visible && (!hasRules || canAccessTaskPage(progress, page))
+      const resuming = task.started && !task.completed
+      const exitTrigger = task.pages.find((entry) => entry.exits && canOpen(entry))
+      const destination =
+        exitTrigger ?? task.pages.find((entry) => (!resuming || entry.completed === false) && canOpen(entry))
+      const available = task.available && Boolean(destination)
       const status = getStatus(task.completed, task.started, available)
       const href = available ? hrefFor(destination.page) : undefined
       return {
@@ -467,10 +468,10 @@ function getNextPathWithinTask(page, nextPage, nextPath, state, config) {
 
   const progress = getTaskProgress(model.def, model, state, config)
   const task = progress.tasks.get(pageDef.section)
-  const currentIndex = progress.pageIndexes.get(pageDef)
+  const currentIndex = progress.pageIndexes.get(pageDef.path)
   const next = task?.pages.find(
     (entry) =>
-      progress.pageIndexes.get(entry.page) > currentIndex &&
+      progress.pageIndexes.get(entry.page.path) > currentIndex &&
       entry.completed === false &&
       canAccessTaskPage(progress, entry.page)
   )

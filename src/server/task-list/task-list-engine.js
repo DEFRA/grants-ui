@@ -56,23 +56,24 @@ export function enableTaskListRules(model, taskListPath) {
     const currentPage = getPage(model, request)
     const { pageDef } = currentPage
     const resume = getRepeatTaskResume(model, state)
-    const checksAccess = pageDef.section || isTaskListCheckpoint(pageDef)
-    if (!checksAccess && !resume) {
+    if (!needsTaskProgress(pageDef, resume)) {
       return getFormContext(request, state, errors, translator)
     }
 
     // Check persisted answers before the engine merges the current POST payload.
     const progress = getTaskProgress(model.def, model, state, config)
-    const available = !checksAccess || canAccessTaskPage(progress, pageDef)
+    const taskPage = progress.terminalSources.get(pageDef.path) ?? pageDef
+    const available = !hasTaskPrerequisites(taskPage) || canAccessTaskPage(progress, taskPage)
     const contextState = shouldDeferRepeatResume(progress, request, resume)
       ? deferRepeatTaskResume(request, state)
       : state
 
     // The engine builds and validates context synchronously. Waive validation of
-    // unfinished peers for this walk only so a user can answer this page first.
+    // unfinished peers for this walk only so a user can answer this page first
+    // or see the terminal page reached from it.
     // The normal whole-journey validation still runs for Check answers and submission.
     const previousSkippedPaths = skippedPaths
-    skippedPaths = getSkippedPaths(progress, pageDef, available)
+    skippedPaths = getSkippedPaths(progress, taskPage, available)
     try {
       const contextRequest = getContextRequest(request, available)
       const context = getFormContext(contextRequest, contextState, errors, translator)
@@ -84,6 +85,14 @@ export function enableTaskListRules(model, taskListPath) {
       skippedPaths = previousSkippedPaths
     }
   }
+}
+
+function hasTaskPrerequisites(pageDef) {
+  return pageDef.section || isTaskListCheckpoint(pageDef)
+}
+
+function needsTaskProgress(pageDef, resume) {
+  return resume || hasTaskPrerequisites(pageDef) || pageDef.controller === 'TerminalPageController'
 }
 
 function getContextRequest(request, available) {
@@ -106,7 +115,7 @@ function installTaskConditions(model, config) {
   for (const page of model.pages) {
     const { pageDef } = page
     const section = getTaskSection(pageDef, precedingSection)
-    precedingSection = pageDef.section ?? precedingSection
+    precedingSection = section
     const taskCondition = getTaskRule(config, section)?.condition
     if (taskCondition) {
       const { condition } = page
@@ -124,7 +133,7 @@ function getSkippedPaths({ tasks }, pageDef, available) {
     return undefined
   }
 
-  const entry = task.pages.find(({ page }) => page === pageDef)
+  const entry = task.pages.find(({ page }) => page.path === pageDef.path)
   const peerTaskPages = [...tasks.values()]
     .filter((peer) => peer !== task && peer.group === task.group)
     .flatMap((peer) => peer.pages)

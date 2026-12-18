@@ -122,7 +122,7 @@ pages:
         returnAfterSection: true # Optional, defaults to true - returns to task list after each section
         showCompletionStatus: false # Optional, defaults to true - show "X of Y" completion status
         showQuestions: true # Optional, defaults to true
-        autoHideCompletionHints: true # Optional, defaults to false - hides completion hint when all tasks are complete
+        autoHideCompletionHints: true # Optional, defaults to false. Hides an order hint when fewer than two unfinished items in its group are available.
         taskRules:
           e6cf973b-3ab2-4906-8807-6cdb81f3ea4d: # Example task two
             completionOrder: any
@@ -374,6 +374,18 @@ pages:
           min: 1
           max: 60
 
+  - title: Your project must last at least two months
+    id: 64f9a5bb-dbbd-4e27-8864-b40d51a5acf9
+    path: /project-duration-too-short
+    section: 5cf6a5d1-8d5e-4881-8eb2-ba8bb88ea807
+    controller: TerminalPageController
+    condition: 1a4d66ad-c43a-4dd5-9a19-4004b6d415ea
+    components:
+      - name: projectDurationGuidance
+        id: 26a44526-d638-43bb-9812-b4d2890703db
+        type: Html
+        content: <p class="govuk-body">Go back to change your project duration if the answer is incorrect.</p>
+
   - title: Project location
     id: 42c6020b-9f13-4025-9d99-e7abb1973757
     path: /project-location
@@ -459,6 +471,15 @@ conditions:
         operator: is
         type: BooleanValue
         value: true
+
+  - id: 1a4d66ad-c43a-4dd5-9a19-4004b6d415ea
+    displayName: projectDurationTooShort
+    items:
+      - id: 6b6c155e-5f93-485d-8ecd-7785a696d06f
+        componentId: 98cad000-09f7-4795-98ac-9d1becfe4fbf
+        operator: is
+        type: NumberValue
+        value: 1
 
 lists: []
 schema: 2

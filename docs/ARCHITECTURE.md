@@ -134,7 +134,7 @@ sections:
     title: Review and submit
 ```
 
-If only 1 section is used, the per-section subheading is hidden on the task list page. This does not extend to individual task pages — their section caption only hides when that section explicitly sets `hideTitle: true`, regardless of how many sections the form has.
+In the question-by-question view, the task list shows section headings when it displays multiple tasks. A single visible task keeps its heading if it displays a question-order hint. On individual task pages, set `hideTitle: true` on the section to hide its caption.
 
 #### 2. Create the task list page
 
@@ -268,9 +268,14 @@ Set `anyOrderHint: false` to hide both hints by default. Set `pageAnyOrderHint`
 to a string or `false` to override the question hint independently.
 
 Page ordering applies only to task pages with `showQuestions: true`. With
-`showQuestions: false`, the task opens at its first visible page or resumes at
-its first incomplete page. If an answer routes the applicant to a terminal page,
-the task links back to the question so they can change their answer.
+`showQuestions: false`, the task opens at its first available page or resumes
+at its first incomplete page. When a terminal page applies, the task links to the
+last visible task page before it if that page is available. If an earlier page
+has become required again, the task links to the first available incomplete page.
+
+An active task terminal page can open while earlier questions or tasks in the
+same any-order group are unfinished. Check answers and Declaration still require
+all applicable work to be complete and the terminal condition to be cleared.
 
 #### Conditional tasks
 
@@ -280,6 +285,9 @@ answers prerequisites. If a page also has its own condition, both conditions
 must be met. Hidden tasks and pages are excluded from completion counts, Check
 answers and submission answers. The engine re-evaluates conditions when answers
 change and keeps saved answers available if the task becomes visible again.
+A terminal page uses its explicit `section` or inherits the preceding task's
+condition when it directly follows that task. An intervening unsectioned
+question or guidance page ends that inheritance.
 If an edit reveals an incomplete prerequisite or invalidates a saved list
 selection, later dependent tasks go on hold until the prerequisite is complete.
 Independent tasks and pages in the same group remain available. Check answers
@@ -293,9 +301,9 @@ and Declaration wait for the applicable work that precedes them.
 
 #### Continuous flow (`returnAfterSection: false`)
 
-- Users flow directly from one section to the next
-- Back links use standard DXT behavior
-- Useful for linear workflows that happen to use sections
+- Users continue directly between sequential tasks.
+- When leaving a task, the journey returns to the task list if the current or next task is configured for any order.
+- The first page of an any-order task and questions that can be answered in any order can link back to the task list.
 
 ### Integration with Grant Redirect Rules
 

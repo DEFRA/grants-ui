@@ -187,6 +187,14 @@ Feature: Task Lists Showing Questions
         When the user selects task "Project duration in months"
 
         Then the user should be at URL "project-duration"
+        When the user enters "1" for "Project duration in months"
+        And continues
+        Then the user should be at URL "project-duration-too-short"
+        And should see heading "Your project must last at least two months"
+        When the user navigates to "/example-grant-with-task-list/declaration"
+        Then the user should be back at URL "tasks"
+        When the user selects task "Project duration in months"
+        Then the user should be at URL "project-duration"
         When the user enters "12" for "Project duration in months"
         And continues
         Then the user should be back at URL "tasks"

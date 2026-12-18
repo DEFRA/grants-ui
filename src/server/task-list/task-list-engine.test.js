@@ -27,7 +27,9 @@ function createJourney(
     anyOrderHint,
     pageAnyOrderHint,
     autoHideCompletionHints,
-    terminalPlacement
+    terminalPlacement,
+    sectionedTerminal = false,
+    CheckDetailsController
   } = {}
 ) {
   const sections = Array.from({ length: 6 }, (_, index) => ({
@@ -38,6 +40,7 @@ function createJourney(
   const [first, second, third, fourth, fifth, sixth] = sections
   const include = { id: randomUUID(), name: 'include', type: 'YesNoField', title: 'Include Task 4?' }
   const details = { id: randomUUID(), name: 'details', type: 'YesNoField', title: 'Include details?' }
+  const stop = { id: randomUUID(), name: 'stop', type: 'YesNoField', title: 'Does the application need to stop?' }
   const conditionFor = (component) => ({
     id: randomUUID(),
     displayName: component.title,
@@ -45,6 +48,8 @@ function createJourney(
   })
   const taskCondition = conditionFor(include)
   const pageCondition = conditionFor(details)
+  const stopCondition = conditionFor(stop)
+  const hasStopQuestion = ['after-hidden', 'after-unsectioned'].includes(terminalPlacement)
   const question = (name) => ({ id: randomUUID(), name, type: 'TextField', title: name })
   const choices = {
     id: randomUUID(),
@@ -77,6 +82,7 @@ function createJourney(
             title: 'Cannot continue',
             controller: 'TerminalPageController',
             components: [],
+            ...(sectionedTerminal && { section: second.id }),
             ...(condition && { condition })
           }
         ]
@@ -87,9 +93,10 @@ function createJourney(
       engine: 'V2',
       schema: 2,
       sections,
-      conditions: [taskCondition, pageCondition],
+      conditions: [taskCondition, pageCondition, ...(hasStopQuestion ? [stopCondition] : [])],
       lists: conditionalChoice ? [choices] : [],
       metadata: {
+        ...(CheckDetailsController && { detailsPage: {} }),
         pageConfig: {
           '/tasks': {
             taskList: {
@@ -117,7 +124,13 @@ function createJourney(
         page('include', first, include),
         page('second', second, secondQuestion, conditionalPrerequisite ? taskCondition.id : undefined),
         ...terminalPage('after-second', taskCondition.id),
-        page('more', second),
+        ...(CheckDetailsController
+          ? [{ ...page('check-details', second), controller: 'CheckDetailsController', components: [] }]
+          : []),
+        ...(terminalPlacement === 'after-hidden' ? [page('stop', second, stop)] : []),
+        page('more', second, question('more'), terminalPlacement === 'after-hidden' ? pageCondition.id : undefined),
+        ...terminalPage('after-more', taskCondition.id),
+        ...terminalPage('after-hidden', stopCondition.id),
         {
           ...page('third', third),
           controller: 'RepeatPageController',
@@ -126,7 +139,12 @@ function createJourney(
         page('details', fourth, details),
         page('extra', fourth, question('extra'), pageCondition.id),
         ...terminalPage('in-conditional-task'),
+        ...(terminalPlacement === 'after-unsectioned'
+          ? [{ ...page('eligibility', fourth, stop), section: undefined }]
+          : []),
+        ...terminalPage('after-unsectioned', stopCondition.id),
         page('fifth', fifth),
+        ...terminalPage('after-fifth', taskCondition.id),
         page('sixth', sixth),
         { ...page('outside', sixth), section: undefined },
         { id: randomUUID(), path: '/summary', title: 'Check your answers', controller: 'SummaryPageController' },
@@ -142,7 +160,12 @@ function createJourney(
     },
     { basePath: 'grant' },
     { formsService: { getFormMetadata: async () => ({}) } },
-    { TaskListPageController, TaskPageController, DeclarationPageController: TaskPageController }
+    {
+      TaskListPageController,
+      TaskPageController,
+      DeclarationPageController: TaskPageController,
+      ...(CheckDetailsController && { CheckDetailsController })
+    }
   )
   model.pageMap.get('/details').derivedState = { stateKeys: ['calculatedDetails'] }
 
@@ -230,7 +253,77 @@ describe('task rules with the forms engine', () => {
     expect(items[1]).toMatchObject({ status: { tag: { text: 'In progress' } }, href: '/grant/second' })
     expect(items[2]).toMatchObject({ status: { tag: { text: cannotStart } } })
     expect((await journey.visit('second')).payload.second).toBe('Answered')
+    expect((await journey.visit('terminal')).paths.at(-1)).toBe('/terminal')
     expect(await journey.visit('more')).toEqual({ location: '/grant/tasks' })
+  })
+
+  it.each([false, true])(
+    'opens a terminal page with an unfinished any-order question (sectioned=%s)',
+    async (sectionedTerminal) => {
+      const journey = createJourney(true, { allPages: true, terminalPlacement: 'after-more', sectionedTerminal })
+      journey.complete({ include: true })
+
+      expect(await journey.visit('more', { more: 'Answered first' })).toEqual({ location: '/grant/terminal' })
+      expect((await journey.visit('terminal')).paths.at(-1)).toBe('/terminal')
+      expect(journey.state()).toMatchObject({ more: 'Answered first' })
+      expect(journey.state().second).toBeUndefined()
+      expect(await journey.visit('declaration', { action: 'continue' })).toEqual({ location: '/grant/tasks' })
+    }
+  )
+
+  it('opens a terminal page with an unfinished any-order task', async () => {
+    const journey = createJourney(false, { terminalPlacement: 'after-fifth' })
+    journey.complete({ include: true, second: 'Second', more: 'More', details: false })
+
+    expect(await journey.visit('fifth', { fifth: 'Answered first' })).toEqual({ location: '/grant/terminal' })
+    expect((await journey.visit('terminal')).paths.at(-1)).toBe('/terminal')
+    expect(journey.state().fifth).toBe('Answered first')
+    expect(journey.state().items).toBeUndefined()
+    expect(await journey.visit('summary')).toEqual({ location: '/grant/tasks' })
+  })
+
+  it('lets an applicant open and submit Check details in an any-order task', async () => {
+    const { default: CheckDetailsController } = await import('../details-page/check-details.controller.js')
+    const journey = createJourney(true, { allPages: true, CheckDetailsController })
+    const detailsPage = journey.model.pageMap.get('/check-details')
+    vi.spyOn(detailsPage, 'fetchAndProcessData').mockResolvedValue({ mappedData: {}, sections: [] })
+
+    expect(await journey.visit('check-details')).toEqual({ location: '/grant/tasks' })
+    journey.complete({ include: false })
+    expect((await journey.visit('check-details')).paths.at(-1)).toBe('/check-details')
+    expect(await journey.visit('check-details', { detailsConfirmed: 'true' })).toEqual({ location: '/grant/more' })
+    expect(journey.state().detailsConfirmed).toBe(true)
+    expect(journey.state().second).toBeUndefined()
+
+    expect(await journey.visit('check-details', { detailsConfirmed: 'false' })).toEqual({
+      location: '/grant/update-details'
+    })
+    expect((await journey.visit('update-details')).paths.at(-1)).toBe('/update-details')
+  })
+
+  it('links back to the last visible task page when a hidden page precedes the terminal page', async () => {
+    const journey = createJourney(false, { terminalPlacement: 'after-hidden' })
+    journey.complete({ include: false, second: 'Second' })
+
+    expect(await journey.visit('stop', { stop: 'true' })).toEqual({ location: '/grant/terminal' })
+    expect(journey.list()[0].items[1].href).toBe('/grant/stop')
+    expect((await journey.visit('terminal')).paths.at(-1)).toBe('/terminal')
+    expect(await journey.visit('stop', { stop: 'false' })).toEqual({ location: '/grant/tasks' })
+    expect(journey.list()[0].items[2].href).toBe('/grant/third')
+  })
+
+  it('links to the newly required question when the exit question becomes unavailable', async () => {
+    const journey = createJourney(false, { terminalPlacement: 'after-more', conditionalPrerequisite: true })
+    journey.complete({ include: false, more: 'Saved earlier' })
+
+    expect(await journey.visit('include', { include: 'true' })).toEqual({ location: '/grant/tasks' })
+    expect(journey.list()[0].items[1]).toMatchObject({
+      href: '/grant/second',
+      status: { tag: { text: 'In progress' } }
+    })
+    expect(await journey.visit('terminal')).toEqual({ location: '/grant/tasks' })
+    expect((await journey.visit('second')).paths.at(-1)).toBe('/second')
+    expect(journey.state().more).toBe('Saved earlier')
   })
 
   it('lets the engine skip an unsectioned terminal page that belongs to a hidden task', async () => {
@@ -241,6 +334,21 @@ describe('task rules with the forms engine', () => {
     const context = await journey.visit('summary')
     expect(context.paths).toContain('/summary')
     expect(context.paths).not.toContain('/terminal')
+  })
+
+  it('honours a standalone terminal page after a hidden task and an unsectioned question', async () => {
+    const journey = createJourney(false, { terminalPlacement: 'after-unsectioned' })
+    journey.complete(completedTasks())
+
+    expect(await journey.visit('eligibility', { stop: 'true' })).toEqual({ location: '/grant/terminal' })
+    expect((await journey.visit('terminal')).paths.at(-1)).toBe('/terminal')
+    expect(await journey.visit('summary')).toEqual({ location: '/grant/terminal' })
+    expect(await journey.visit('declaration', { action: 'continue' })).toEqual({ location: '/grant/terminal' })
+    expect(journey.state().stop).toBe(true)
+
+    await journey.visit('eligibility', { stop: 'false' })
+    expect((await journey.visit('summary')).paths.at(-1)).toBe('/summary')
+    expect((await journey.visit('declaration')).paths.at(-1)).toBe('/declaration')
   })
 
   it('does not block Check answers or Declaration for a trailing unconditional terminal page', async () => {
