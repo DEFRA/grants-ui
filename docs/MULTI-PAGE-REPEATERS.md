@@ -72,6 +72,8 @@ any of these rules is broken:
 - The grant's GAS schema must list the answers from every item page, as each item is submitted as one object.
 - Adding item pages to a repeater that is already live makes saved items **Incomplete** until the user answers the new
   pages.
+- Removing a question from a repeater that is already live makes saved items that answered it **Incomplete** until the
+  user saves the item's first page again, which drops the old answer.
 
 ## Journey behaviour
 
@@ -100,7 +102,7 @@ per answer, so three things differ from the card list:
 
 - Change opens the item's first page. Each Continue goes to the next page in order, and the last page returns to the
   list.
-- Back on an item page goes to the item's previous page. Back on the first page goes to the list.
+- Back on an item page goes to the item's previous page. Back on the first page behaves as on a standard repeater.
 - An item with an unfinished page shows the **Incomplete** tag in its row.
 
 ## Examples

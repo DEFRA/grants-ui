@@ -1,4 +1,5 @@
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
+import { COMPOSITE_FIELD_PARTS } from '../helpers/print-application-service/print-application-service.js'
 import { getRepeatItemPageDefs } from './multi-page-repeat.js'
 import { getQuestionNames } from './validate-multi-page-repeaters.js'
 
@@ -11,35 +12,38 @@ export function validateRepeatListTables(definition) {
 
   for (const page of pages) {
     const list = definition.metadata?.pageConfig?.[page.path]?.list
-    if (!list) {
+    if (page.controller !== 'RepeatPageController' || !list) {
       continue
-    }
-    if (page.controller !== 'RepeatPageController') {
-      throw invalidList(page.path, 'config.list can only be used on a RepeatPageController page')
     }
     if (!Array.isArray(list.columns) || !list.columns.length) {
       throw invalidList(page.path, 'config.list.columns must have at least one column')
     }
 
-    const questionNames = [page, ...getRepeatItemPageDefs({ ...definition, pages }, page.path)].flatMap(
-      getQuestionNames
-    )
+    const repeaterPages = [page, ...getRepeatItemPageDefs({ ...definition, pages }, page.path)]
+    const columnNames = [...repeaterPages.flatMap(getQuestionNames), ...repeaterPages.flatMap(getCompoundPartNames)]
     for (const column of list.columns) {
-      validateColumn(page.path, column, questionNames)
+      validateColumn(page.path, column, columnNames)
     }
   }
 }
 
 /**
+ * @param {{ components?: { name: string, type: string }[] }} page
+ */
+function getCompoundPartNames({ components = [] }) {
+  return components.flatMap(({ name, type }) => (COMPOSITE_FIELD_PARTS[type] ?? []).map((part) => `${name}__${part}`))
+}
+
+/**
  * @param {string} path
  * @param {{ title?: string, component?: string }} column
- * @param {string[]} questionNames
+ * @param {string[]} columnNames
  */
-function validateColumn(path, { title, component }, questionNames) {
+function validateColumn(path, { title, component }, columnNames) {
   if (!title || !component) {
     throw invalidList(path, 'each column needs a title and a component')
   }
-  if (!questionNames.some((name) => component === name || component.startsWith(`${name}__`))) {
+  if (!columnNames.includes(component)) {
     throw invalidList(path, `column component ${component} is not a question on the repeat page or its item pages`)
   }
 }

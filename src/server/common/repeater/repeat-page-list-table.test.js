@@ -91,7 +91,7 @@ describe('list table for a single-page repeater', () => {
     })
   })
 
-  it('keeps the standard heading and add label, and offers no Remove for the only item', async () => {
+  it('keeps the standard heading and add label, and offers Remove for the only item', async () => {
     const journey = createRepeaterJourney(LINEAR_EXAMPLE, singlePage({ columns }))
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
 
@@ -100,7 +100,8 @@ describe('list table for a single-page repeater', () => {
     expect(viewModel.pageTitle).toBe('You have added 1 business')
     expect(viewModel.listTable.intro).toBeUndefined()
     expect(viewModel.listTable.addText).toBeUndefined()
-    expect(viewModel.listTable.rows[0].actions.map(({ text }) => text)).toEqual(['Change'])
+    expect(viewModel.listTable.emptyText).toBe('You have not added any businesses')
+    expect(viewModel.listTable.rows[0].actions.map(({ text }) => text)).toEqual(['Change', 'Remove'])
   })
 
   it('returns to the list after an item is changed', async () => {

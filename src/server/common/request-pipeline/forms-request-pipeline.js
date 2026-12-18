@@ -9,6 +9,7 @@ import { enableRepeatPageItemNames } from '../repeater/repeat-page-item-names.js
 import { enableRepeatNumberFormatting } from '../repeater/repeat-page-number-formatting.js'
 import { enableMultiPageRepeat } from '../repeater/multi-page-repeat.js'
 import { enableRepeatListTable } from '../repeater/repeat-page-list-table.js'
+import { enableEmptyRepeatList } from '../repeater/repeat-page-empty-list.js'
 
 /**
  * Pipeline handler that delegates to forms status redirect, then enforces page permissions.
@@ -47,6 +48,8 @@ export async function formsRequestPipeline(request, h, context) {
   if (permissionResult === h.continue) {
     applyLocationHints(request, context)
     persistFormatting(request, context)
+    // First of the repeat decorations, so the ones below wrap it.
+    enableEmptyRepeatList(request)
     enableRepeatPageItemNames(request)
     enableRepeatNumberFormatting(request)
     enableRepeatTaskContext(request)

@@ -12,7 +12,7 @@ import { getNumberFieldInputs } from '../helpers/state/persist-formatting.js'
  * `config.repeatPage` set to its path, save their answers into the same item.
  */
 
-const CONTINUE_ACTION = 'continue'
+export const CONTINUE_ACTION = 'continue'
 const LINK_CLASSES = 'govuk-link--no-visited-state'
 const decoratedPages = new WeakSet()
 const pagesWithItemAnswers = new WeakSet()
@@ -78,10 +78,19 @@ export function getRepeatItemFields(repeatPage) {
 /**
  * @param {RepeatPageController} repeatPage
  * @param {Record<string, unknown>} item
- * @returns {RepeatItemPage | undefined} The first item page whose answers are missing or invalid
+ * @returns {RepeatPageController | RepeatItemPage | undefined} The first page of the item that needs saving
  */
 export function findIncompleteItemPage(repeatPage, item) {
-  return getRepeatItemPages(repeatPage).find((page) => !page.isItemComplete(item))
+  const itemPages = getRepeatItemPages(repeatPage)
+  if (!itemPages.length) {
+    return undefined
+  }
+  const askedKeys = ['itemId', ...[repeatPage, ...itemPages].flatMap((page) => page.collection.keys)]
+  // Saving the first page drops answers to questions that are no longer asked.
+  if (Object.keys(item).some((key) => !askedKeys.includes(key))) {
+    return repeatPage
+  }
+  return itemPages.find((page) => !page.isItemComplete(item))
 }
 
 /**
@@ -168,7 +177,7 @@ function getNextItemPage(repeatPage, request, item) {
   if (!getListTableConfig(repeatPage)) {
     return findIncompleteItemPage(repeatPage, item)
   }
-  const itemPages = getRepeatItemPages(repeatPage)
+  const itemPages = [repeatPage, ...getRepeatItemPages(repeatPage)]
   const currentPath = getPage(repeatPage.model, request).path
   return itemPages[itemPages.findIndex(({ path }) => path === currentPath) + 1]
 }
@@ -334,7 +343,7 @@ function buildItemCard(repeatPage, request, context, itemState, index, engineRow
  *   getNextPath: (context: FormContext) => string | undefined
  * }} RepeatItemPage
  * @typedef {SummaryList & { card: { attributes?: { id: string }, title: { text?: string, html?: string }, actions?: { items: object[] } } }} SummaryCard
- * @typedef {{ title?: string, intro?: string, addText?: string, columns: { title: string, component: string }[] }} ListTableConfig
+ * @typedef {{ title?: string, intro?: string, addText?: string, emptyText?: string, columns: { title: string, component: string }[] }} ListTableConfig
  * @import { AnyFormRequest, FormContext, FormContextRequest, FormResponseToolkit, RepeatItemState, SummaryList, SummaryListRow } from '@defra/forms-engine-plugin/types'
  * @import { PageControllerClass } from '@defra/forms-engine-plugin/engine/pageControllers/helpers/pages.js'
  * @import { Field } from '@defra/forms-engine-plugin/engine/components/helpers/components.js'

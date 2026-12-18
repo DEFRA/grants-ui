@@ -8,6 +8,7 @@ import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-cont
 import { enableRepeatPageItemNames } from '../repeater/repeat-page-item-names.js'
 import { enableRepeatNumberFormatting } from '../repeater/repeat-page-number-formatting.js'
 import { enableMultiPageRepeat } from '../repeater/multi-page-repeat.js'
+import { enableEmptyRepeatList } from '../repeater/repeat-page-empty-list.js'
 
 vi.mock('../repeater/repeat-page-item-names.js', () => ({
   enableRepeatPageItemNames: vi.fn()
@@ -19,6 +20,10 @@ vi.mock('../repeater/repeat-page-number-formatting.js', () => ({
 
 vi.mock('../repeater/multi-page-repeat.js', () => ({
   enableMultiPageRepeat: vi.fn()
+}))
+
+vi.mock('../repeater/repeat-page-empty-list.js', () => ({
+  enableEmptyRepeatList: vi.fn()
 }))
 
 vi.mock('~/src/server/task-list/repeat-task-context.js', () => ({
@@ -150,5 +155,17 @@ describe('formsRequestPipeline', () => {
     expect(enableRepeatPageItemNames).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
     expect(enableRepeatNumberFormatting).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
     expect(enableRepeatTaskContext).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
+  })
+
+  test('lets a repeat list be emptied before its other additions, which wrap it', async () => {
+    vi.mocked(formsStatusRedirect).mockResolvedValue(h.continue)
+    vi.mocked(enforcePagePermission).mockResolvedValue(h.continue)
+
+    await formsRequestPipeline(request, h, context)
+
+    expect(enableEmptyRepeatList).toHaveBeenCalledExactlyOnceWith(request)
+    expect(enableEmptyRepeatList).toHaveBeenCalledBefore(vi.mocked(enableRepeatPageItemNames))
+    expect(enableEmptyRepeatList).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
+    expect(enableEmptyRepeatList).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
   })
 })

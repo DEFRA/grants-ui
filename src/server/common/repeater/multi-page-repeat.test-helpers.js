@@ -15,6 +15,7 @@ import { enableMultiPageRepeat } from './multi-page-repeat.js'
 import { enableRepeatPageItemNames } from './repeat-page-item-names.js'
 import { enableRepeatNumberFormatting } from './repeat-page-number-formatting.js'
 import { enableRepeatListTable } from './repeat-page-list-table.js'
+import { enableEmptyRepeatList } from './repeat-page-empty-list.js'
 import { persistFormatting } from '../helpers/state/persist-formatting.js'
 
 export const LINEAR_EXAMPLE = 'example-grant-with-multi-page-repeater'
@@ -137,6 +138,7 @@ export function createRepeaterJourney(name, change) {
       }
       const onRequest = (_request, _h, context) => {
         persistFormatting(request, context)
+        enableEmptyRepeatList(request)
         enableRepeatPageItemNames(request)
         enableRepeatNumberFormatting(request)
         enableRepeatTaskContext(request)

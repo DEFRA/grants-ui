@@ -231,6 +231,49 @@ describe('multi-page repeater navigation with the forms engine', () => {
     expect(card.actions.items[0].href).toContain(`/grant/business-irrigated-land/${BUSINESS_1}`)
   })
 
+  it('treats an item holding an answer to a removed question as unfinished until its first page is saved', async () => {
+    const journey = createCardListJourney()
+    journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), removedQuestion: 'Old answer' }])
+
+    expect((await journey.dispatch('/grant/summary')).location).toBe('/grant/other-businesses')
+    const [card] = await listCards(journey)
+    expect(card.title.html).toContain('Incomplete')
+
+    const saved = await journey.dispatch(card.actions.items[0].href, post(detailsAnswers))
+
+    expect(saved.location).toBe(LIST)
+    expect(journey.state().otherBusinesses).toEqual([completeBusiness(BUSINESS_1)])
+    expect((await journey.dispatch('/grant/summary')).viewName).toBe('check-responses-page')
+  })
+
+  it('keeps an item finished when it holds every part of an address answered on an item page', async () => {
+    const journey = createCardListJourney((definition) => {
+      definition.pages
+        .find(({ path }) => path === '/business-crops')
+        .components.push({
+          type: 'UkAddressField',
+          name: 'siteAddress',
+          title: 'Where the water will be used',
+          id: '9c1e5c0f-4f0e-4f0b-9d2e-6f2f1c0f7a11',
+          options: { required: true }
+        })
+    })
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+    const address = {
+      siteAddress__addressLine1: '1 Farm Lane',
+      siteAddress__town: 'York',
+      siteAddress__postcode: 'YO1 1AA'
+    }
+
+    const blankParts = { siteAddress__uprn: '', siteAddress__addressLine2: '', siteAddress__county: '' }
+
+    await journey.dispatch(`/grant/business-crops/${BUSINESS_1}`, post({ ...cropsAnswers, ...address, ...blankParts }))
+
+    expect(journey.state().otherBusinesses[0]).toMatchObject(address)
+    const [card] = await listCards(journey)
+    expect(card.title).toEqual({ text: 'Business 1' })
+  })
+
   it('shows a step that has only optional questions', async () => {
     const journey = createCardListJourney((definition) => {
       const landPage = definition.pages.find(({ path }) => path === '/business-irrigated-land')

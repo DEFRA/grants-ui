@@ -53,6 +53,7 @@ pages:
         title: Other businesses you are sharing water with
         intro: Add information about each business you are sharing water with. Each business needs to use the water for crop irrigation.
         addText: Add a business
+        emptyText: You have not added any businesses
         columns:
           - title: Business name
             component: businessName

@@ -52,23 +52,28 @@ describe('repeater list table configuration', () => {
     [
       'column component applicant is not a question on the repeat page or its item pages',
       { columns: [column('applicant')] }
-    ]
+    ],
+    [
+      'column component businessAddress__nonsense is not a question on the repeat page or its item pages',
+      { columns: [column('businessAddress__nonsense')] }
+    ],
+    [
+      'column component businessName__postcode is not a question on the repeat page or its item pages',
+      { columns: [column('businessName__postcode')] }
+    ],
+    ['column component 5 is not a question on the repeat page or its item pages', { columns: [column(5)] }]
   ])('rejects a list where %s', (reason, list) => {
     expect(validate(list)).toThrow(SystemError)
     expect(validate(list)).toThrow(expect.objectContaining({ details: expect.objectContaining({ reason }) }))
   })
 
-  it('rejects list config on a page that is not a repeat page', () => {
+  it('leaves config.list alone on a page that is not a repeat page', () => {
     const moveListToStart = (pages) => {
       pages[0].config = pages[1].config
       delete pages[1].config
     }
 
-    expect(validate({ columns: [column('applicant')] }, moveListToStart)).toThrow(
-      expect.objectContaining({
-        details: expect.objectContaining({ reason: 'config.list can only be used on a RepeatPageController page' })
-      })
-    )
+    expect(validate({ columns: [] }, moveListToStart)).not.toThrow()
   })
 
   it('checks a definition when the forms service configures it', () => {

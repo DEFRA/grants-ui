@@ -104,6 +104,16 @@ describe('repeat-list-table.html', () => {
     expect($('h1').nextAll('p.govuk-body')).toHaveLength(0)
   })
 
+  it('shows the empty message in place of the table when there are no items', () => {
+    const $ = render({
+      listTable: { headings: ['Business name'], rows: [], emptyText: 'You have not added any businesses' }
+    })
+
+    expect($('table')).toHaveLength(0)
+    expect($('form p.govuk-body').text()).toBe('You have not added any businesses')
+    expect($('form button')).toHaveLength(2)
+  })
+
   it('links an error to the row it is about', () => {
     const $ = render({ errors: [{ text: 'Complete or remove business 2', href: '#item-2' }] })
 
