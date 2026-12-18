@@ -37,6 +37,9 @@ The facade differs from the contract in ways that only matter locally:
 
 - Applications, removals and submissions are held in memory and lost when the container restarts.
 - Removal marks the file deleted in the facade; the object stays in the local bucket.
+- `SFD_STUB_REMOVAL_FAILURES=N` (default `0`) answers the first N removals of each file with `503` and holds the file
+  as removal-pending (no link, submission refused with `REMOVAL_IN_PROGRESS`). The next repeat removal confirms it;
+  SFD's background retries are not emulated.
 - v1 publishes the CRM event when the callback arrives, so files reach the local CRM queue before submission.
 - Submission ignores an upload session that never received a file. The contract currently says such a session
   blocks submission; see [review item 1](#1-unused-upload-sessions-block-every-submission).
@@ -46,21 +49,24 @@ The facade differs from the contract in ways that only matter locally:
 
 Read from PR #346 (`fls1-262-approved-contract`) and the latest contract branches on 17 December 2026:
 `fls1-262-submission-503` (initiate, status, submission, CRM event), `fls1-262-blob-v2` (reading a file) and
-`FLS1-259-Define-how-GrantsUI-removes-a-document-before-submission` (removal).
+`FLS1-259-Define-how-GrantsUI-removes-a-document-before-submission` (removal), with SFD's answers of 18 December 2026
+([below](#sfd-answers-of-18-december-2026)).
 
 ### Endpoints Grants UI calls
 
-| Endpoint                                                               | Grants UI use                                                                                                                                                      |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `POST /api/v2/uploader/initiate`                                       | Flat body (below). Returns `{ data: { uploadId, uploadUrl, statusUrl } }`. Not retried: every call creates a session. `409` if the application is submitted.       |
-| `GET {statusUrl}`                                                      | `GET /api/v2/sbi/{sbi}/submissions/{submissionId}/uploads/{uploadId}/status`, called through the returned `statusUrl`. `404` for an unknown or foreign upload.     |
-| `GET /api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}/blob` | Pre-signed URL (300 seconds) for a held or released file. `404` for anything else, including removal-pending and removed files.                                    |
-| `DELETE /api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}`   | Removes a held file. `200` also for a repeat; `404` not held; `409` submitted; `503` not confirmed (retry).                                                        |
-| `POST /api/v2/sbi/{sbi}/submissions`                                   | Body `{ submissionId, crn }`, no file list. Releases every held file of the application to CRM. A repeat returns the first response with `alreadySubmitted: true`. |
+| Endpoint                                                               | Grants UI use                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v2/uploader/initiate`                                       | Flat body (below). Returns `{ data: { uploadId, uploadUrl, statusUrl } }`. Not retried: every call creates a session. `409` while submission is in progress or after it commits.                                                                                                            |
+| `GET {statusUrl}`                                                      | `GET /api/v2/sbi/{sbi}/submissions/{submissionId}/uploads/{uploadId}/status`, called through the returned `statusUrl`. `404` for an unknown or foreign upload.                                                                                                                              |
+| `GET /api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}/blob` | Pre-signed URL (300 seconds) for a held or released file, also after submission. `404` for anything else, including removal-pending and removed files.                                                                                                                                      |
+| `DELETE /api/v2/sbi/{sbi}/submissions/{submissionId}/files/{fileId}`   | Removes a held file. `200` also for a repeat; `404` not held; `409` submitted; `503` not confirmed (retry).                                                                                                                                                                                 |
+| `POST /api/v2/sbi/{sbi}/submissions`                                   | Body `{ submissionId, crn }`, no file list. Releases every held file of the application to CRM. A repeat returns the first response with `alreadySubmitted: true`. `409` `REMOVAL_IN_PROGRESS` or `UPLOADS_INCOMPLETE` (retryable); `409` without a code only for a file under another SBI. |
 
 Upload stages: `scanning` and `awaiting-callback` (pending, `form` entries have **no `fileId`**), `held` (new: clean
-and saved, waiting for submission), `rejected-by-scanner` and `rejected-by-processor` (failure), the proposed
-`removal-pending` and `removed`, and after submission `accepted`, `published` and `delivery-failed`.
+and saved, waiting for submission), `rejected-by-scanner` and `rejected-by-processor` (failure), `removal-pending`
+(reported with `uploadStatus` `pending`; the file stays in `form` until the deletion is confirmed), `removed` (every file
+of the upload deleted; `uploadStatus` is also `removed` and the upload counts as complete for submission), and after
+submission `accepted`, `published` and `delivery-failed`. Deleted files are left out of `form`.
 
 ### Initiate fields
 
@@ -85,14 +91,23 @@ so a page's `documentType` only routes the CRM case if that page receives the fi
   (`uploadUrl` is the form action). After a file is processed the page initiates the next session.
 - The page polls `statusUrl` briefly. A `held` upload becomes a document reference in `state.sfdDocuments[path]`;
   rejected files are shown as errors; a still-scanning upload shows a self-refreshing "checking" message.
-- Remove calls `DELETE` first and drops the file only on `200`. On `404`, `409` or `503` the file stays listed and the
-  page shows an error, as the contract asks ("keep a document on the farmer's list until SFD returns `200`").
-- View issues a link only for files in the user's own state, through the v2 read route.
-- Confirm and send submits to SFD **before** GAS, and only when the application has documents. A repeat SFD
+- Remove calls `DELETE` first and drops the file only on `200`, as the contract asks ("keep a document on the
+  farmer's list until SFD returns `200`"). On `503`, or no answer, the removal is unconfirmed: the reference is marked
+  `removalPending`, and the file stays listed with a "Removing" tag, no view link and a Remove action that repeats
+  the removal. Only a repeat returning `200` tells Grants UI the removal completed. On `409` (released first) the
+  file stays listed as sent; on `404` it stays unchanged with an error.
+- View issues a link only for files in the user's own state, through the v2 read route, and not for a file whose
+  removal is unconfirmed.
+- Confirm and send is refused, before calling SFD or GAS, while any removal is unconfirmed: the declaration page shows
+  an error linking to each affected upload page. Grants UI does not repeat the removal itself at this point, because a
+  confirmed removal would drop the file without the upload page's minimum-file validation.
+- Otherwise Confirm and send submits to SFD **before** GAS, and only when the application has documents. A repeat SFD
   submission is safe, so a retry after a GAS failure works; releasing after GAS could leave a submitted application
   whose documents never reach CRM. Differences between the files SFD released and those in state are logged
-  (`SFD_DOCUMENTS_RELEASE_MISMATCH`). SFD failures at submission propagate to the standard error page; the copy for
-  the retryable `409` codes is not designed.
+  (`SFD_DOCUMENTS_RELEASE_MISMATCH`). A `409` `REMOVAL_IN_PROGRESS` or `UPLOADS_INCOMPLETE` shows the declaration
+  page again with a "try again in a few minutes" message; other SFD failures propagate to the standard error page.
+  None of this copy is designed.
+- The proposed cancel endpoint is not used: it has no agreed path yet.
 - GAS receives `supportingDocuments` references (`fileId`, file name, type, `submissionId`, `uosr`).
 
 ### Authentication (AWS Cognito)
@@ -134,20 +149,47 @@ only a browser hint; lower per-grant limits or type restrictions require applica
 
 ## v2 contract review
 
-Questions to raise through FLS1-261 (V2 Questions). Items 1 to 3 block a working Grants UI integration.
+Questions raised through FLS1-261 (V2 Questions). SFD answered the first round on 18 December 2026; items 1 to 3
+still block a working Grants UI integration, and items 1, 2, 3 and 7 remain open.
+
+### SFD answers of 18 December 2026
+
+| SFD point                      | SFD answer                                                                                                                                                                                                | Grants UI position                                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 1. Initiate                    | Every initiate creates a session; no deduplication. SFD can add a v2 endpoint to cancel a session that has received no file.                                                                              | Covers only sessions Grants UI recorded; see item 1.                                                  |
+| 2. Auth                        | v2 routes accept only Grants UI's Cognito client ID; v1 routes refuse it.                                                                                                                                 | Accepted.                                                                                             |
+| 4. Status path                 | Path carries the SBI and `submissionId`; a mismatch is the same `404` as an unknown upload.                                                                                                               | Accepted; Grants UI follows `statusUrl`.                                                              |
+| 5. Status during removal       | `uploadStatus` `pending`, stage `removal-pending`, file stays in `form` until confirmed. Deleted files leave `form`. An upload whose every file is deleted is `removed` and counts as complete.           | Accepted. Grants UI reads status only for a page's current session, which never holds a removed file. |
+| 6. Reading files               | Link for a held or released file, also after submission; `404` otherwise, including during removal.                                                                                                       | Accepted.                                                                                             |
+| 7. View link during removal    | Asked whether Grants UI keeps the file listed without its link until the removal returns `200`.                                                                                                           | Yes; the proof of concept does this.                                                                  |
+| 8. Submission                  | `200` with `submissionId`, `alreadySubmitted`, `filesReleased`; the path SBI is checked against initiate.                                                                                                 | Accepted.                                                                                             |
+| 9. Submission `409`s           | `REMOVAL_IN_PROGRESS` and `UPLOADS_INCOMPLETE`, both retryable; a `409` without a code only for a file under another SBI.                                                                                 | Accepted; retry messages for the two codes.                                                           |
+| 10. Removal against submission | Removal confirmed first: file not released. Submission during a removal: `409` `REMOVAL_IN_PROGRESS`, nothing released. Submission first: file released, removal `409`. Asked what the UI does meanwhile. | Accepted. UI below.                                                                                   |
+| 11. Initiate during submission | `409` while submission is in progress or after it commits.                                                                                                                                                | Accepted; makes items 3 and 5 more pressing.                                                          |
+| 12. Delete that keeps failing  | Support alert; submission refused with `REMOVAL_IN_PROGRESS` until support resolves it.                                                                                                                   | Blocks the farmer indefinitely; see item 6.                                                           |
+
+**Grants UI while a removal is unresolved (SFD point 10):** the file stays listed with a "Removing" tag, no view link,
+and a Remove action that repeats the removal. Confirm and send is refused before calling SFD or GAS, with an error
+linking to the upload page so the farmer removes the file again. Copy is not designed.
 
 ### 1. Unused upload sessions block every submission
 
 Grants UI must initiate before the page renders, because the session's `uploadUrl` is the form action. Every visited
 upload page therefore holds a session that never receives a file, including optional pages left empty.
 submission.md says such a session is not complete "until agreed", so every Grants UI submission would get `409`
-`UPLOADS_INCOMPLETE`. The proposed cancel endpoint does not cover sessions Grants UI does not know about: an
-initiate whose response is lost or times out (initiate is not deduplicated), a state write that fails after
-initiate, or two tabs. Those would block the application permanently.
+`UPLOADS_INCOMPLETE`.
 
-**Ask:** submission ignores a session that never received a file. SFD makes no call to CDP Uploader at submission,
-so it cannot currently tell "never used" (CDP `initiated`) from "file being scanned" (CDP `pending`); it would need
-to check CDP Uploader for sessions without a callback, or record when CDP Uploader first reports a file.
+The cancel endpoint SFD offers (answer 1) covers part of this. Grants UI reuses a page's empty session when the page
+is shown again, so it knows each page's current empty session and could cancel them before submitting. It cannot
+cancel a session it never recorded: an initiate whose response is lost or times out, or a state write that fails
+after initiate. Such a session blocks the application permanently.
+
+**Ask:** preferably the file list in item 2, with SFD basing its checks on the listed files only. Otherwise,
+submission ignores a session that never received a file, or SFD lists an application's uploads
+(`GET …/submissions/{submissionId}/uploads`) so Grants UI can cancel the ones it lost. SFD makes no call to CDP
+Uploader at submission, so it cannot currently tell "never used" (CDP `initiated`) from "file being scanned" (CDP
+`pending`). A cancel endpoint limited to sessions with no file needs that same check: how will cancel make it, and
+what happens to a file that reaches a cancelled session?
 
 ### 2. Submission releases files Grants UI does not list
 
@@ -159,12 +201,22 @@ log the difference after SFD has committed.
 **Ask:** the submission carries the `fileId`s Grants UI shows; SFD releases exactly those and refuses (`409`) if
 any is not held. Unlisted held files stay unreleased (and fall under retention).
 
+A file list on its own does not lift either retryable `409`. It resolves items 1 and 6 only if both sides change:
+
+- SFD bases `UPLOADS_INCOMPLETE` and `REMOVAL_IN_PROGRESS` on the listed files only, ignoring sessions with no
+  listed file and removals of unlisted files.
+- Grants UI leaves a file whose removal is unconfirmed out of both the SFD list and GAS `supportingDocuments`, and
+  out of the expected set of the release mismatch log, while still showing it as "Removing" (answer 7).
+
+That needs a product decision: the farmer could submit while a file still shows as "Removing", and the page and the
+submitted application would briefly disagree. The proof of concept keeps today's rule and refuses submission.
+
 ### 3. Reopened applications
 
 Reopening and resubmission are out of scope for SFD, but Grants UI reopens submitted applications (`REOPENED`).
-After SFD submission, initiate and removal answer `409`, so a reopened application cannot change its documents.
-**Ask:** which applies on reopen: a new `submissionId` (a new CRM case, earlier documents not linked) or documents
-locked? This needs an answer before any reopenable grant uses SFD uploads.
+After SFD submission, initiate and removal answer `409` (confirmed by answer 11), so a reopened application cannot
+change its documents. **Ask:** which applies on reopen: a new `submissionId` (a new CRM case, earlier documents not
+linked) or documents locked? This needs an answer before any reopenable grant uses SFD uploads.
 
 ### 4. Document types and CRM routing
 
@@ -181,8 +233,10 @@ journey, CRM has documents with no GAS application. Revisiting an upload page af
 ### 6. Removal that cannot be confirmed
 
 A `503` leaves the file removal-pending, which blocks submission (`409` `REMOVAL_IN_PROGRESS`) until SFD's background
-retries succeed or, when they run out, support resolves it. **Ask:** expected time to resolve, and whether SFD could
-exclude an unresolved file from release instead of blocking the farmer. Grants UI needs copy for this state.
+retries succeed. When they run out, SFD raises a support alert and submission stays refused until support resolves
+it (answer 12), so the farmer is blocked for as long as that takes. **Ask:** the expected time to resolve, for the
+farmer-facing copy. With the file list in item 2, an unconfirmed removal of an unlisted file need not block
+submission; the object would stay unreleased for support or retention to clear.
 
 ### 7. Rejected uploads with several files
 
@@ -190,6 +244,9 @@ Any rejected file fails the whole callback, so clean files in the same upload ar
 shows them all as rejected. **Asks:** confirm that clean files of a rejected upload are deleted; confirm rejected
 `form` entries keep their `fileId` (the forms engine validates every reported file against a UUID `fileId`); and
 say which field carries the user-facing reason (`form` entry `errorMessage`/`errorCode` or `errors[].errorType`).
+The `fileId` answer decides whether the farmer sees an error at all: if a rejected entry has none, engine validation
+fails and the proof of concept starts a new session without telling the farmer the file was rejected. It currently
+shows the entry's `errorMessage`. Still unanswered.
 
 ### 8. Clarifications
 
@@ -209,8 +266,10 @@ say which field carries the user-facing reason (`form` entry `errorMessage`/`err
 ### Points Grants UI can agree
 
 - SBI and `submissionId` in the status, read, removal and submission paths; calling the returned `statusUrl`.
+- Grants UI's own Cognito client ID on v2 routes only.
 - Removal only for held files (decision 5); taking rejected uploads off the list without calling removal (R8).
-- Omitting the view link for a removal-pending file (C22). The PoC keeps the file listed after a failed removal but
-  still shows its link, which returns `404` until the removal is resolved.
+- The removal-pending and removed statuses, and the order of removal against submission (answers 5 and 10).
+- Omitting the view link for a removal-pending file (C22, answer 7), as the proof of concept does.
+- The submission response and its coded `409`s (answers 8 and 9).
 - Not submitting an application with no documents.
 - Reading released files after submission (decision 10), with the read audited against the uploader's CRN.
