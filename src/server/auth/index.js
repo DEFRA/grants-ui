@@ -19,8 +19,29 @@ import { allowFormActionTo } from '~/src/plugins/content-security-policy.js'
 import { getOidcConfig } from '~/src/server/auth/get-oidc-config.js'
 import { clearAccountBarNames } from '../common/services/consolidated-view/account-bar-names.js'
 import { statusCodes } from '~/src/server/common/constants/status-codes.js'
+import { logHandledError } from '~/src/server/common/helpers/logging/handled-error.js'
 
 const UNKNOWN_USER = 'unknown'
+
+// OAuth 2.0 and OpenID Connect authorisation error codes; anything else is logged as unknown.
+const OAUTH_ERROR_CODES = new Set([
+  'invalid_request',
+  'unauthorized_client',
+  'unsupported_response_type',
+  'invalid_scope',
+  'server_error',
+  'temporarily_unavailable',
+  'interaction_required',
+  'login_required',
+  'account_selection_required',
+  'consent_required',
+  'invalid_request_uri',
+  'invalid_request_object',
+  'request_not_supported',
+  'request_uri_not_supported',
+  'registration_not_supported'
+])
+const CORRELATION_ID_PATTERN = /Correlation ID:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
 const USER_AGENT = 'user-agent'
 const HTTP_FOUND = 302
 
@@ -162,7 +183,8 @@ function setupAuthRoutes(server) {
     method: ['GET'],
     path: '/auth/sign-in-oidc',
     options: {
-      auth: { strategy: 'defra-id', mode: 'try' }
+      auth: { strategy: 'defra-id', mode: 'try' },
+      ext: { onPreAuth: { method: handleProviderError } }
     },
     handler: handleOidcSignIn
   })
@@ -400,6 +422,31 @@ function redirectAfterSignIn(request, h) {
     authError.from(/** @type {Error} */ (redirectError))
     throw authError
   }
+}
+
+/**
+ * Shows the sign-in error page when Defra ID returns an OAuth error.
+ * Bell handles only `access_denied`. For any other error without a code, Bell
+ * starts a new sign-in and sends the user straight back to Defra ID.
+ * @param {AnyRequest} request
+ * @param {ResponseToolkit} h
+ */
+function handleProviderError(request, h) {
+  const { error, error_description: errorDescription } = request.query
+  if (!error || error === 'access_denied') {
+    return h.continue
+  }
+
+  // The callback is unauthenticated, so log only a known code and a well-formed correlation ID.
+  const errorCode = typeof error === 'string' && OAUTH_ERROR_CODES.has(error) ? error : 'unknown'
+  const correlationId =
+    typeof errorDescription === 'string' ? CORRELATION_ID_PATTERN.exec(errorDescription)?.[1] : undefined
+  logHandledError(`Defra ID returned ${errorCode}`, request, {
+    fallbackCode: LogCodes.AUTH.SIGN_IN_FAILURE,
+    fallbackDetails: { userId: UNKNOWN_USER, step: 'defra_id_callback_error', correlationId }
+  })
+
+  return h.view('sign-in-error').code(statusCodes.serviceUnavailable).takeover()
 }
 
 /**

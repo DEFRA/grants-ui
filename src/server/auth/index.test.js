@@ -10,6 +10,7 @@ import { contentSecurityPolicy } from '~/src/plugins/content-security-policy.js'
 import { YarKeys } from '~/src/server/common/constants/session-keys.js'
 import permissionsPlugin from '~/src/plugins/permissions.js'
 import { fetchBusinessPermissions } from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
+import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 
 vi.mock('~/src/server/common/services/consolidated-view/consolidated-view.service.js', () => ({
   fetchBusinessPermissions: vi.fn()
@@ -527,6 +528,63 @@ describe('auth router - /auth/sign-in-oidc', () => {
       const response = await server.inject({ url: '/auth/sign-in-oidc?state=xyz', headers: { cookie } })
 
       expect(response.headers.location).toBe('/legacy-return-path')
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('shows the sign-in error page, without starting a new sign-in, when Defra ID returns a server error', async () => {
+    const server = await buildServer({ credentials: bellCredentials() })
+    try {
+      const response = await server.inject({
+        url: '/auth/sign-in-oidc?error=server_error&error_description=AADB2C%3a+Sorry%2c+an+error+occurred!%0d%0aCorrelation+ID%3a+0b5c6f1e-2d3a-4b8c-9e7f-1a2b3c4d5e6f%0d%0aTimestamp%3a+2026-12-17'
+      })
+
+      expect(response.statusCode).toBe(503)
+      expect(response.headers.location).toBeUndefined()
+      expect(response.payload).toContain('Service unavailable')
+      expect(response.payload).toContain('You cannot access this service at the moment because of a technical problem.')
+      expect(response.payload).not.toContain('Rural Payments Agency')
+      expect(response.payload).not.toContain('AADB2C')
+      expect(log).toHaveBeenCalledWith(
+        LogCodes.AUTH.SIGN_IN_FAILURE,
+        expect.objectContaining({
+          errorMessage: 'Defra ID returned server_error',
+          step: 'defra_id_callback_error',
+          correlationId: '0b5c6f1e-2d3a-4b8c-9e7f-1a2b3c4d5e6f'
+        }),
+        expect.anything()
+      )
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('logs an unrecognised error code and malformed correlation ID as unknown', async () => {
+    const server = await buildServer({ credentials: bellCredentials() })
+    try {
+      const response = await server.inject({
+        url: '/auth/sign-in-oidc?error=%0d%0aforged&error_description=Correlation+ID%3a+%0d%0aforged'
+      })
+
+      expect(response.statusCode).toBe(503)
+      expect(log).toHaveBeenCalledWith(
+        LogCodes.AUTH.SIGN_IN_FAILURE,
+        expect.objectContaining({ errorMessage: 'Defra ID returned unknown', correlationId: undefined }),
+        expect.anything()
+      )
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('leaves access_denied to the authentication strategy', async () => {
+    const server = await buildServer({ authenticated: false })
+    try {
+      const response = await server.inject({ url: '/auth/sign-in-oidc?error=access_denied' })
+
+      expect(response.statusCode).toBe(401)
+      expect(response.payload).toContain('You are not able to complete this grant application')
     } finally {
       await server.stop()
     }

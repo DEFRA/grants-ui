@@ -669,6 +669,63 @@ describe('parcel map and list views', () => {
     expect(submittedIds()).toEqual([])
   })
 
+  it('restores a newer choice over the parcel seeded by the Change link', () => {
+    const changeUrl = `/select-land-parcel?parcelId=${PARCEL_A}`
+    const initialPage = { selectedParcelIds: [PARCEL_A], showParcelList: true }
+    window.history.replaceState(null, '', changeUrl)
+    setup(initialPage)
+    expect(radio(PARCEL_A).checked).toBe(true)
+    radio(PARCEL_B).click()
+
+    const parcelId = new URLSearchParams(window.location.search).get('parcelId')
+    expect(parcelId).toBe(PARCEL_B)
+    setup({ ...initialPage, selectedParcelIds: [parcelId] })
+    expect(radio(PARCEL_B).checked).toBe(true)
+    expect(submittedIds()).toEqual([PARCEL_B])
+
+    window.history.pushState(null, '', changeUrl)
+    setup(initialPage)
+    expect(radio(PARCEL_A).checked).toBe(true)
+  })
+
+  it('updates the pagination links and form action when changing a preselected parcel', () => {
+    const changeUrl = `/select-land-parcel?parcelId=${PARCEL_A}&origin=confirm-land-and-actions`
+    window.history.replaceState(null, '', changeUrl)
+    setupList({
+      formAction: changeUrl,
+      selectedParcelIds: [PARCEL_A],
+      parcelRange: { first: 1, last: 2, total: 2 },
+      parcelPagination: { pageSize: 1 }
+    })
+
+    document.querySelector('.govuk-pagination__next a').click()
+    radio(PARCEL_B).click()
+
+    const previous = document.querySelector('.govuk-pagination__prev a')
+    const previousUrl = new URL(previous.href)
+    expect(previousUrl.searchParams.get('parcelId')).toBe(PARCEL_B)
+    expect(previousUrl.searchParams.get('parcelPage')).toBe('1')
+    const action = new URL(document.getElementById('parcel-select-form').action)
+    expect(action.searchParams.get('parcelId')).toBe(PARCEL_B)
+    expect(action.searchParams.get('origin')).toBe('confirm-land-and-actions')
+
+    previous.click()
+    expect(new URLSearchParams(window.location.search).get('parcelId')).toBe(PARCEL_B)
+    expect(submittedIds()).toEqual([PARCEL_B])
+  })
+
+  it('updates the Change URL when a different parcel is selected on the map', () => {
+    window.history.replaceState(null, '', `/select-land-parcel?parcelId=${PARCEL_A}`)
+    const page = setup({ selectedParcelIds: [PARCEL_A] })
+    page.ready()
+    page.selectOnMap([PARCEL_A])
+    expect(new URLSearchParams(window.location.search).get('parcelId')).toBe(PARCEL_A)
+
+    page.selectOnMap([PARCEL_B])
+    expect(new URLSearchParams(window.location.search).get('parcelId')).toBe(PARCEL_B)
+    expect(submittedIds()).toEqual([PARCEL_B])
+  })
+
   it('keeps a parcel selected before the single-page list is enhanced', () => {
     window.localStorage.setItem(PARCEL_VIEW_STORAGE_KEY, 'list')
     setup(

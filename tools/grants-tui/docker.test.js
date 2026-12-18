@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { beforeEach, expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { parse } from 'yaml'
 import {
@@ -26,6 +28,18 @@ const composePsArgs = ['compose', '-f', 'compose.infra.yml', '-f', 'compose.gran
 const result = (stdout = '', status = 0) => ({ stdout, status, stderr: '', pid: 1, signal: null, output: [] })
 
 beforeEach(() => vi.mocked(spawnSync).mockReset())
+
+test("keeps the linked checkout's .env when building from a worktree with its own", () => {
+  const worktree = mkdtempSync(join(tmpdir(), 'gt env-'))
+  try {
+    writeFileSync(join(worktree, '.env'), 'COMPOSE_PROJECT_NAME=other\nGRANTS_UI_BACKEND_AUTH_TOKEN=other\n')
+    vi.mocked(spawnSync).mockReturnValue(result())
+    runCompose(['up'], false, worktree)
+    expect(spawnSync).toHaveBeenCalledWith('docker', ['compose', 'up'], expect.objectContaining({ cwd: ROOT }))
+  } finally {
+    rmSync(worktree, { recursive: true, force: true })
+  }
+})
 
 test('passes the selected source directory to Compose while keeping the same project directory', () => {
   const worktree = '/checkouts/feature branch'
