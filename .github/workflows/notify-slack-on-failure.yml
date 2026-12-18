@@ -25,6 +25,7 @@ on:
       - Publish
       - Publish Hot Fix
       - Check Blocked Dependencies
+      - Land Grants Contract Check
     types:
       - completed
   check_run:

@@ -15,8 +15,10 @@ import {
 import { vi } from 'vitest'
 import { retry } from '~/src/server/common/helpers/retry.js'
 import { log } from '~/src/server/common/helpers/logging/log.js'
+import { checkLandGrantsRequest, checkLandGrantsResponse } from './land-grants-contract.js'
 
 vi.mock('~/src/server/common/helpers/retry.js')
+vi.mock('./land-grants-contract.js')
 
 /** @type {import('vitest').MockedFunction<any>} */
 const mockFetch = vi.fn()
@@ -76,6 +78,38 @@ describe('Land Grants client', () => {
       })
       expect(mockFetch.mock.calls[0][1].headers).not.toHaveProperty('gateway-type')
       expect(result).toEqual(mockResponse)
+    })
+
+    it('checks the request and the parsed response against the contract', async () => {
+      const mockResponse = { message: 'success', parcels: [] }
+      mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => mockResponse })
+
+      await postToLandGrantsApi('/api/v2/parcels', { data: 'test' }, mockApiEndpoint, mockUserContext)
+
+      expect(checkLandGrantsRequest).toHaveBeenCalledWith('/api/v2/parcels', { data: 'test' })
+      expect(checkLandGrantsResponse).toHaveBeenCalledWith('/api/v2/parcels', 200, mockResponse)
+    })
+
+    it('does not call fetch when the request fails a strict contract check', async () => {
+      checkLandGrantsRequest.mockImplementationOnce(() => {
+        throw new Error('contract mismatch')
+      })
+
+      await expect(postToLandGrantsApi('/api/v2/parcels', {}, mockApiEndpoint, mockUserContext)).rejects.toThrow(
+        'contract mismatch'
+      )
+      expect(mockFetch).not.toHaveBeenCalled()
+    })
+
+    it('rejects when the response fails a strict contract check', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => ({}) })
+      checkLandGrantsResponse.mockImplementationOnce(() => {
+        throw new Error('contract mismatch')
+      })
+
+      await expect(postToLandGrantsApi('/api/v2/parcels', {}, mockApiEndpoint, mockUserContext)).rejects.toThrow(
+        'contract mismatch'
+      )
     })
 
     it('does not call fetch when user context is missing', async () => {
@@ -839,6 +873,10 @@ describe('Land Grants client', () => {
       )
       expect(Buffer.isBuffer(result)).toBe(true)
       expect([...result]).toEqual([1, 2, 3, 4])
+      expect(checkLandGrantsRequest).toHaveBeenCalledWith('/api/v1/parcel-tiles/12/100/200', {
+        parcelIds: ['SD7148-9160']
+      })
+      expect(checkLandGrantsResponse).not.toHaveBeenCalled()
     })
 
     it('throws with the upstream status when the tile request fails', async () => {

@@ -52,6 +52,11 @@ export const LAND_GRANTS = {
     messageFunc: (messageOptions) =>
       `Land Grants API request | endpoint: ${messageOptions.endpoint} | url: ${messageOptions.url}`
   },
+  CONTRACT_MISMATCH: {
+    level: 'error',
+    messageFunc: (messageOptions) =>
+      `Land Grants API ${messageOptions.direction} does not match the published contract | endpoint: ${messageOptions.endpoint} | contractPath: ${messageOptions.template ?? 'none'} | upstreamStatus: ${messageOptions.upstreamStatus ?? 'n/a'} | errorCount: ${messageOptions.errorCount} | errors: ${JSON.stringify(messageOptions.errors)}`
+  },
   PARCEL_AUTH_CHECK_FAILED: {
     level: 'error',
     messageFunc: (messageOptions) =>
