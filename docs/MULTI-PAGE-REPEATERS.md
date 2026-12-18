@@ -11,6 +11,10 @@ page are saved into the same list item, so they appear, are changed and are remo
 2. Directly after it, add each item page with `controller: RepeatItemPageController` and `config.repeatPage` set to the
    repeat page's path. Item pages have no `repeat` block.
 
+The caption above the repeat page and each item page is the item title from `repeat.options.title` and the item's
+number, for example "Business 1". In a task list the section title comes first ("Your project: Business 1"); set
+`hideTitle: true` on the section to leave it out.
+
 ```yaml
 pages:
   - title: Business details
@@ -66,8 +70,9 @@ any of these rules is broken:
 
 ### Limits
 
-- `RepeatItemPageController` asks ordinary questions. File upload and payment components need their own page
-  controller, so an item page that uploads files needs an item page controller built for it.
+- File uploads are not supported in grants-ui yet. Item pages save whatever their components return into the item, so
+  an upload is expected to work on an item page once it is a component on an ordinary page.
+- Payment components are not supported on item pages: the engine skips payment pages when moving through the journey.
 - Conditions elsewhere in the form cannot use an item's answers. This is also true of a standard repeater.
 - The grant's GAS schema must list the answers from every item page, as each item is submitted as one object.
 - Adding item pages to a repeater that is already live makes saved items **Incomplete** until the user answers the new

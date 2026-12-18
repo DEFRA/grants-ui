@@ -23,6 +23,7 @@
         <p class="govuk-body">{{ listTable.intro }}</p>
       {% endif %}
 
+      {% set hasItems = listTable.rows | length %}
       <form method="post" action="#" novalidate>
         <input type="hidden" name="crumb" value="{{ crumb }}" />
 
@@ -31,12 +32,12 @@
             text: listTable.addText or t('pages.repeater.addAnother'),
             name: "action",
             value: "add-another",
-            classes: "govuk-button--secondary",
+            classes: "govuk-button--secondary" if hasItems,
             preventDoubleClick: true
           })
         }}
 
-        {% if listTable.rows | length %}
+        {% if hasItems %}
           <table class="govuk-table">
             <thead class="govuk-table__head">
               <tr class="govuk-table__row">
@@ -86,6 +87,7 @@
             text: t('pages.repeater.continue'),
             name: "action",
             value: "continue",
+            classes: "govuk-button--secondary" if not hasItems,
             preventDoubleClick: true
           })
         }}

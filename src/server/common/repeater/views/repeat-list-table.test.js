@@ -61,6 +61,7 @@ describe('repeat-list-table.html', () => {
         .get()
     ).toEqual(['Add a business', 'table', 'Continue'])
     expect($('button[value="add-another"]').hasClass('govuk-button--secondary')).toBe(true)
+    expect($('button[value="continue"]').hasClass('govuk-button--secondary')).toBe(false)
     expect($('input[name="crumb"]').val()).toBe('test-crumb')
   })
 
@@ -112,6 +113,8 @@ describe('repeat-list-table.html', () => {
     expect($('table')).toHaveLength(0)
     expect($('form p.govuk-body').text()).toBe('You have not added any businesses')
     expect($('form button')).toHaveLength(2)
+    expect($('button[value="add-another"]').hasClass('govuk-button--secondary')).toBe(false)
+    expect($('button[value="continue"]').hasClass('govuk-button--secondary')).toBe(true)
   })
 
   it('links an error to the row it is about', () => {
