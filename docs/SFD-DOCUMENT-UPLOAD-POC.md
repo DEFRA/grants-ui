@@ -37,9 +37,10 @@ The facade differs from the contract in ways that only matter locally:
 
 - Applications, removals and submissions are held in memory and lost when the container restarts.
 - Removal marks the file deleted in the facade; the object stays in the local bucket.
-- `SFD_STUB_REMOVAL_FAILURES=N` (default `0`) answers the first N removals of each file with `503` and holds the file
-  as removal-pending (no link, submission refused with `REMOVAL_IN_PROGRESS`). The next repeat removal confirms it;
-  SFD's background retries are not emulated.
+- `SFD_STUB_REMOVAL_FAILURES=N` (default `0`) answers the first N `DELETE` requests for each file with `503` and holds
+  the file as removal-pending (no link, submission refused with `REMOVAL_IN_PROGRESS`). The next request confirms it;
+  SFD's background retries are not emulated. Grants UI makes up to 3 attempts per Remove, retrying a `503`, so use
+  `SFD_STUB_REMOVAL_FAILURES=3` to see "Removing" after one Remove and have the next Remove confirm it.
 - v1 publishes the CRM event when the callback arrives, so files reach the local CRM queue before submission.
 - Submission ignores an upload session that never received a file. The contract currently says such a session
   blocks submission; see [review item 1](#1-unused-upload-sessions-block-every-submission).

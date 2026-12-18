@@ -5,8 +5,9 @@
 // Deviations from the contract, all local only:
 // - State (applications, removals, submissions) is in memory and lost on restart.
 // - Removal marks the file deleted here; the object stays in the local bucket.
-// - SFD_STUB_REMOVAL_FAILURES (default 0) answers the first N removals of a file with 503 and holds it as
-//   removal-pending. The removal is confirmed by the next repeat, not by background retries.
+// - SFD_STUB_REMOVAL_FAILURES (default 0) answers the first N DELETE requests for a file with 503 and holds it as
+//   removal-pending. The next request confirms it, not background retries. Grants UI retries a 503 up to 3 attempts
+//   per Remove, so 3 shows "Removing" after one Remove.
 // - v1 publishes the CRM event when the callback arrives, so files reach the local CRM queue before submission.
 // - Submission ignores upload sessions that never received a file (an open question in the contract;
 //   the contract currently says such a session blocks submission).
