@@ -30,8 +30,11 @@ import { transformPigsMightFlyAnswers } from '~/src/server/non-land-grants/pigs-
 import { buildClaimPayload } from '~/src/server/claims/mappers/state-to-gas-claim-mapper.js'
 import {
   applySfdDocumentReferences,
+  getPagesWithUnconfirmedRemovals,
+  getSfdSubmissionRetryMessage,
   releaseSfdDocuments
 } from '~/src/server/common/services/sfd-documents/sfd-documents-submission.js'
+import { logHandledError } from '~/src/server/common/helpers/logging/handled-error.js'
 import { getClaims, getCurrentClaim, markClaimSubmitted } from '~/src/server/claims/services/claim-state.js'
 import { SystemError } from '~/src/server/common/utils/errors/SystemError.js'
 import { SfdDocumentsServiceError } from '~/src/server/common/utils/errors/SfdDocumentsServiceError.js'
@@ -519,9 +522,14 @@ export default class DeclarationPageController extends SummaryPageController {
    * @param {{ h: FormResponseToolkit, error: Error, request: AnyFormRequest, context: FormContext, sbi: unknown, crn: unknown }} options
    */
   handlePostError({ h, error, request, context, sbi, crn }) {
-    // Logged once by the global catchAll handler
     if (error instanceof SfdDocumentsServiceError) {
-      throw error
+      const text = getSfdSubmissionRetryMessage(error)
+      if (!text) {
+        // Logged once by the global catchAll handler
+        throw error
+      }
+      logHandledError(error, request, { fallbackCode: LogCodes.SYSTEM.EXTERNAL_API_ERROR })
+      return this.renderSubmissionErrors(request, context, h, [{ text }])
     }
 
     log(
@@ -543,6 +551,40 @@ export default class DeclarationPageController extends SummaryPageController {
     throw error
   }
 
+  /**
+   * Shows the declaration page again with errors the farmer can act on before resubmitting.
+   * @param {AnyFormRequest} request
+   * @param {FormContext} context
+   * @param {FormResponseToolkit} h
+   * @param {Array<{ text: string, href?: string }>} errors
+   */
+  renderSubmissionErrors(request, context, h, errors) {
+    return h.view(this.viewName, { ...this.getSummaryViewModel(request, context), errors })
+  }
+
+  /**
+   * @param {AnyFormRequest} request
+   * @param {FormContext} context
+   * @param {FormResponseToolkit} h
+   */
+  refuseUnconfirmedRemovals(request, context, h) {
+    const pages = getPagesWithUnconfirmedRemovals(context.state)
+    if (!pages.length) {
+      return undefined
+    }
+
+    log(LogCodes.SYSTEM.SFD_DOCUMENTS_REMOVAL_UNCONFIRMED, { pages: pages.map(({ path }) => path).join(',') }, request)
+    return this.renderSubmissionErrors(
+      request,
+      context,
+      h,
+      pages.map(({ path, description }) => ({
+        href: this.getHref(path),
+        text: `A file you removed from ${description} has not been deleted yet - remove it again before you submit`
+      }))
+    )
+  }
+
   makePostRouteHandler() {
     /**
      * @param {FormRequestPayload} request
@@ -562,6 +604,11 @@ export default class DeclarationPageController extends SummaryPageController {
       const hiddenFields = this.#hiddenFields
       if (hiddenFields && context.errors?.some(({ name }) => Object.hasOwn(hiddenFields, name))) {
         return this.proceed(request, h, this.path)
+      }
+
+      const unconfirmedRemovals = this.refuseUnconfirmedRemovals(request, context, h)
+      if (unconfirmedRemovals) {
+        return unconfirmedRemovals
       }
 
       const cacheService = getFormsCacheService(request.server)

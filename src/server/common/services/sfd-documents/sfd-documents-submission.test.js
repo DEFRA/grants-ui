@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import { submitSfdDocuments } from './sfd-documents.service.js'
+import { SfdDocumentsServiceError } from '~/src/server/common/utils/errors/SfdDocumentsServiceError.js'
 import {
   applySfdDocumentReferences,
+  getPagesWithUnconfirmedRemovals,
+  getSfdSubmissionRetryMessage,
   releaseSfdDocuments,
   SUPPORTING_DOCUMENTS_KEY
 } from './sfd-documents-submission.js'
@@ -70,6 +73,48 @@ describe('applySfdDocumentReferences', () => {
     expect(applySfdDocumentReferences({}, { sfdDocuments: { '/upload': { documents: [] } } })).toEqual({
       [SUPPORTING_DOCUMENTS_KEY]: []
     })
+  })
+})
+
+describe('getPagesWithUnconfirmedRemovals', () => {
+  it('lists each page holding a file whose removal SFD has not confirmed, once', () => {
+    const pending = { ...reference, removalPending: true }
+
+    expect(
+      getPagesWithUnconfirmedRemovals({
+        sfdDocuments: {
+          '/upload-invoices': { documents: [reference, pending, { ...pending, fileId: 'f2' }] },
+          '/upload-planning': { documents: [{ ...reference, removalPending: false }] },
+          '/upload-photos': { documents: [] }
+        }
+      })
+    ).toEqual([{ path: '/upload-invoices', description: 'Invoice' }])
+    expect(getPagesWithUnconfirmedRemovals({})).toEqual([])
+  })
+})
+
+describe('getSfdSubmissionRetryMessage', () => {
+  const sfdError = (upstreamStatus, upstreamCode) =>
+    new SfdDocumentsServiceError({
+      message: 'SFD object processor request failed',
+      source: 'test',
+      reason: 'test',
+      status: 500,
+      upstreamStatus,
+      upstreamCode
+    })
+
+  it.each(['REMOVAL_IN_PROGRESS', 'UPLOADS_INCOMPLETE'])('gives a retry message for a 409 %s', (code) => {
+    expect(getSfdSubmissionRetryMessage(sfdError(409, code))).toMatch(/try again in a few minutes$/)
+  })
+
+  it.each([
+    ['a 409 without a code (file saved under another SBI)', sfdError(409, undefined)],
+    ['an unknown 409 code', sfdError(409, 'constructor')],
+    ['another status carrying a retry code', sfdError(503, 'UPLOADS_INCOMPLETE')],
+    ['an error from another service', new Error('UPLOADS_INCOMPLETE')]
+  ])('gives none for %s', (_case, error) => {
+    expect(getSfdSubmissionRetryMessage(error)).toBeUndefined()
   })
 })
 

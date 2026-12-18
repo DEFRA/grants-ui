@@ -1,5 +1,14 @@
 import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
+import { SfdDocumentsServiceError } from '~/src/server/common/utils/errors/SfdDocumentsServiceError.js'
 import { submitSfdDocuments } from './sfd-documents.service.js'
+
+const CONFLICT = 409
+
+/** Submission refusals the farmer resolves by waiting and trying again, by SFD `409` code. */
+const RETRY_MESSAGES = new Map([
+  ['REMOVAL_IN_PROGRESS', 'A file you removed is still being deleted - try again in a few minutes'],
+  ['UPLOADS_INCOMPLETE', 'A file you uploaded is still being checked - try again in a few minutes']
+])
 
 /**
  * Answer key used to send SFD document references to GAS. The grant's GAS schema must
@@ -17,6 +26,36 @@ function getSfdDocumentReferences(state) {
     return []
   }
   return Object.values(pages).flatMap((page) => page?.documents ?? [])
+}
+
+/**
+ * Pages holding a document whose removal SFD has not confirmed, with that document's label.
+ * SFD refuses submission until the removal returns `200`, and only a repeat removal on the
+ * page tells Grants UI that it has, so the farmer is sent back to remove the file again.
+ * Confirming it here instead would drop the file without the page's file count validation.
+ * @param {Record<string, any>} state - full journey state
+ * @returns {Array<{ path: string, description: string }>}
+ */
+export function getPagesWithUnconfirmedRemovals(state) {
+  const pages = /** @type {Record<string, { documents?: SfdDocumentReference[] }>} */ (state?.sfdDocuments ?? {})
+  return Object.entries(pages).flatMap(([path, page]) => {
+    const pending = page?.documents?.find((doc) => doc.removalPending)
+    return pending ? [{ path, description: pending.description }] : []
+  })
+}
+
+/**
+ * User-facing message for an SFD submission refusal that resolves itself, or undefined when
+ * the failure is not one the farmer can retry.
+ * @param {unknown} error
+ * @returns {string | undefined}
+ */
+export function getSfdSubmissionRetryMessage(error) {
+  if (!(error instanceof SfdDocumentsServiceError)) {
+    return undefined
+  }
+  const { upstreamStatus, upstreamCode } = error.details
+  return upstreamStatus === CONFLICT ? RETRY_MESSAGES.get(upstreamCode) : undefined
 }
 
 /**
@@ -114,4 +153,5 @@ export function applySfdDocumentReferences(submissionState, state) {
 
 /**
  * @import { AnyFormRequest } from '@defra/forms-engine-plugin/types'
+ * @import { SfdDocumentReference } from './sfd-upload-mapper.js'
  */

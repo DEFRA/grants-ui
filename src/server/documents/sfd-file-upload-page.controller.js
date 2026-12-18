@@ -29,7 +29,9 @@ export const SFD_PROCESSING_REFRESH_SECONDS = 5
 const MAX_UPLOADS = 25
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CONFLICT = 409
+const SERVICE_UNAVAILABLE = 503
 export const REMOVAL_FAILED_MESSAGE = 'The selected file could not be removed - try again'
+export const REMOVAL_PENDING_MESSAGE = 'The selected file is still being removed - try again in a few minutes'
 export const REMOVAL_SUBMITTED_MESSAGE = 'The selected file has already been sent and cannot be removed'
 
 /** @param {number} ms */
@@ -143,9 +145,11 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
       ? this.getSfdDocuments(context.state).find((doc) => doc.fileId === fileId)
       : undefined
     const owned = Boolean(document)
-    const url = document
-      ? await getSfdDownloadUrl({ sbi: this.getSbi(request), submissionId: document.submissionId, fileId })
-      : null
+    // SFD answers 404 for a file being removed, so its link is not offered or requested.
+    const url =
+      document && !document.removalPending
+        ? await getSfdDownloadUrl({ sbi: this.getSbi(request), submissionId: document.submissionId, fileId })
+        : null
 
     if (!url) {
       throw new SfdDocumentAccessError({
@@ -164,7 +168,7 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
 
   /**
    * @param {Record<string, any>} state
-   * @returns {import('~/src/server/common/services/sfd-documents/sfd-upload-mapper.js').SfdDocumentReference[]}
+   * @returns {SfdDocumentReference[]}
    */
   getSfdDocuments(state) {
     return state.sfdDocuments?.[this.path]?.documents ?? []
@@ -346,7 +350,8 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
   /**
    * Deletes the file in SFD before dropping it from the page. The contract keeps a document
    * on the farmer's list until SFD confirms the removal, so on any failure the file stays and
-   * the page shows an error; repeating the removal is safe.
+   * the page shows an error; repeating the removal is safe and is the only way Grants UI
+   * learns that a pending removal has completed.
    * @param {AnyFormRequest} request
    * @param {Record<string, any>} state
    */
@@ -363,7 +368,7 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
           fallbackCode: LogCodes.SYSTEM.EXTERNAL_API_ERROR,
           fallbackDetails: { endpoint: 'DELETE files/{fileId}', service: 'fcp-sfd-object-processor' }
         })
-        this.flashRemovalError(request, /** @type {{ details?: { upstreamStatus?: number } }} */ (error))
+        await this.recordRemovalFailure(request, state, document, /** @type {SfdDocumentsServiceError} */ (error))
         return undefined
       }
 
@@ -377,12 +382,32 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
   }
 
   /**
+   * A `503`, or no answer, leaves the removal unconfirmed: SFD may already hold the file as
+   * removal-pending, which blocks submission until a repeat removal returns `200`. Such a file
+   * stays listed without its link. A `409` means SFD released the file first.
    * @param {AnyFormRequest} request
-   * @param {{ details?: { upstreamStatus?: number } }} error
+   * @param {Record<string, any>} state
+   * @param {SfdDocumentReference} document
+   * @param {SfdDocumentsServiceError} error
    */
-  flashRemovalError(request, error) {
+  async recordRemovalFailure(request, state, document, error) {
+    const { upstreamStatus } = error.details ?? {}
+    const unconfirmed = upstreamStatus === undefined || upstreamStatus === SERVICE_UNAVAILABLE
+    const submitted = upstreamStatus === CONFLICT
+    const removalPending = unconfirmed || (!submitted && Boolean(document.removalPending))
+
+    if (removalPending !== Boolean(document.removalPending)) {
+      const documents = this.getSfdDocuments(state).map((doc) => (doc === document ? { ...doc, removalPending } : doc))
+      await this.mergeState(request, state, { sfdDocuments: { [this.path]: { documents } } })
+    }
+
+    let text = REMOVAL_FAILED_MESSAGE
+    if (submitted) {
+      text = REMOVAL_SUBMITTED_MESSAGE
+    } else if (unconfirmed) {
+      text = REMOVAL_PENDING_MESSAGE
+    }
     const { name } = this.fileUpload
-    const text = error.details?.upstreamStatus === CONFLICT ? REMOVAL_SUBMITTED_MESSAGE : REMOVAL_FAILED_MESSAGE
     getFormsCacheService(request.server).setFlash(request, { errors: [{ path: [name], href: `#${name}`, name, text }] })
   }
 
@@ -409,32 +434,35 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
   }
 
   /**
-   * @param {import('~/src/server/common/services/sfd-documents/sfd-upload-mapper.js').SfdDocumentReference} doc
+   * A file whose removal SFD has not confirmed has no view link (SFD answers 404); its remove
+   * action repeats the removal.
+   * @param {SfdDocumentReference} doc
    * @param {number} index
    */
   buildDocumentRow(doc, index) {
     const href = this.href
+    const tag = doc.removalPending
+      ? '<strong class="govuk-tag govuk-tag--yellow">Removing</strong>'
+      : '<strong class="govuk-tag govuk-tag--green">Uploaded</strong>'
+    const view = {
+      href: `${href}?view=${encodeURIComponent(doc.fileId)}`,
+      text: 'View',
+      classes: 'govuk-link--no-visited-state',
+      visuallyHiddenText: doc.filename,
+      attributes: { target: '_blank', rel: 'noopener noreferrer', id: `sfd-view-${index}` }
+    }
+    const remove = {
+      href: `${href}/${encodeURIComponent(doc.fileId)}/confirm-delete`,
+      text: 'Remove',
+      classes: 'govuk-link--no-visited-state',
+      visuallyHiddenText: doc.filename,
+      attributes: { id: `sfd-remove-${index}` }
+    }
+
     return {
       key: { text: doc.filename },
-      value: { html: `<strong class="govuk-tag govuk-tag--green">Uploaded</strong> ${escapeText(doc.description)}` },
-      actions: {
-        items: [
-          {
-            href: `${href}?view=${encodeURIComponent(doc.fileId)}`,
-            text: 'View',
-            classes: 'govuk-link--no-visited-state',
-            visuallyHiddenText: doc.filename,
-            attributes: { target: '_blank', rel: 'noopener noreferrer', id: `sfd-view-${index}` }
-          },
-          {
-            href: `${href}/${encodeURIComponent(doc.fileId)}/confirm-delete`,
-            text: 'Remove',
-            classes: 'govuk-link--no-visited-state',
-            visuallyHiddenText: doc.filename,
-            attributes: { id: `sfd-remove-${index}` }
-          }
-        ]
-      }
+      value: { html: `${tag} ${escapeText(doc.description)}` },
+      actions: { items: doc.removalPending ? [remove] : [view, remove] }
     }
   }
 }
@@ -453,4 +481,6 @@ function escapeText(value) {
 
 /**
  * @import { FormContext, AnyFormRequest, FormResponseToolkit } from '@defra/forms-engine-plugin/types'
+ * @import { SfdDocumentReference } from '~/src/server/common/services/sfd-documents/sfd-upload-mapper.js'
+ * @import { SfdDocumentsServiceError } from '~/src/server/common/utils/errors/SfdDocumentsServiceError.js'
  */

@@ -102,6 +102,7 @@ services:
     environment:
       PORT: 3005
       SFD_V1_URL: http://sfd-object-processor:3004
+      SFD_STUB_REMOVAL_FAILURES: ${SFD_STUB_REMOVAL_FAILURES:-0}
     volumes:
       - ./compose/sfd/object-processor-v2-stub.mjs:/app/object-processor-v2-stub.mjs:ro
     ports:

@@ -55,6 +55,10 @@ vi.mock('@defra/forms-engine-plugin/controllers/SummaryPageController.js', () =>
           }
         }
       }
+
+      getHref(path) {
+        return `/example-grant-with-auth${path}`
+      }
     }
   }
 })
@@ -704,21 +708,81 @@ describe('DeclarationPageController', () => {
         expect(mockH.redirect).toHaveBeenCalledWith('/example-grant-with-auth/confirmation')
       })
 
-      test('propagates an SFD refusal without submitting to GAS or logging it locally', async () => {
-        const error = new SfdDocumentsServiceError({
+      const sfdRefusal = (upstreamCode) =>
+        new SfdDocumentsServiceError({
           message: 'SFD object processor request failed: POST /api/v2/sbi/{sbi}/submissions',
           source: 'SfdDocumentsService.sfdRequest',
           reason: 'sfd_object_processor_request_failure',
           status: 500,
           upstreamStatus: 409,
-          upstreamCode: 'UPLOADS_INCOMPLETE'
+          upstreamCode
         })
+
+      test('propagates an SFD refusal the farmer cannot retry without submitting to GAS or logging it locally', async () => {
+        const error = sfdRefusal(undefined)
         submitSfdDocuments.mockRejectedValue(error)
 
         await expect(controller.makePostRouteHandler()(mockRequest, sfdContext(), mockH)).rejects.toBe(error)
 
         expect(submitGrantApplication).not.toHaveBeenCalled()
         expect(log).not.toHaveBeenCalledWith(LogCodes.SUBMISSION.SUBMISSION_FAILURE, expect.anything(), mockRequest)
+      })
+
+      test.each(['REMOVAL_IN_PROGRESS', 'UPLOADS_INCOMPLETE'])(
+        'shows the declaration again with a retry message when SFD answers 409 %s',
+        async (code) => {
+          submitSfdDocuments.mockRejectedValue(sfdRefusal(code))
+
+          await expect(controller.makePostRouteHandler()(mockRequest, sfdContext(), mockH)).resolves.toBe(
+            'rendered view'
+          )
+
+          expect(mockH.view).toHaveBeenCalledWith(
+            controller.viewName,
+            expect.objectContaining({
+              errors: [{ text: expect.stringMatching(/try again in a few minutes$/) }]
+            })
+          )
+          expect(submitGrantApplication).not.toHaveBeenCalled()
+          // Logged through the error's own policy (EXTERNAL_API_ERROR), not as a submission failure
+          expect(log).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ errorName: 'SfdDocumentsServiceError', upstreamCode: code }),
+            mockRequest
+          )
+          expect(log).not.toHaveBeenCalledWith(LogCodes.SUBMISSION.SUBMISSION_FAILURE, expect.anything(), mockRequest)
+        }
+      )
+
+      test('sends the farmer back to a file whose removal is unconfirmed without submitting anywhere', async () => {
+        const context = sfdContext()
+        context.state.sfdDocuments['/upload-invoices'].documents[0] = {
+          fileId,
+          submissionId,
+          description: 'Invoices',
+          removalPending: true
+        }
+
+        await expect(controller.makePostRouteHandler()(mockRequest, context, mockH)).resolves.toBe('rendered view')
+
+        expect(mockH.view).toHaveBeenCalledWith(
+          controller.viewName,
+          expect.objectContaining({
+            errors: [
+              {
+                href: '/example-grant-with-auth/upload-invoices',
+                text: 'A file you removed from Invoices has not been deleted yet - remove it again before you submit'
+              }
+            ]
+          })
+        )
+        expect(submitSfdDocuments).not.toHaveBeenCalled()
+        expect(submitGrantApplication).not.toHaveBeenCalled()
+        expect(log).toHaveBeenCalledWith(
+          LogCodes.SYSTEM.SFD_DOCUMENTS_REMOVAL_UNCONFIRMED,
+          { pages: '/upload-invoices' },
+          mockRequest
+        )
       })
     })
   })

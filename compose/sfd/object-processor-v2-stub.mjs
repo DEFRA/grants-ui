@@ -5,6 +5,8 @@
 // Deviations from the contract, all local only:
 // - State (applications, removals, submissions) is in memory and lost on restart.
 // - Removal marks the file deleted here; the object stays in the local bucket.
+// - SFD_STUB_REMOVAL_FAILURES (default 0) answers the first N removals of a file with 503 and holds it as
+//   removal-pending. The removal is confirmed by the next repeat, not by background retries.
 // - v1 publishes the CRM event when the callback arrives, so files reach the local CRM queue before submission.
 // - Submission ignores upload sessions that never received a file (an open question in the contract;
 //   the contract currently says such a session blocks submission).
@@ -19,8 +21,9 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const REDIRECT = /^\/(?!\/)\S*$/
 const INITIATE_FIELDS = ['submissionId', 'sbi', 'crn', 'frn', 'reference', 'service', 'uosr', 'type', 'redirect']
 const CONFLICT_MESSAGE = 'submissionId cannot be used for this request'
+const REMOVAL_FAILURES = Number(process.env.SFD_STUB_REMOVAL_FAILURES ?? 0)
 
-/** @type {Map<string, { sbi: number, uploadIds: string[], removed: Set<string>, submission?: object }>} */
+/** @type {Map<string, { sbi: number, uploadIds: string[], removed: Set<string>, removing: Map<string, number>, submission?: object }>} */
 const applications = new Map()
 
 class HttpError extends Error {
@@ -147,7 +150,7 @@ async function initiate(body) {
     redirect,
     metadata: { ...metadata, service: V1_SERVICE }
   })
-  const application = existing ?? { sbi: body.sbi, uploadIds: [], removed: new Set() }
+  const application = existing ?? { sbi: body.sbi, uploadIds: [], removed: new Set(), removing: new Map() }
   application.uploadIds.push(data.uploadId)
   applications.set(body.submissionId, application)
 
@@ -188,6 +191,9 @@ async function uploadStatus({ sbi, submissionId, uploadId }) {
       if (!upload.files.length) {
         return { ...status, uploadStatus: 'removed', stage: 'removed', errors: null, form }
       }
+      if (upload.files.some((file) => application.removing.has(file.fileId))) {
+        return { ...status, uploadStatus: 'pending', stage: 'removal-pending', errors: null, form }
+      }
       return application.submission
         ? { ...status, uploadStatus: 'success', stage: 'published', errors: null, form }
         : { ...status, uploadStatus: 'held', stage: 'held', errors: null, form }
@@ -216,6 +222,12 @@ async function removeFile({ sbi, submissionId, fileId }) {
     if (application.submission) {
       throw conflict()
     }
+    const failuresLeft = application.removing.get(fileId) ?? REMOVAL_FAILURES
+    if (failuresLeft > 0) {
+      application.removing.set(fileId, failuresLeft - 1)
+      throw new HttpError(503, 'Service Unavailable', 'Removal not confirmed, retry')
+    }
+    application.removing.delete(fileId)
     application.removed.add(fileId)
   }
   return { submissionId, fileId, deleted: true }
@@ -223,7 +235,12 @@ async function removeFile({ sbi, submissionId, fileId }) {
 
 async function readFile({ sbi, submissionId, fileId }) {
   const application = getApplication(sbi, submissionId)
-  if (!application || application.removed.has(fileId) || !(await findFile(application, fileId))) {
+  if (
+    !application ||
+    application.removed.has(fileId) ||
+    application.removing.has(fileId) ||
+    !(await findFile(application, fileId))
+  ) {
     throw notFound('fileId was not found')
   }
   const data = await v1('GET', `/api/v1/blob/${fileId}`)
@@ -244,6 +261,9 @@ async function submit({ sbi }, body) {
   }
   if (application.submission) {
     return { ...application.submission, alreadySubmitted: true }
+  }
+  if (application.removing.size) {
+    throw conflict('A file removal is not confirmed', 'REMOVAL_IN_PROGRESS')
   }
 
   const uploads = await Promise.all(application.uploadIds.map((uploadId) => readUpload(uploadId, application)))

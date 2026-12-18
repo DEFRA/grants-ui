@@ -277,6 +277,11 @@ export const SYSTEM = {
     messageFunc: (messageOptions) =>
       `SFD documents submitted | submissionId=${messageOptions.submissionId} | filesReleased=${messageOptions.filesReleased} | alreadySubmitted=${messageOptions.alreadySubmitted}`
   },
+  SFD_DOCUMENTS_REMOVAL_UNCONFIRMED: {
+    level: 'warn',
+    messageFunc: (messageOptions) =>
+      `SFD document submission not attempted, a removal is unconfirmed | pages=${messageOptions.pages}`
+  },
   SFD_DOCUMENTS_RELEASE_MISMATCH: {
     level: 'warn',
     messageFunc: (messageOptions) =>

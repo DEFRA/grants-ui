@@ -241,4 +241,6 @@ export function buildSfdDocumentReferences(sfdStatus, { uploadId, metadata, desc
  * @property {string} description
  * @property {string} submissionId
  * @property {string} uosr
+ * @property {boolean} [removalPending] - SFD has not confirmed the farmer's removal; Grants UI only
+ * learns it has from a repeat removal returning `200`
  */

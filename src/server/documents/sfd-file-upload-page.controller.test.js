@@ -12,6 +12,7 @@ import { SfdDocumentAccessError } from '~/src/server/common/utils/errors/SfdDocu
 import { SfdDocumentsServiceError } from '~/src/server/common/utils/errors/SfdDocumentsServiceError.js'
 import SfdFileUploadPageController, {
   REMOVAL_FAILED_MESSAGE,
+  REMOVAL_PENDING_MESSAGE,
   REMOVAL_SUBMITTED_MESSAGE,
   SFD_POLL_DELAYS_MS
 } from './sfd-file-upload-page.controller.js'
@@ -365,6 +366,20 @@ describe('SfdFileUploadPageController', () => {
       })
     })
 
+    it('does not request a link for a file whose removal is unconfirmed', async () => {
+      const controller = buildController()
+      const handler = controller.makeGetRouteHandler()
+      const state = stateWithDocument()
+      state.sfdDocuments[path].documents[0].removalPending = true
+
+      await expect(handler(buildRequest({ query: { view: fileId } }), { state }, buildToolkit())).rejects.toMatchObject(
+        {
+          details: expect.objectContaining({ status: 404, reason: 'sfd_document_not_available' })
+        }
+      )
+      expect(getSfdDownloadUrl).not.toHaveBeenCalled()
+    })
+
     it('delegates to the engine handler for normal page views', async () => {
       const controller = buildController()
       const handler = controller.makeGetRouteHandler()
@@ -399,23 +414,60 @@ describe('SfdFileUploadPageController', () => {
       expect(log).toHaveBeenCalledWith(LogCodes.SYSTEM.SFD_DOCUMENT_REMOVED, { fileId, path }, expect.anything())
     })
 
-    it.each([
-      [503, REMOVAL_FAILED_MESSAGE],
-      [404, REMOVAL_FAILED_MESSAGE],
-      [409, REMOVAL_SUBMITTED_MESSAGE]
-    ])('keeps the file listed and shows an error when SFD answers %i', async (upstreamStatus, text) => {
-      vi.mocked(removeSfdDocument).mockRejectedValue(
-        new SfdDocumentsServiceError({ message: 'SFD request failed', status: 500, upstreamStatus })
-      )
+    const rejectRemoval = (upstreamStatus) =>
+      vi
+        .mocked(removeSfdDocument)
+        .mockRejectedValue(new SfdDocumentsServiceError({ message: 'SFD request failed', status: 500, upstreamStatus }))
+
+    const expectFlash = (text) =>
+      expect(setFlash).toHaveBeenCalledWith(expect.anything(), {
+        errors: [{ path: ['invoices'], href: '#invoices', name: 'invoices', text }]
+      })
+
+    it.each([[503], [undefined]])(
+      'keeps the file listed as removal pending when SFD does not confirm the removal (%s)',
+      async (upstreamStatus) => {
+        rejectRemoval(upstreamStatus)
+        const controller = buildController()
+        const state = stateWithDocuments()
+
+        await expect(controller.checkRemovedFiles(removeRequest(), state)).resolves.toBeUndefined()
+
+        expect(state.sfdDocuments[path].documents).toEqual([{ ...document, removalPending: true }, other])
+        expectFlash(REMOVAL_PENDING_MESSAGE)
+      }
+    )
+
+    it('keeps the file listed unchanged when SFD refuses the removal', async () => {
+      rejectRemoval(404)
       const controller = buildController()
       const state = stateWithDocuments()
 
       await expect(controller.checkRemovedFiles(removeRequest(), state)).resolves.toBeUndefined()
 
       expect(state.sfdDocuments[path].documents).toEqual([document, other])
-      expect(setFlash).toHaveBeenCalledWith(expect.anything(), {
-        errors: [{ path: ['invoices'], href: '#invoices', name: 'invoices', text }]
-      })
+      expectFlash(REMOVAL_FAILED_MESSAGE)
+    })
+
+    it('restores a pending file once SFD reports it was released first', async () => {
+      rejectRemoval(409)
+      const controller = buildController()
+      const state = { sfdDocuments: { [path]: { documents: [{ ...document, removalPending: true }, other] } } }
+
+      await expect(controller.checkRemovedFiles(removeRequest(), state)).resolves.toBeUndefined()
+
+      expect(state.sfdDocuments[path].documents).toEqual([{ ...document, removalPending: false }, other])
+      expectFlash(REMOVAL_SUBMITTED_MESSAGE)
+    })
+
+    it('drops a pending file once a repeat removal is confirmed', async () => {
+      vi.mocked(removeSfdDocument).mockResolvedValue(undefined)
+      const controller = buildController()
+      const state = { sfdDocuments: { [path]: { documents: [{ ...document, removalPending: true }, other] } } }
+
+      await expect(controller.checkRemovedFiles(removeRequest(), state)).resolves.toBe('engine-removed')
+
+      expect(state.sfdDocuments[path].documents).toEqual([other])
     })
   })
 
@@ -436,6 +488,23 @@ describe('SfdFileUploadPageController', () => {
         `/example-grant${path}/${fileId}/confirm-delete`
       ])
       expect(viewModel).toMatchObject({ documentTypeLabel: 'Invoice', sfdUploadProcessing: true })
+    })
+
+    it('marks a file whose removal is unconfirmed and offers only the remove action', () => {
+      const controller = buildController()
+      const viewModel = controller.getViewModel(buildRequest(), {
+        state: {
+          sfdDocuments: {
+            [path]: {
+              documents: [{ fileId, filename: 'invoice.pdf', description: 'Invoice', removalPending: true }]
+            }
+          }
+        }
+      })
+
+      const [row] = viewModel.formComponent.model.upload.summaryList.rows
+      expect(row.value.html).toContain('Removing')
+      expect(row.actions.items.map((item) => item.text)).toEqual(['Remove'])
     })
   })
 })
