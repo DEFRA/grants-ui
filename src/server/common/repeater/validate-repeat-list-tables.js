@@ -3,7 +3,7 @@ import { COMPOSITE_FIELD_PARTS } from '../helpers/print-application-service/prin
 import { getRepeatItemPageDefs } from './multi-page-repeat.js'
 import { getQuestionNames } from './validate-multi-page-repeaters.js'
 
-const LIST_KEYS = [
+const LIST_KEYS = new Set([
   'title',
   'intro',
   'addText',
@@ -14,9 +14,9 @@ const LIST_KEYS = [
   'maxFromState',
   'rangeFromState',
   'columns'
-]
+])
 const STATE_LIMIT_KEYS = ['minFromState', 'maxFromState']
-const COLUMN_KEYS = ['title', 'component']
+const COLUMN_KEYS = new Set(['title', 'component'])
 
 /**
  * Checks `config.list` on repeat pages, after page config is hoisted. See docs/FEATURES.md.
@@ -33,7 +33,7 @@ export function validateRepeatListTables(definition) {
     if (!Array.isArray(list.columns) || !list.columns.length) {
       throw invalidList(page.path, 'config.list.columns must have at least one column')
     }
-    const unknownKey = Object.keys(list).find((key) => !LIST_KEYS.includes(key))
+    const unknownKey = Object.keys(list).find((key) => !LIST_KEYS.has(key))
     if (unknownKey) {
       throw invalidList(page.path, `config.list.${unknownKey} is not supported`)
     }
@@ -100,7 +100,7 @@ function validateColumn(path, column, columnNames) {
   if (!title || !component) {
     throw invalidList(path, 'each column needs a title and a component')
   }
-  const unknownKey = Object.keys(column).find((key) => !COLUMN_KEYS.includes(key))
+  const unknownKey = Object.keys(column).find((key) => !COLUMN_KEYS.has(key))
   if (unknownKey) {
     throw invalidList(path, `config.list.columns[].${unknownKey} is not supported`)
   }

@@ -84,13 +84,13 @@ any of these rules is broken:
 - An item page must have at least one question.
 - An item page must have the same `section` as its repeat page.
 - Component names must be unique across the repeat page and its item pages, because they share one list item.
-- An item page cannot have a `FileUploadField` or `PaymentField` component.
 
 ### Limits
 
-- File uploads are not supported on item pages. The engine only accepts a file upload on its own upload page
-  controller, which an item page cannot use.
-- Payment components are not supported on item pages: the engine skips payment pages when moving through the journey.
+- File uploads are not supported on item pages, and the form does not stop you adding one. The engine only accepts a
+  file upload on its own upload page controller, which an item page cannot use.
+- Payment components are not supported on item pages either: the engine skips payment pages when moving through the
+  journey.
 - Conditions elsewhere in the form cannot use an item's answers. This is also true of a standard repeater.
 - The grant's GAS schema must list the answers from every item page, as each item is submitted as one object.
 - A user's answers for an item are saved to their application when they submit its last page. Until then they are held

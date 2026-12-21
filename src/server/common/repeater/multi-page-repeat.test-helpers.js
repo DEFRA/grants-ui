@@ -72,6 +72,44 @@ const CONTROLLERS = {
   TaskPageController
 }
 const ENGINE_CONTROLLERS = new Set(['StartPageController', 'RepeatPageController'])
+const ROUTE_HANDLERS = {
+  get: { page: 'makeGetRouteHandler', list: 'makeGetListSummaryRouteHandler', remove: 'makeGetItemDeleteRouteHandler' },
+  post: {
+    page: 'makePostRouteHandler',
+    list: 'makePostListSummaryRouteHandler',
+    remove: 'makePostItemDeleteRouteHandler'
+  }
+}
+
+/** The handler the engine's routes would use for the request. */
+function getRouteHandler(page, request) {
+  const handlers = ROUTE_HANDLERS[request.method]
+  const isRepeat = page instanceof RepeatPageController
+  if (isRepeat && request.path.endsWith('/summary')) {
+    return page[handlers.list]()
+  }
+  if (isRepeat && request.path.endsWith('/confirm-delete')) {
+    return page[handlers.remove]()
+  }
+  return page[handlers.page]()
+}
+
+/** A response toolkit that records what the handler returned. */
+function createToolkit() {
+  const response = (values) => ({
+    statusCode: 200,
+    ...values,
+    code(statusCode) {
+      this.statusCode = statusCode
+      return this
+    }
+  })
+  return {
+    continue: Symbol('continue'),
+    redirect: (location) => response({ location }),
+    view: (viewName, viewModel) => response({ viewName, viewModel })
+  }
+}
 
 /**
  * Loads the example grant's definition the way the forms service does. The
@@ -144,19 +182,7 @@ export function createRepeaterJourney(journey, change, options) {
     },
     getFlash: () => undefined
   }
-  const response = (values) => ({
-    statusCode: 200,
-    ...values,
-    code(statusCode) {
-      this.statusCode = statusCode
-      return this
-    }
-  })
-  const h = {
-    continue: Symbol('continue'),
-    redirect: (location) => response({ location }),
-    view: (viewName, viewModel) => response({ viewName, viewModel })
-  }
+  const h = createToolkit()
 
   return {
     model,
@@ -191,16 +217,9 @@ export function createRepeaterJourney(journey, change, options) {
         enableRepeatPage(request)
         return h.continue
       }
-      return redirectOrMakeHandler(request, h, onRequest, (page, context) => {
-        const isRepeat = page instanceof RepeatPageController
-        let factory = method === 'get' ? 'makeGetRouteHandler' : 'makePostRouteHandler'
-        if (isRepeat && request.path.endsWith('/summary')) {
-          factory = method === 'get' ? 'makeGetListSummaryRouteHandler' : 'makePostListSummaryRouteHandler'
-        } else if (isRepeat && request.path.endsWith('/confirm-delete')) {
-          factory = method === 'get' ? 'makeGetItemDeleteRouteHandler' : 'makePostItemDeleteRouteHandler'
-        }
-        return page[factory]()(request, context, h)
-      })
+      return redirectOrMakeHandler(request, h, onRequest, (page, context) =>
+        getRouteHandler(page, request)(request, context, h)
+      )
     }
   }
 }

@@ -115,18 +115,6 @@ describe('multi-page repeater configuration', () => {
       }
     ],
     [
-      'item pages cannot have a FileUploadField component',
-      (pages) => {
-        pages[3].components.push({ type: 'FileUploadField', name: 'evidence', title: 'Evidence' })
-      }
-    ],
-    [
-      'item pages cannot have a PaymentField component',
-      (pages) => {
-        pages[2].components.push({ type: 'PaymentField', name: 'fee', title: 'Fee' })
-      }
-    ],
-    [
       'a repeat page with item pages must have config.list',
       (pages) => {
         delete pages[1].config

@@ -23,19 +23,23 @@ export function enableEmptyRepeatList(formRequest) {
     return
   }
 
-  const {
-    getListSummaryViewModel,
-    makeGetRouteHandler,
-    makeGetListSummaryRouteHandler,
-    makePostListSummaryRouteHandler,
-    makeGetItemDeleteRouteHandler,
-    makePostItemDeleteRouteHandler
-  } = page
+  offerRemoveForOnlyItem(page)
+  openOnList(page)
+  holdListToLimits(page)
+  removeOnlyItem(page)
+  decoratedPages.add(page)
+}
+
+/**
+ * The engine offers Remove only when there is more than one item.
+ * @param {RepeatPageController} page
+ */
+function offerRemoveForOnlyItem(page) {
+  const { getListSummaryViewModel } = page
 
   page.getListSummaryViewModel = function (request, context, list, translator) {
     const viewModel = getListSummaryViewModel.call(this, request, context, list, translator)
     const actions = viewModel.checkAnswers[0].summaryList.rows[0]?.actions?.items ?? []
-    // The engine offers Remove only when there is more than one item.
     if (list.length === 1 && actions.length) {
       actions.push({
         ...actions[0],
@@ -45,10 +49,17 @@ export function enableEmptyRepeatList(formRequest) {
     }
     return viewModel
   }
+}
+
+/**
+ * The engine opens the add form when the list is empty, and at any length.
+ * @param {RepeatPageController} page
+ */
+function openOnList(page) {
+  const { makeGetRouteHandler, makeGetListSummaryRouteHandler } = page
 
   page.makeGetRouteHandler = function () {
     const handler = makeGetRouteHandler.call(this)
-    // The engine opens the add form when the list is empty, and at any length.
     return async (request, context, h) => {
       const list = this.getListFromState(context.state)
       const itemId = this.getItemId(request)
@@ -67,6 +78,14 @@ export function enableEmptyRepeatList(formRequest) {
         ? handler(request, context, h)
         : viewList(this, this.getTranslator(request), request, context, [], h)
   }
+}
+
+/**
+ * The engine only knows the limits in `repeat.schema`.
+ * @param {RepeatPageController} page
+ */
+function holdListToLimits(page) {
+  const { makePostListSummaryRouteHandler } = page
 
   page.makePostListSummaryRouteHandler = function () {
     const handler = makePostListSummaryRouteHandler.call(this)
@@ -89,6 +108,14 @@ export function enableEmptyRepeatList(formRequest) {
       return viewList(this, translator, request, context, list, h)
     }
   }
+}
+
+/**
+ * The engine never removes the only item.
+ * @param {RepeatPageController} page
+ */
+function removeOnlyItem(page) {
+  const { makeGetItemDeleteRouteHandler, makePostItemDeleteRouteHandler } = page
 
   page.makeGetItemDeleteRouteHandler = function () {
     const handler = makeGetItemDeleteRouteHandler.call(this)
@@ -124,8 +151,6 @@ export function enableEmptyRepeatList(formRequest) {
       return this.proceed(request, h)
     }
   }
-
-  decoratedPages.add(page)
 }
 
 /**

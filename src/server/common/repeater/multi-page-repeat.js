@@ -82,9 +82,9 @@ export function findIncompleteItemPage(repeatPage, item) {
   if (!itemPages.length) {
     return undefined
   }
-  const askedKeys = ['itemId', ...[repeatPage, ...itemPages].flatMap((page) => page.collection.keys)]
+  const askedKeys = new Set(['itemId', ...[repeatPage, ...itemPages].flatMap((page) => page.collection.keys)])
   // Saving the first page drops answers to questions that are no longer asked.
-  if (Object.keys(item).some((key) => !askedKeys.includes(key))) {
+  if (Object.keys(item).some((key) => !askedKeys.has(key))) {
     return repeatPage
   }
   return itemPages.find((page) => !page.isItemComplete(item))

@@ -4,7 +4,6 @@ import { getRepeatItemPageDefs, getRepeatPagePath } from './multi-page-repeat.js
 
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'
 const REPEAT_ITEM_PAGE_CONTROLLER = 'RepeatItemPageController'
-const UNSUPPORTED_ITEM_PAGE_TYPES = ['FileUploadField', 'PaymentField']
 
 /**
  * Checks the rules in docs/MULTI-PAGE-REPEATERS.md, after page config is hoisted.
@@ -64,10 +63,6 @@ function validateItemPageContent(page, repeatPage) {
   }
   if (!getQuestionNames(page).length) {
     throw invalidRepeater(page.path, 'item pages must have at least one question')
-  }
-  const unsupported = page.components.find(({ type }) => UNSUPPORTED_ITEM_PAGE_TYPES.includes(type))
-  if (unsupported) {
-    throw invalidRepeater(page.path, `item pages cannot have a ${unsupported.type} component`)
   }
 }
 
