@@ -1,7 +1,13 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { evaluateTemplate, getPage } from '@defra/forms-engine-plugin/engine/helpers.js'
 import pluralize from 'pluralize'
-import { findIncompleteItemPage, getListItemId, getListTableConfig, getRepeatItemFields } from './multi-page-repeat.js'
+import {
+  findIncompleteItemPage,
+  getListItemId,
+  getListTableConfig,
+  getRepeatItemFields,
+  getRepeatListHref
+} from './multi-page-repeat.js'
 import { NOT_PROVIDED, buildRepeatItemRow, getRepeatItemContext } from './repeat-item-rows.js'
 import { getNumberFieldInputs } from '../helpers/state/persist-formatting.js'
 
@@ -24,7 +30,7 @@ export function enableRepeatListTable(formRequest) {
     return
   }
 
-  const { getListSummaryViewModel } = page
+  const { getListSummaryViewModel, makeGetItemDeleteRouteHandler } = page
 
   page.listSummaryViewName = LIST_TABLE_VIEW
 
@@ -63,6 +69,17 @@ export function enableRepeatListTable(formRequest) {
     }
   }
 
+  page.makeGetItemDeleteRouteHandler = function () {
+    const handler = makeGetItemDeleteRouteHandler.call(this)
+    return (request, context, h) => {
+      // The engine renders this page itself, so its view model is changed on the way to the view.
+      const toolkit = Object.create(h)
+      toolkit.view = (viewName, viewModel, options) =>
+        h.view(viewName, { ...viewModel, ...getRemoveViewModel(this, request, context, viewModel) }, options)
+      return handler(request, context, toolkit)
+    }
+  }
+
   decoratedPages.add(page)
 }
 
@@ -84,6 +101,32 @@ function buildCell(fields, component, item) {
 }
 
 /**
- * @import { AnyFormRequest, FormContext, RepeatItemState } from '@defra/forms-engine-plugin/types'
+ * Names the item from the table's first column, as in "Remove East Farm Ltd?".
+ * @param {RepeatPageController} repeatPage
+ * @param {FormContextRequest} request
+ * @param {FormContext} context
+ * @param {{ sectionTitle?: string, itemTitle?: string }} viewModel - The engine's remove page view model
+ */
+function getRemoveViewModel(repeatPage, request, context, viewModel) {
+  const list = repeatPage.getListFromState(context.state)
+  const index = list.findIndex(({ itemId }) => itemId === repeatPage.getItemId(request))
+  const [{ component }] = /** @type {ListTableConfig} */ (getListTableConfig(repeatPage)).columns
+  // A Liquid placeholder, not the answer itself: Liquid escapes the answer when the page is rendered.
+  const itemName = `{{ ${component} | default: "${repeatPage.repeat.options.title} ${index + 1}" }}`
+  const itemContext = getRepeatItemContext(context, list[index])
+  return {
+    context: itemContext,
+    pageTitle: `Remove ${itemName}?`,
+    confirmation: {
+      html: evaluateTemplate(`${itemName} will be removed from your application and cannot be undone.`, itemContext)
+    },
+    buttonConfirm: { text: 'Remove and continue' },
+    itemTitle: viewModel.sectionTitle ? undefined : viewModel.itemTitle,
+    backLink: { text: 'Back', href: getRepeatListHref(repeatPage, request) }
+  }
+}
+
+/**
+ * @import { AnyFormRequest, FormContext, FormContextRequest, RepeatItemState } from '@defra/forms-engine-plugin/types'
  * @import { ListTableConfig } from './multi-page-repeat.js'
  */

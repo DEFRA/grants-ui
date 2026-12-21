@@ -11,9 +11,12 @@ page are saved into the same list item, so they appear, are changed and are remo
 2. Directly after it, add each item page with `controller: RepeatItemPageController` and `config.repeatPage` set to the
    repeat page's path. Item pages have no `repeat` block.
 
-The caption above the repeat page and each item page is the item title from `repeat.options.title` and the item's
-number, for example "Business 1". In a task list the section title comes first ("Your project: Business 1"); set
-`hideTitle: true` on the section to leave it out.
+Item page titles and questions can name the item from its own answers with `{{ }}`, for example
+`title: Water use by {{ businessName }}`. Answers are escaped.
+
+The caption above an item page is its section title. Without a section, it is the item title from
+`repeat.options.title` and the item's number, for example "Business 1". The repeat page keeps the engine's caption
+("Your project: Business 1" in a task list); set `hideTitle: true` on the section to leave the section title out.
 
 ```yaml
 pages:
@@ -32,7 +35,7 @@ pages:
         type: TextField
         # ...
 
-  - title: Business crops
+  - title: Water use by {{ businessName }}
     path: /business-crops
     controller: RepeatItemPageController
     config:
@@ -42,7 +45,7 @@ pages:
         type: CheckboxesField
         # ...
 
-  - title: Land this business will irrigate
+  - title: Land {{ businessName }} will irrigate
     path: /business-irrigated-land
     controller: RepeatItemPageController
     config:

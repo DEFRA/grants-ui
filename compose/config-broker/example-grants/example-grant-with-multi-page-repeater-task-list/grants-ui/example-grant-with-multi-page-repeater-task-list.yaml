@@ -93,7 +93,14 @@ pages:
     config:
       list:
         title: Other businesses you are sharing water with
-        intro: Add information about each business you are sharing water with. Each business needs to use the water for crop irrigation.
+        intro: |
+          <p class="govuk-body">Add the details of each business (up to a maximum of 4) that will use water from your project to irrigate crops.</p>
+          <p class="govuk-body">You'll need to provide:</p>
+          <ul class="govuk-list govuk-list--bullet">
+            <li>the business name and postcode</li>
+            <li>the crops they will irrigate</li>
+            <li>the area of land they will irrigate</li>
+          </ul>
         addText: Add a business
         emptyText: You have not added any businesses
         columns:
@@ -118,7 +125,7 @@ pages:
           classes: govuk-input--width-10
         shortDescription: Postcode
 
-  - title: Business crops
+  - title: Water use by {{ businessName }}
     path: /business-crops
     section: 1c427b36-ae9d-4528-a04b-d969752da9db
     controller: RepeatItemPageController
@@ -128,15 +135,15 @@ pages:
     components:
       - name: cropsIrrigated
         id: b5b6af6e-66fb-490f-9b2d-a78f37303d9c
-        title: What crops will this business irrigate with the water from this project?
-        hint: Select all that apply.
+        title: What type of crops will {{ businessName }} irrigate?
+        hint: Select all that apply
         type: CheckboxesField
         list: 8b5a4f3e-be98-4995-bde5-57dbe4402915
         options:
           required: true
         shortDescription: Crops to be irrigated
 
-  - title: Land this business will irrigate
+  - title: Land {{ businessName }} will irrigate
     path: /business-irrigated-land
     section: 1c427b36-ae9d-4528-a04b-d969752da9db
     controller: RepeatItemPageController

@@ -15,7 +15,9 @@ const render = createPageRenderer(import.meta.url, 'repeat-list-table.html', {
   sectionTitle: 'About your project',
   showTitle: true,
   listTable: {
-    intro: 'Add information about a business you are sharing water with.',
+    intro:
+      '<p class="govuk-body">Add information about a business you are sharing water with.</p>' +
+      '<ul class="govuk-list govuk-list--bullet"><li>the business name</li><li>its postcode</li></ul>',
     addText: 'Add a business',
     headings: ['Business name', 'Postcode'],
     rows: [
@@ -54,6 +56,13 @@ describe('repeat-list-table.html', () => {
     expect($('h1').nextAll('p.govuk-body').first().text()).toBe(
       'Add information about a business you are sharing water with.'
     )
+    expect(
+      $('h1')
+        .nextAll('ul.govuk-list--bullet')
+        .find('li')
+        .map((_, item) => $(item).text())
+        .get()
+    ).toEqual(['the business name', 'its postcode'])
     expect(
       $('form')
         .find('button, table')

@@ -13,6 +13,7 @@ import {
   detailsOnlyBusiness,
   landAnswers
 } from './multi-page-repeat.test-helpers.js'
+import { evaluateTemplate } from '@defra/forms-engine-plugin/engine/helpers.js'
 
 vi.unmock('@defra/forms-model')
 vi.mock('@defra/forms-engine-plugin/controllers/QuestionPageController.js', () =>
@@ -34,7 +35,7 @@ const columns = [
 ]
 const fullList = {
   title: 'Other businesses you are sharing water with',
-  intro: 'Add each business sharing water with {{ projectName }}.',
+  intro: '<p class="govuk-body">Add each business sharing water with {{ projectName }}.</p>',
   addText: 'Add a business',
   columns
 }
@@ -63,7 +64,7 @@ describe('list table for a single-page repeater', () => {
     expect(viewName).toBe('repeat-list-table')
     expect(viewModel.pageTitle).toBe('Other businesses you are sharing water with')
     expect(viewModel.listTable).toMatchObject({
-      intro: 'Add each business sharing water with Test project.',
+      intro: '<p class="govuk-body">Add each business sharing water with Test project.</p>',
       addText: 'Add a business',
       headings: ['Business name', 'Postcode']
     })
@@ -102,6 +103,18 @@ describe('list table for a single-page repeater', () => {
     expect(viewModel.listTable.addText).toBeUndefined()
     expect(viewModel.listTable.emptyText).toBe('You have not added any businesses')
     expect(viewModel.listTable.rows[0].actions.map(({ text }) => text)).toEqual(['Change', 'Remove'])
+  })
+
+  it('escapes an answer used in the intro, keeping the configured markup', async () => {
+    const journey = createRepeaterJourney(
+      LINEAR_EXAMPLE,
+      singlePage({ ...fullList, intro: '<p class="govuk-body">{{ otherBusinesses[0].businessName }}</p>' })
+    )
+    journey.setBusinesses([{ ...detailsOnlyBusiness(BUSINESS_1), businessName: '<b>East</b> Farm' }])
+
+    const { viewModel } = await journey.dispatch(LIST)
+
+    expect(viewModel.listTable.intro).toBe('<p class="govuk-body">&lt;b&gt;East&lt;/b&gt; Farm</p>')
   })
 
   it('returns to the list after an item is changed', async () => {
@@ -288,5 +301,58 @@ describe('list table for a multi-page repeater', () => {
 
     expect(land.location).toBe(LIST_FROM_CHECK_ANSWERS)
     expect((await journey.dispatch(land.location, continueFromList)).location).toBe('/grant/summary')
+  })
+})
+
+describe('remove page for a list shown as a table', () => {
+  const twoBusinesses = [
+    { ...completeBusiness(BUSINESS_1), businessName: 'East Farm Ltd' },
+    { ...completeBusiness(BUSINESS_2), businessName: '<b>West</b> & Sons' }
+  ]
+  const openRemovePage = async (journey, itemId) => journey.dispatch(`/grant/other-businesses/${itemId}/confirm-delete`)
+
+  it.each([
+    [LINEAR_EXAMPLE, undefined, 'Business 1'],
+    [TASK_LIST_EXAMPLE, 'Other businesses', undefined]
+  ])('names the item and returns to the list on %s', async (example, sectionTitle, itemTitle) => {
+    const journey = createRepeaterJourney(example)
+    journey.setBusinesses(twoBusinesses)
+
+    const { viewName, viewModel } = await openRemovePage(journey, BUSINESS_1)
+
+    expect(viewName).toBe('item-delete')
+    expect(evaluateTemplate(viewModel.pageTitle, viewModel.context)).toBe('Remove East Farm Ltd?')
+    expect(viewModel).toMatchObject({
+      sectionTitle,
+      itemTitle,
+      confirmation: { html: 'East Farm Ltd will be removed from your application and cannot be undone.' },
+      buttonConfirm: { text: 'Remove and continue' },
+      buttonCancel: { text: 'Cancel' },
+      backLink: { text: 'Back', href: LIST }
+    })
+  })
+
+  it('escapes the item name', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
+    journey.setBusinesses(twoBusinesses)
+
+    const { viewModel } = await openRemovePage(journey, BUSINESS_2)
+
+    expect(evaluateTemplate(viewModel.pageTitle, viewModel.context)).toBe('Remove &lt;b&gt;West&lt;/b&gt; &amp; Sons?')
+    expect(viewModel.confirmation.html).toMatch(/^&lt;b&gt;West&lt;\/b&gt; &amp; Sons will be removed/)
+  })
+
+  it('keeps the engine remove page for a repeat page without config.list', async () => {
+    const journey = createCardListJourney()
+    journey.setBusinesses(twoBusinesses)
+
+    const { viewModel } = await openRemovePage(journey, BUSINESS_1)
+
+    expect(viewModel).toMatchObject({
+      pageTitle: 'Are you sure you want to remove this business?',
+      itemTitle: 'Business 1',
+      buttonConfirm: { text: 'Remove' }
+    })
+    expect(viewModel.confirmation).toBeUndefined()
   })
 })

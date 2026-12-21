@@ -397,7 +397,12 @@ Add `config.list` to the repeat page. A repeat page without it keeps the standar
   config:
     list:
       title: Other businesses you are sharing water with
-      intro: Add information about each business you are sharing water with.
+      intro: |
+        <p class="govuk-body">Add the details of each business that will use water from your project.</p>
+        <ul class="govuk-list govuk-list--bullet">
+          <li>the business name</li>
+          <li>the business address</li>
+        </ul>
       addText: Add a business
       emptyText: You have not added any businesses
       columns:
@@ -411,12 +416,16 @@ Add `config.list` to the repeat page. A repeat page without it keeps the standar
 | ----------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `columns`   | Yes      | The table columns, in order. `component` is the name of a question on the repeat page or one of its item pages, or one part of a compound question such as `businessAddress__postcode` | The form fails to load              |
 | `title`     | No       | The page heading                                                                                                                                                                       | "You have added 2 businesses"       |
-| `intro`     | No       | One paragraph of plain text under the heading. It can use answers from the journey with `{{ }}`, as page titles do                                                                     | No paragraph                        |
+| `intro`     | No       | HTML under the heading, such as paragraphs and lists with GOV.UK classes. It can use answers from the journey with `{{ }}`, which are escaped                                          | No intro                            |
 | `addText`   | No       | The label of the add button, shown above the table                                                                                                                                     | "Add another"                       |
 | `emptyText` | No       | The message shown in place of the table when no item has been added                                                                                                                    | "You have not added any businesses" |
 
 Each row has a Change link and a Remove link. A question's answer is formatted as on Check answers. One part of a
 compound question is shown as the user entered it.
+
+Remove opens a confirmation page named after the item's answer in the first column, for example "Remove East Farm
+Ltd?", with "Remove and continue" and "Cancel". It returns to the list. Repeat pages without `config.list` keep the
+standard remove page.
 
 Unlike the standard list, the table can be empty. The repeat page opens on the list, not on the add form, and the only
 item can be removed. Continue on an empty list shows an error, and later pages send the user back to the list until it

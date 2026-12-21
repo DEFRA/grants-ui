@@ -19,9 +19,7 @@
       {% endif %}
       {% include "partials/heading.html" %}
 
-      {% if listTable.intro %}
-        <p class="govuk-body">{{ listTable.intro }}</p>
-      {% endif %}
+      {{ listTable.intro | safe }}
 
       {% set hasItems = listTable.rows | length %}
       <form method="post" action="#" novalidate>

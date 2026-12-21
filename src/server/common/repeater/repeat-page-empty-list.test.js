@@ -9,6 +9,7 @@ import {
   createRepeaterJourney,
   detailsOnlyBusiness
 } from './multi-page-repeat.test-helpers.js'
+import { evaluateTemplate } from '@defra/forms-engine-plugin/engine/helpers.js'
 
 vi.unmock('@defra/forms-model')
 vi.mock('@defra/forms-engine-plugin/controllers/QuestionPageController.js', () =>
@@ -66,10 +67,7 @@ describe.each([LINEAR_EXAMPLE, TASK_LIST_EXAMPLE])('a list shown as a table on %
 
     const confirm = await journey.dispatch(remove.href)
     expect(confirm.viewName).toBe('item-delete')
-    expect(confirm.viewModel).toMatchObject({
-      pageTitle: 'Are you sure you want to remove this business?',
-      itemTitle: 'Business 1'
-    })
+    expect(evaluateTemplate(confirm.viewModel.pageTitle, confirm.viewModel.context)).toBe('Remove East Farm Ltd?')
 
     const removed = await journey.dispatch(remove.href, post({ action: 'delete', confirm: true }))
     expect(removed.location).toBe(LIST)

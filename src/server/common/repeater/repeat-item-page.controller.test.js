@@ -14,6 +14,7 @@ import {
   loadExampleDefinition
 } from './multi-page-repeat.test-helpers.js'
 import { FormModel } from '@defra/forms-engine-plugin/engine/models/FormModel.js'
+import { evaluateTemplate } from '@defra/forms-engine-plugin/engine/helpers.js'
 import RepeatItemPageController from './repeat-item-page.controller.js'
 
 vi.unmock('@defra/forms-model')
@@ -113,15 +114,30 @@ describe('RepeatItemPageController with the forms engine', () => {
     expect(page.viewModel.backLink.href).toBe(`/grant/other-businesses/${BUSINESS_1}?returnUrl=%2Fgrant%2Fsummary`)
   })
 
-  it('keeps the item caption with the task section title in a task list', async () => {
+  it('uses the task section title alone as the caption in a task list', async () => {
     const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
 
     const page = await journey.dispatch(`/grant/business-crops/${BUSINESS_1}`)
 
-    expect(page.viewModel.sectionTitle).toBe('Other businesses: Business 1')
+    expect(page.viewModel.sectionTitle).toBe('Other businesses')
     expect(page.viewModel.backLink.href).toBe(`/grant/other-businesses/${BUSINESS_1}`)
   })
+
+  it.each([LINEAR_EXAMPLE, TASK_LIST_EXAMPLE])(
+    'names the item being changed in the page title on %s',
+    async (example) => {
+      const journey = createRepeaterJourney(example)
+      journey.setBusinesses([
+        detailsOnlyBusiness(BUSINESS_1),
+        { ...detailsOnlyBusiness(BUSINESS_2), businessName: 'West Farm Ltd' }
+      ])
+
+      const { viewModel } = await journey.dispatch(`/grant/business-crops/${BUSINESS_2}`)
+
+      expect(evaluateTemplate(viewModel.pageTitle, viewModel.context)).toBe('Water use by West Farm Ltd')
+    }
+  )
 
   it('raises no error outside the request when a later page stops the model being built', async () => {
     const uncaughtException = vi.fn()

@@ -11,6 +11,7 @@ import {
   getRepeatListHref,
   proceedToItemOrList
 } from './multi-page-repeat.js'
+import { getRepeatItemContext } from './repeat-item-rows.js'
 
 /**
  * Asks further questions for an item in a RepeatPageController list and saves
@@ -103,10 +104,12 @@ export default class RepeatItemPageController extends QuestionPageController {
     const viewModel = super.getViewModel(request, context, translator)
     const list = this.repeatPage.getListFromState(context.state)
     const itemId = this.getItemId(request)
-    const itemCaption = `${this.repeat.options.title} ${list.findIndex((item) => item.itemId === itemId) + 1}`
+    const itemIndex = list.findIndex((item) => item.itemId === itemId)
     const itemViewModel = {
       ...viewModel,
-      sectionTitle: viewModel.sectionTitle ? `${viewModel.sectionTitle}: ${itemCaption}` : itemCaption
+      // Titles and questions can name the item from its answers
+      context: getRepeatItemContext(context, list[itemIndex] ?? {}),
+      sectionTitle: viewModel.sectionTitle || `${this.repeat.options.title} ${itemIndex + 1}`
     }
 
     return this.pageDef.section && getTaskListPath(this.model)
