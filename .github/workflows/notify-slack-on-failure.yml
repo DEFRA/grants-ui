@@ -4,6 +4,7 @@ name: Notify Slack on Workflow Failure
 # finishes with a failure. It runs after the watched workflow completes, so it
 # also catches failures that happen outside a step (runner errors, failed job
 # dependencies, reusable workflows, release PR creation on merge).
+# Land Grants Contract Check alerts only for scheduled runs.
 #
 # It also alerts when the SonarCloud quality gate fails on main. The scan step
 # passes as soon as the analysis is uploaded, and SonarCloud reports the gate
@@ -49,7 +50,7 @@ jobs:
     name: Post failure to Slack
     if: >-
       github.event_name == 'workflow_dispatch'
-      || (github.event_name == 'workflow_run' && contains(fromJSON('["failure", "timed_out"]'), github.event.workflow_run.conclusion))
+      || (github.event_name == 'workflow_run' && contains(fromJSON('["failure", "timed_out"]'), github.event.workflow_run.conclusion) && (github.event.workflow.name != 'Land Grants Contract Check' || github.event.workflow_run.event == 'schedule'))
       || (github.event_name == 'check_run' && github.event.check_run.conclusion == 'failure' && github.event.check_run.app.slug == 'sonarqubecloud' && github.event.check_run.check_suite.head_branch == github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 5

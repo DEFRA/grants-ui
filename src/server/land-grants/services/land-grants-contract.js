@@ -25,7 +25,7 @@ export const CONTRACT_VALIDATION_MODES = Object.freeze({
 const REQUEST_OPTIONS = { abortEarly: false }
 
 /** @type {import('joi').ValidationOptions} */
-const RESPONSE_OPTIONS = { abortEarly: false, allowUnknown: true }
+const RESPONSE_OPTIONS = { abortEarly: false, allowUnknown: true, convert: false }
 
 /**
  * Published path templates (e.g. `/api/v1/parcel-tiles/{z}/{x}/{y}`) split into

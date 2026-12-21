@@ -24,6 +24,13 @@ const validParcelsResponse = {
   parcels: [{ parcelId: '9238', sheetId: 'SX0679', size: { unit: 'ha', value: 1.5 } }]
 }
 
+const validationResponse = {
+  id: 1,
+  message: 'Validation complete',
+  valid: false,
+  actions: [{ actionCode: 'CMOR1', version: '1.0.0', sheetId: 'SD6843', parcelId: '7039', hasPassed: false, rules: [] }]
+}
+
 describe('land-grants-contract', () => {
   beforeEach(() => {
     config.get.mockReturnValue('log')
@@ -100,6 +107,22 @@ describe('land-grants-contract', () => {
   describe('validateLandGrantsResponse', () => {
     it('accepts a valid response', () => {
       expect(validateLandGrantsResponse('/api/v2/parcels', 200, validParcelsResponse).errors).toEqual([])
+    })
+
+    it('rejects a string boolean in an application validation response', () => {
+      const endpoint = '/api/v2/application/validate'
+      expect(validateLandGrantsResponse(endpoint, 200, validationResponse).errors).toEqual([])
+
+      const response = { ...validationResponse, actions: [{ ...validationResponse.actions[0], hasPassed: 'false' }] }
+      expect(validateLandGrantsResponse(endpoint, 200, response).errors).toEqual([expect.stringContaining('hasPassed')])
+      checkLandGrantsResponse(endpoint, 200, response)
+      expect(log).toHaveBeenCalledWith(
+        LogCodes.LAND_GRANTS.CONTRACT_MISMATCH,
+        expect.objectContaining({ direction: 'response', errors: [expect.stringContaining('hasPassed')] })
+      )
+
+      config.get.mockReturnValue('strict')
+      expect(() => checkLandGrantsResponse(endpoint, 200, response)).toThrow(LandGrantsContractError)
     })
 
     it('allows extra fields', () => {

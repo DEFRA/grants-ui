@@ -10,7 +10,7 @@ name: Land Grants Contract Check
 #
 # Runs:
 #   - nightly; failures alert #grants-ui-support (notify-slack-on-failure.yml)
-#   - on demand from the Actions tab, on any branch and schema version
+#   - on demand from the Actions tab, on any branch
 #   - on pull requests
 #
 # Locally: `npm run test:contract:latest` (or `npm run test:contract -- <version>`).
@@ -20,12 +20,6 @@ on:
     # 06:00 UTC every day
     - cron: '0 6 * * *'
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Schema version or dist-tag to check against'
-        required: true
-        default: 'latest'
-        type: string
   pull_request:
     types:
       - opened
@@ -57,6 +51,4 @@ jobs:
         run: npm ci
 
       - name: Run contract tests
-        env:
-          SCHEMA_VERSION: ${{ inputs.version || 'latest' }}
-        run: ./tools/check-land-grants-contract.sh "$SCHEMA_VERSION"
+        run: ./tools/check-land-grants-contract.sh latest

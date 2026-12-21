@@ -118,7 +118,7 @@ npm run test:contract:latest        # latest published version
 npm run test:contract -- 1.2.0      # any version or dist-tag
 ```
 
-The **Land Grants Contract Check** workflow runs them against the latest published version on every PR and every night, alerting `#grants-ui-support` on failure. You can also run it from the Actions tab on any branch and version. When it fails, either Grants UI or its mocks need updating for the upstream change, or the change needs raising with the Land Grants API team. Bump the pinned version once Grants UI is compatible.
+The **Land Grants Contract Check** workflow runs them against the latest published version on every PR, every night, and on demand from the Actions tab on any branch. Only failures or timeouts of scheduled runs alert `#grants-ui-support`; PR and manually triggered runs do not. When it fails, either Grants UI or its mocks need updating for the upstream change, or the change needs raising with the Land Grants API team. Bump the pinned version once Grants UI is compatible.
 
 **At run time**, `src/server/land-grants/services/land-grants-contract.js` checks every Land Grants API request and JSON response. `LAND_GRANTS_CONTRACT_VALIDATION` controls what happens on a mismatch:
 
