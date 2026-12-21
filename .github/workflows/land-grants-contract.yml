@@ -11,7 +11,7 @@ name: Land Grants Contract Check
 # Runs:
 #   - nightly; failures alert #grants-ui-support (notify-slack-on-failure.yml)
 #   - on demand from the Actions tab, on any branch and schema version
-#   - on pull requests labelled `land-grants-contract-latest`
+#   - on pull requests
 #
 # Locally: `npm run test:contract:latest` (or `npm run test:contract -- <version>`).
 
@@ -27,13 +27,11 @@ on:
         default: 'latest'
         type: string
   pull_request:
-    branches:
-      - main
     types:
       - opened
       - reopened
       - synchronize
-      - labeled
+      - ready_for_review
 
 permissions:
   contents: read
@@ -41,9 +39,6 @@ permissions:
 jobs:
   check:
     name: Check against latest Land Grants API contract
-    if: >-
-      github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'land-grants-contract-latest')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
