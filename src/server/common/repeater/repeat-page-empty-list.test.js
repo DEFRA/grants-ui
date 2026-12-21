@@ -1,8 +1,8 @@
 // @vitest-environment node
 // Imported first: it loads the engine before the controllers that extend it.
 import {
-  LINEAR_EXAMPLE,
-  TASK_LIST_EXAMPLE,
+  LINEAR_JOURNEY,
+  TASK_LIST_JOURNEY,
   BUSINESS_1,
   completeBusiness,
   createCardListJourney,
@@ -27,7 +27,7 @@ const withEmptyText = (emptyText) => (definition) => {
   definition.pages.find(({ path }) => path === '/other-businesses').config.list.emptyText = emptyText
 }
 
-describe.each([LINEAR_EXAMPLE, TASK_LIST_EXAMPLE])('a list shown as a table on %s', (example) => {
+describe.each([LINEAR_JOURNEY, TASK_LIST_JOURNEY])('a list shown as a table on %s', (example) => {
   it('opens on the empty list, with its message, instead of the add form', async () => {
     const journey = createRepeaterJourney(example)
 
@@ -88,7 +88,7 @@ describe.each([LINEAR_EXAMPLE, TASK_LIST_EXAMPLE])('a list shown as a table on %
 
 describe('a list shown as a table', () => {
   it('uses the empty message the grant configures', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, withEmptyText('There are no businesses added'))
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, withEmptyText('There are no businesses added'))
 
     const list = await journey.dispatch(LIST)
 
@@ -96,7 +96,7 @@ describe('a list shown as a table', () => {
   })
 
   it('sends Check answers back to the list once it has been emptied', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
     journey.setBusinesses([])
 
     const checkAnswers = await journey.dispatch('/grant/summary')

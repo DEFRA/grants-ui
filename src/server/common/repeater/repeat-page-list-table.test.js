@@ -1,8 +1,8 @@
 // @vitest-environment node
 // Imported first: it loads the engine before the controllers that extend it.
 import {
-  LINEAR_EXAMPLE,
-  TASK_LIST_EXAMPLE,
+  LINEAR_JOURNEY,
+  TASK_LIST_JOURNEY,
   BUSINESS_1,
   BUSINESS_2,
   completeBusiness,
@@ -54,7 +54,7 @@ const cellTexts = (viewModel) => viewModel.listTable.rows.map(({ cells }) => cel
 
 describe('list table for a single-page repeater', () => {
   it('shows the configured heading, intro, add label, columns and a row for each item', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, singlePage(fullList))
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, singlePage(fullList))
     journey.setBusinesses([
       detailsOnlyBusiness(BUSINESS_1),
       { ...detailsOnlyBusiness(BUSINESS_2), businessName: 'West Farm Ltd', businessPostcode: 'WF1 2BB' }
@@ -96,7 +96,7 @@ describe('list table for a single-page repeater', () => {
   })
 
   it('keeps the standard heading and add label, and offers Remove for the only item', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, singlePage({ columns }))
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, singlePage({ columns }))
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
 
     const { viewModel } = await journey.dispatch(LIST)
@@ -111,7 +111,7 @@ describe('list table for a single-page repeater', () => {
 
   it('escapes an answer used in the intro, keeping the configured markup', async () => {
     const journey = createRepeaterJourney(
-      LINEAR_EXAMPLE,
+      LINEAR_JOURNEY,
       singlePage({ ...fullList, intro: '<p class="govuk-body">{{ otherBusinesses[0].businessName }}</p>' })
     )
     journey.setBusinesses([{ ...detailsOnlyBusiness(BUSINESS_1), businessName: '<b>East</b> Farm' }])
@@ -122,7 +122,7 @@ describe('list table for a single-page repeater', () => {
   })
 
   it('returns to the list after an item is changed', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, singlePage(fullList))
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, singlePage(fullList))
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
     const list = await journey.dispatch(LIST)
 
@@ -136,7 +136,7 @@ describe('list table for a single-page repeater', () => {
   })
 
   it('shows the limit error on the table when adding past the maximum', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, singlePage(fullList))
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, singlePage(fullList))
     journey.setBusinesses([1, 2, 3, 4].map((number) => detailsOnlyBusiness(`${number}${BUSINESS_1.slice(1)}`)))
 
     const result = await journey.dispatch(LIST, post({ action: 'add-another' }))
@@ -148,7 +148,7 @@ describe('list table for a single-page repeater', () => {
 
   it('shows one part of a compound question as saved, and Not provided when it is blank', async () => {
     const postcodeColumn = { title: 'Site postcode', component: 'siteAddress__postcode' }
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, (definition) => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, (definition) => {
       singlePage({ columns: [...columns, postcodeColumn] })(definition)
       definition.pages
         .find(({ path }) => path === '/other-businesses')
@@ -218,7 +218,7 @@ describe('list table for a single-page repeater', () => {
 })
 
 describe('list table for a multi-page repeater', () => {
-  it.each([LINEAR_EXAMPLE, TASK_LIST_EXAMPLE])('shows the table on %s', async (example) => {
+  it.each([LINEAR_JOURNEY, TASK_LIST_JOURNEY])('shows the table on %s', async (example) => {
     const journey = createRepeaterJourney(example)
     journey.setBusinesses([completeBusiness(BUSINESS_1)])
 
@@ -232,7 +232,7 @@ describe('list table for a multi-page repeater', () => {
 
   it('shows an answer from an item page, formatted as on Check answers', async () => {
     const landColumn = { title: 'Land to be irrigated', component: 'irrigatedArea' }
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, withList({ columns: [...columns, landColumn] }))
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, withList({ columns: [...columns, landColumn] }))
     journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), irrigatedArea: 2000 }])
 
     const { viewModel } = await journey.dispatch(LIST)
@@ -241,7 +241,7 @@ describe('list table for a multi-page repeater', () => {
   })
 
   it('walks every step in order when an item is changed, then returns to the list', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
     journey.setBusinesses([completeBusiness(BUSINESS_1)])
     const list = await journey.dispatch(LIST)
     expect(list.viewModel.backLink).toEqual({ href: '/grant/tasks', text: 'Back to task list' })
@@ -264,7 +264,7 @@ describe('list table for a multi-page repeater', () => {
   })
 
   it('links Back on a step to the previous step while an item is being changed', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
     journey.setBusinesses([completeBusiness(BUSINESS_1)])
     const fromList = '?returnUrl=%2Fgrant%2Fother-businesses%2Fsummary'
 
@@ -277,7 +277,7 @@ describe('list table for a multi-page repeater', () => {
   })
 
   it('tags an unfinished item in its row and stops Continue with a link to that row', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
     journey.setBusinesses([completeBusiness(BUSINESS_1), detailsOnlyBusiness(BUSINESS_2)])
 
     const list = await journey.dispatch(LIST)
@@ -295,7 +295,7 @@ describe('list table for a multi-page repeater', () => {
   })
 
   it('offers to complete or remove the only item when it stops Continue', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
 
     const blocked = await journey.dispatch(LIST, continueFromList)
@@ -305,7 +305,7 @@ describe('list table for a multi-page repeater', () => {
     ])
   })
 
-  it.each([LINEAR_EXAMPLE, TASK_LIST_EXAMPLE])('links Back on a new item to the list on %s', async (example) => {
+  it.each([LINEAR_JOURNEY, TASK_LIST_JOURNEY])('links Back on a new item to the list on %s', async (example) => {
     const journey = createRepeaterJourney(example)
     const added = await journey.dispatch(LIST, post({ action: 'add-another' }))
 
@@ -315,7 +315,7 @@ describe('list table for a multi-page repeater', () => {
   })
 
   it('returns to Check answers through the list after an item is changed', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, withList(fullList))
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, withList(fullList))
     journey.setBusinesses([completeBusiness(BUSINESS_1)])
     const list = await journey.dispatch(LIST_FROM_CHECK_ANSWERS)
 
@@ -336,8 +336,8 @@ describe('remove page for a list shown as a table', () => {
   const openRemovePage = async (journey, itemId) => journey.dispatch(`/grant/other-businesses/${itemId}/confirm-delete`)
 
   it.each([
-    [LINEAR_EXAMPLE, undefined, 'Business 1'],
-    [TASK_LIST_EXAMPLE, 'Other businesses', undefined]
+    [LINEAR_JOURNEY, undefined, 'Business 1'],
+    [TASK_LIST_JOURNEY, 'Other businesses', undefined]
   ])('names the item and returns to the list on %s', async (example, sectionTitle, itemTitle) => {
     const journey = createRepeaterJourney(example)
     journey.setBusinesses(twoBusinesses)
@@ -357,7 +357,7 @@ describe('remove page for a list shown as a table', () => {
   })
 
   it('escapes the item name', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
     journey.setBusinesses(twoBusinesses)
 
     const { viewModel } = await openRemovePage(journey, BUSINESS_2)
@@ -367,7 +367,7 @@ describe('remove page for a list shown as a table', () => {
   })
 
   it('names an item with no answer in the first column after its item title, which can hold quotes', async () => {
-    const journey = createRepeaterJourney(LINEAR_EXAMPLE, (definition) => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, (definition) => {
       definition.pages.find(({ path }) => path === '/other-businesses').repeat.options.title = '"Shared" business'
     })
     journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), businessName: '' }, completeBusiness(BUSINESS_2)])

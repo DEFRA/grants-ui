@@ -54,6 +54,7 @@ pages:
         type: Html
         content: |
           <p class="govuk-body">This example grant asks about each business you are sharing water with over three pages, within a task list.</p>
+          <p class="govuk-body">The <code>/other-businesses</code> page uses <code>RepeatPageController</code>: it owns the list of businesses, its limits, the list of added businesses and removing a business. The <code>/business-crops</code> and <code>/business-irrigated-land</code> pages use <code>RepeatItemPageController</code> with <code>config.repeatPage: /other-businesses</code>, so their answers are saved into the same business.</p>
           <p class="govuk-body">The Business details task is complete when every business has answers on all of its pages.</p>
           <p class="govuk-body">The list of added businesses is shown as a table, using <code>config.list</code> on the <code>/other-businesses</code> page.</p>
 
@@ -125,6 +126,7 @@ pages:
           classes: govuk-input--width-10
         shortDescription: Postcode
 
+  # Item pages: answers are saved into the business being added or changed.
   - title: Water use by {{ businessName }}
     path: /business-crops
     section: 1c427b36-ae9d-4528-a04b-d969752da9db

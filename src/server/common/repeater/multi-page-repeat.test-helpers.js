@@ -13,8 +13,9 @@ import TaskPageController from '~/src/server/task-list/task-page.controller.js'
 import { enableRepeatPage } from './enable-repeat-page.js'
 import { persistFormatting } from '../helpers/state/persist-formatting.js'
 
-export const LINEAR_EXAMPLE = 'example-grant-with-multi-page-repeater'
-export const TASK_LIST_EXAMPLE = 'example-grant-with-multi-page-repeater-task-list'
+const EXAMPLE = 'example-grant-with-multi-page-repeater-task-list'
+export const TASK_LIST_JOURNEY = 'a task list'
+export const LINEAR_JOURNEY = 'a linear journey'
 
 export const BUSINESS_1 = '11111111-1111-4111-8111-111111111111'
 export const BUSINESS_2 = '22222222-2222-4222-8222-222222222222'
@@ -30,7 +31,7 @@ export const completeBusiness = (itemId) => ({
   irrigatedArea: 100.5
 })
 
-/** The examples ask only required questions; adds an optional one to the last item page. */
+/** The example asks only required questions; adds an optional one to the last item page. */
 export const addOptionalNotes = (definition) => {
   definition.pages
     .find(({ path }) => path === '/business-irrigated-land')
@@ -52,13 +53,25 @@ const CONTROLLERS = {
 const ENGINE_CONTROLLERS = new Set(['StartPageController', 'RepeatPageController'])
 
 /**
- * Loads an example grant definition the way the forms service does.
- * @param {string} name
+ * Loads the example grant's definition the way the forms service does. The
+ * example is a task list; a linear journey is the same pages without it.
+ * @param {string} journey - TASK_LIST_JOURNEY or LINEAR_JOURNEY
  * @param {(definition: any) => void} [change] - Applied before page config is hoisted
  */
-export function loadExampleDefinition(name, change = () => {}) {
-  const path = `compose/config-broker/example-grants/${name}/grants-ui/${name}.yaml`
+export function loadExampleDefinition(journey, change = () => {}) {
+  const path = `compose/config-broker/example-grants/${EXAMPLE}/grants-ui/${EXAMPLE}.yaml`
   const definition = parse(readFileSync(path, 'utf8'))
+  if (journey === LINEAR_JOURNEY) {
+    delete definition.metadata.tasklist
+    definition.sections = []
+    definition.pages = definition.pages.filter(({ controller }) => controller !== 'TaskListPageController')
+    for (const page of definition.pages) {
+      delete page.section
+      if (page.controller === 'TaskPageController') {
+        delete page.controller
+      }
+    }
+  }
   change(definition)
   hoistPageConfig(definition)
   validateMultiPageRepeaters(definition)
@@ -67,13 +80,13 @@ export function loadExampleDefinition(name, change = () => {}) {
 }
 
 /**
- * Runs an example grant through the installed forms engine with the repeat page
- * additions the request pipeline applies, in the same order.
- * @param {string} name
+ * Runs the example grant through the installed forms engine with the repeat
+ * page additions the request pipeline applies.
+ * @param {string} journey - TASK_LIST_JOURNEY or LINEAR_JOURNEY
  * @param {(definition: any) => void} [change]
  */
-export function createRepeaterJourney(name, change) {
-  const definition = loadExampleDefinition(name, change)
+export function createRepeaterJourney(journey, change) {
+  const definition = loadExampleDefinition(journey, change)
   // Pages after Check answers need services these journeys do not use.
   for (const page of definition.pages) {
     if (!(page.controller in CONTROLLERS) && !ENGINE_CONTROLLERS.has(page.controller)) {
@@ -151,12 +164,12 @@ export function createRepeaterJourney(name, change) {
 }
 
 /**
- * The examples show their list of added items as a table. This runs the linear
- * example without it, which leaves the standard list of cards.
+ * The example shows its list of added items as a table. This runs it as a
+ * linear journey without the table, which leaves the standard list of cards.
  * @param {(definition: any) => void} [change]
  */
 export function createCardListJourney(change = () => {}) {
-  return createRepeaterJourney(LINEAR_EXAMPLE, (definition) => {
+  return createRepeaterJourney(LINEAR_JOURNEY, (definition) => {
     delete definition.pages.find(({ path }) => path === '/other-businesses').config
     change(definition)
   })

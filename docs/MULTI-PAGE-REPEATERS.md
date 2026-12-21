@@ -119,10 +119,9 @@ per answer, so three things differ from the card list:
 - Back on an item page goes to the item's previous page. Back on the first page returns to the list.
 - An item with an unfinished page shows the **Incomplete** tag in its row.
 
-## Examples
+## Example
 
-Both examples ask about each business the applicant is sharing water with, and show the list as a table. Remove
-`config.list` from the repeat page to see the card list.
-
-- [Example grant with multi-page repeater](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater/grants-ui/example-grant-with-multi-page-repeater.yaml)
-- [Example grant with multi-page repeater in a task list](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater-task-list/grants-ui/example-grant-with-multi-page-repeater-task-list.yaml)
+The
+[Example grant with multi-page repeater in a task list](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater-task-list/grants-ui/example-grant-with-multi-page-repeater-task-list.yaml)
+asks about each business the applicant is sharing water with, and shows the list as a table. Remove `config.list` from
+the repeat page to see the card list.

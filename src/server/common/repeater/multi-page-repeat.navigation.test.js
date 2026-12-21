@@ -1,8 +1,8 @@
 // @vitest-environment node
 // Imported first: it loads the engine before the controllers that extend it.
 import {
-  LINEAR_EXAMPLE,
-  TASK_LIST_EXAMPLE,
+  LINEAR_JOURNEY,
+  TASK_LIST_JOURNEY,
   BUSINESS_1,
   BUSINESS_2,
   completeBusiness,
@@ -347,8 +347,8 @@ describe('multi-page repeater navigation with the forms engine', () => {
 
 describe.each([
   ['the card list', () => createCardListJourney(withMinimum(2))],
-  ['the table', () => createRepeaterJourney(LINEAR_EXAMPLE, withMinimum(2))],
-  ['a task list', () => createRepeaterJourney(TASK_LIST_EXAMPLE, withMinimum(2))]
+  ['the table', () => createRepeaterJourney(LINEAR_JOURNEY, withMinimum(2))],
+  ['a task list', () => createRepeaterJourney(TASK_LIST_JOURNEY, withMinimum(2))]
 ])('multi-page repeater needing at least 2 items, on %s', (_label, createJourney) => {
   it('finishes the first item while the list is still too short', async () => {
     const journey = createJourney()
@@ -383,7 +383,7 @@ describe('multi-page repeater in a task list with the forms engine', () => {
     )
 
   it('keeps the task open while an item is unfinished, and lists no task for the item pages', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
 
     const details = await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}`, post(detailsAnswers))
 
@@ -397,7 +397,7 @@ describe('multi-page repeater in a task list with the forms engine', () => {
   })
 
   it('completes the task once every step of every item is answered, and returns to the task list', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
 
     const crops = await journey.dispatch(`/grant/business-crops/${BUSINESS_1}`, post(cropsAnswers))
@@ -412,7 +412,7 @@ describe('multi-page repeater in a task list with the forms engine', () => {
   })
 
   it('keeps the task open until the list has its minimum number of items', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE, withMinimum(2))
+    const journey = createRepeaterJourney(TASK_LIST_JOURNEY, withMinimum(2))
     journey.setBusinesses([completeBusiness(BUSINESS_1)])
 
     await journey.dispatch(LIST, continueFromList)
@@ -423,7 +423,7 @@ describe('multi-page repeater in a task list with the forms engine', () => {
   })
 
   it('keeps the answers from later steps when the first step is changed from the list', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
     journey.setBusinesses([completeBusiness(BUSINESS_1)])
 
     const saved = await journey.dispatch(

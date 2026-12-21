@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Imported first: it loads the engine before the controllers that extend it.
 import {
-  LINEAR_EXAMPLE,
+  LINEAR_JOURNEY,
   BUSINESS_1,
   completeBusiness,
   createCardListJourney,
@@ -104,7 +104,7 @@ describe('getRepeatListHref', () => {
 
 describe('mergeRepeatItemPageDefs', () => {
   it('moves item page questions onto their repeat page for print', () => {
-    const definition = loadExampleDefinition(LINEAR_EXAMPLE)
+    const definition = loadExampleDefinition(LINEAR_JOURNEY)
 
     const merged = mergeRepeatItemPageDefs(definition)
 
@@ -126,7 +126,7 @@ describe('mergeRepeatItemPageDefs', () => {
   })
 
   it('prints the answers from every step under each item', () => {
-    const definition = loadExampleDefinition(LINEAR_EXAMPLE)
+    const definition = loadExampleDefinition(LINEAR_JOURNEY)
     const state = { projectName: 'Test project', otherBusinesses: [completeBusiness(BUSINESS_1)] }
 
     const viewModel = buildPrintViewModel({

@@ -1,8 +1,8 @@
 // @vitest-environment node
 // Imported first: it loads the engine before the controllers that extend it.
 import {
-  LINEAR_EXAMPLE,
-  TASK_LIST_EXAMPLE,
+  LINEAR_JOURNEY,
+  TASK_LIST_JOURNEY,
   BUSINESS_1,
   BUSINESS_2,
   addOptionalNotes,
@@ -112,7 +112,7 @@ describe('RepeatItemPageController with the forms engine', () => {
   })
 
   it('uses the task section title alone as the caption in a task list', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE)
+    const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
 
     const page = await journey.dispatch(`/grant/business-crops/${BUSINESS_1}`)
@@ -121,7 +121,7 @@ describe('RepeatItemPageController with the forms engine', () => {
     expect(page.viewModel.backLink.href).toBe(`/grant/other-businesses/${BUSINESS_1}`)
   })
 
-  it.each([LINEAR_EXAMPLE, TASK_LIST_EXAMPLE])(
+  it.each([LINEAR_JOURNEY, TASK_LIST_JOURNEY])(
     'names the item being changed in the page title on %s',
     async (example) => {
       const journey = createRepeaterJourney(example)
