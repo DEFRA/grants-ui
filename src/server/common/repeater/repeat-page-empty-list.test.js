@@ -36,7 +36,7 @@ describe.each([LINEAR_JOURNEY, TASK_LIST_JOURNEY])('a list shown as a table on %
 
     expect(opened.location).toBe(LIST)
     expect(list.viewName).toBe('repeat-list-table')
-    expect(list.viewModel.listTable).toMatchObject({ emptyText: 'There is no businesses added.', rows: [] })
+    expect(list.viewModel.listTable).toMatchObject({ emptyText: 'You have not added any businesses', rows: [] })
   })
 
   it('asks for the minimum when Continue is pressed on the empty list', async () => {

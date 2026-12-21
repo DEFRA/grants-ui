@@ -37,6 +37,48 @@ const addFromList = post({ action: 'add-another' })
 const listRows = async (journey) => (await journey.dispatch(LIST)).viewModel.listTable.rows
 const postcodes = async (journey) => (await listRows(journey)).map(({ cells }) => cells[1].text)
 
+/** Adds a second multi-page repeater after the businesses one. */
+const withSecondRepeater = (definition) => {
+  const summaryIndex = definition.pages.findIndex(({ path }) => path === '/summary')
+  definition.pages.splice(
+    summaryIndex,
+    0,
+    {
+      title: 'Contractor details',
+      path: '/contractors',
+      controller: 'RepeatPageController',
+      id: 'c0a1b2c3-d4e5-4f60-8a71-b2c3d4e5f601',
+      repeat: { options: { name: 'contractors', title: 'Contractor' }, schema: { min: 1, max: 3 } },
+      config: { list: { columns: [{ title: 'Contractor name', component: 'contractorName' }] } },
+      components: [
+        {
+          name: 'contractorName',
+          id: 'c0a1b2c3-d4e5-4f60-8a71-b2c3d4e5f602',
+          title: 'Contractor name',
+          type: 'TextField',
+          options: { required: true }
+        }
+      ]
+    },
+    {
+      title: 'Contractor work',
+      path: '/contractor-work',
+      controller: 'RepeatItemPageController',
+      id: 'c0a1b2c3-d4e5-4f60-8a71-b2c3d4e5f603',
+      config: { repeatPage: '/contractors' },
+      components: [
+        {
+          name: 'contractorWork',
+          id: 'c0a1b2c3-d4e5-4f60-8a71-b2c3d4e5f604',
+          title: 'Contractor work',
+          type: 'TextField',
+          options: { required: true }
+        }
+      ]
+    }
+  )
+}
+
 const withMinimum = (min) => (definition) => {
   definition.pages.find(({ path }) => path === '/other-businesses').repeat.schema.min = min
 }
@@ -213,6 +255,19 @@ describe('saving an item and adding another', () => {
     expect(saved.location).toBe(LIST)
   })
 
+  it('offers only Save and continue when an item is changed in a form with two multi-page repeaters', async () => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, withSecondRepeater)
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+    const lastStep = await reachLastStep(journey, BUSINESS_1)
+
+    const page = await journey.dispatch(lastStep)
+    const saved = await journey.dispatch(lastStep, post(andAddAnother))
+
+    expect(page.viewModel.addAnother).toBeUndefined()
+    expect(saved.location).toBe(LIST)
+    expect(journey.state().otherBusinesses).toEqual([completeBusiness(BUSINESS_1)])
+  })
+
   it('reads Continue on the steps before the last, unless the page sets its own label', async () => {
     const journey = createRepeaterJourney(LINEAR_JOURNEY, (definition) => {
       definition.metadata.options = { submitButtonText: 'Save and continue' }
@@ -251,15 +306,53 @@ describe('changing an item of a multi-page repeater', () => {
     const crops = await journey.dispatch(details.location, post(cropsAnswers))
     expect(crops.location).toBe(`/grant/business-irrigated-land/${BUSINESS_1}${FROM_LIST}`)
 
-    expect(await postcodes(journey)).toEqual(['LS8 1AA', 'LS8 1AA'])
     expect(journey.state().otherBusinesses).toEqual([completeBusiness(BUSINESS_1), completeBusiness(BUSINESS_2)])
 
     const land = await journey.dispatch(crops.location, post(landAnswers))
     expect(land.location).toBe(LIST)
+    expect(await postcodes(journey)).toEqual(['WF1 2BB', 'LS8 1AA'])
     expect(journey.state().otherBusinesses).toEqual([
       { ...completeBusiness(BUSINESS_1), businessPostcode: 'WF1 2BB' },
       completeBusiness(BUSINESS_2)
     ])
+  })
+
+  it('opens an item again with its saved answers after a change is abandoned at the list', async () => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
+    journey.setBusinesses([completeBusiness(BUSINESS_1), completeBusiness(BUSINESS_2)])
+    const [{ actions }] = await listRows(journey)
+    await journey.dispatch(actions[0].href, post({ ...detailsAnswers, businessName: 'West Farm Ltd' }))
+
+    expect((await listRows(journey))[0].cells[0].text).toBe('East Farm Ltd')
+    const details = await journey.dispatch(actions[0].href)
+    const crops = await journey.dispatch(`/grant/business-crops/${BUSINESS_1}${FROM_LIST}`)
+
+    expect(details.viewModel.context.payload).toMatchObject({ businessName: 'East Farm Ltd' })
+    expect(crops.viewModel.context.state.otherBusinesses[0]).toEqual(completeBusiness(BUSINESS_1))
+  })
+
+  it('shows the item as saved on its remove page while a change is held', async () => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
+    journey.setBusinesses([completeBusiness(BUSINESS_1), completeBusiness(BUSINESS_2)])
+    const changed = { ...detailsAnswers, businessName: 'West Farm Ltd' }
+    await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}`, post(changed))
+
+    const remove = await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}/confirm-delete`)
+
+    expect(remove.viewModel.context.state.otherBusinesses[0]).toEqual(completeBusiness(BUSINESS_1))
+  })
+
+  it('does not open a removed item again from a change held for it', async () => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
+    journey.setBusinesses([completeBusiness(BUSINESS_1), completeBusiness(BUSINESS_2)])
+    await journey.dispatch(`/grant/other-businesses/${BUSINESS_2}`, post(detailsAnswers))
+
+    await journey.dispatch(
+      `/grant/other-businesses/${BUSINESS_2}/confirm-delete`,
+      post({ action: 'delete', confirm: true })
+    )
+
+    expect((await journey.dispatch(`/grant/business-crops/${BUSINESS_2}`)).location).toBe(LIST)
   })
 
   it('links Back on a step to the previous step, and on the first step to the list', async () => {

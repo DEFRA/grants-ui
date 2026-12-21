@@ -4,7 +4,8 @@ import { getNumberFieldInputs } from '../helpers/state/persist-formatting.js'
 /**
  * An item of a multi-page repeater is saved to the application by its last
  * step. Until then its answers are held in the session, and laid over the saved
- * list for requests to that item's steps only.
+ * list for requests to that item's steps only. Showing the list or removing an
+ * item discards it, so an item that is opened again starts from its saved answers.
  */
 
 /**

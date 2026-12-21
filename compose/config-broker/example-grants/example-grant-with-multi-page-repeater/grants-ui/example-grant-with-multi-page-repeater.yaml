@@ -122,7 +122,7 @@ pages:
             <li>the area of land they will irrigate</li>
           </ul>
         addText: Add a business
-        emptyText: There is no businesses added.
+        emptyText: You have not added any businesses
         maxText: You have added the maximum number of businesses
         rangeFromState:
           name: numberOfBusinesses

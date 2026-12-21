@@ -1,6 +1,6 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
-import { CONTINUE_ACTION, getListTableConfig } from './multi-page-repeat.js'
+import { CONTINUE_ACTION, ITEM_DELETE_PATH, getListTableConfig } from './multi-page-repeat.js'
 import { getListLimits } from './repeat-list-limits.js'
 
 const ADD_ACTION = 'add-another'
@@ -43,7 +43,7 @@ function offerRemoveForOnlyItem(page) {
     if (list.length === 1 && actions.length) {
       actions.push({
         ...actions[0],
-        href: redirectPath(`${this.href}/${list[0].itemId}/confirm-delete`, { returnUrl: request.query.returnUrl }),
+        href: redirectPath(`${this.href}/${list[0].itemId}${ITEM_DELETE_PATH}`, { returnUrl: request.query.returnUrl }),
         text: 'Remove'
       })
     }

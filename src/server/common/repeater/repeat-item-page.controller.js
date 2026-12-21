@@ -4,6 +4,7 @@ import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engin
 import Joi from 'joi'
 import { applyTaskPageViewModel, getTaskListPath } from '~/src/server/task-list/task-list.helper.js'
 import {
+  ITEM_DELETE_PATH,
   enableItemPageAnswers,
   findIncompleteItemPage,
   getRepeatItemPageDefs,
@@ -70,10 +71,15 @@ export default class RepeatItemPageController extends QuestionPageController {
         enableItemPageAnswers(repeatPage)
         const page = getPage(this, request)
         const isItemStep = page === repeatPage || (isRepeatItemPage(page) && page.repeatPagePath === repeatPagePath)
-        const itemState = isItemStep ? withItemDraft(repeatPage, request, state) : state
+        // The remove page names the item as it is saved.
+        const isRemoving = request.path.endsWith(ITEM_DELETE_PATH)
+        const itemState = isItemStep && !isRemoving ? withItemDraft(repeatPage, request, state) : state
         const context = getFormContext.call(this, request, itemState, ...rest)
-        const savedList = repeatPage.getListFromState(state)
-        context.isNewRepeatItem = !repeatPage.getItemFromList(savedList, request.params.itemId)
+        // Each repeater wraps the ones before it, so only set the flag for this repeater's steps.
+        if (isItemStep) {
+          const savedList = repeatPage.getListFromState(state)
+          context.isNewRepeatItem = !repeatPage.getItemFromList(savedList, request.params.itemId)
+        }
         return context
       }
     }
@@ -129,8 +135,9 @@ export default class RepeatItemPageController extends QuestionPageController {
     if (!this.isLastItemPage) {
       return holdItemDraft(this.repeatPage, request, state)
     }
+    const saved = await super.setState(request, state)
     clearItemDraft(request)
-    return super.setState(request, state)
+    return saved
   }
 
   /**

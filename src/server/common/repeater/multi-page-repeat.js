@@ -1,6 +1,6 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
-import { holdItemDraft } from './repeat-item-draft.js'
+import { clearItemDraft, holdItemDraft } from './repeat-item-draft.js'
 
 /**
  * Multi-page repeaters: a RepeatPageController page owns the list and asks the
@@ -10,6 +10,8 @@ import { holdItemDraft } from './repeat-item-draft.js'
  */
 
 export const CONTINUE_ACTION = 'continue'
+// The end of the engine's route for removing an item. The engine exports no name for it.
+export const ITEM_DELETE_PATH = '/confirm-delete'
 const decoratedPages = new WeakSet()
 const pagesWithItemAnswers = new WeakSet()
 export const getListItemId = (index) => `item-${index + 1}`
@@ -204,7 +206,13 @@ export function enableMultiPageRepeat(formRequest) {
     return
   }
 
-  const { getViewModel, makePostRouteHandler, makePostListSummaryRouteHandler } = page
+  const {
+    getViewModel,
+    makePostRouteHandler,
+    makeGetListSummaryRouteHandler,
+    makePostListSummaryRouteHandler,
+    makePostItemDeleteRouteHandler
+  } = page
 
   // Nothing is saved before the last step, whatever label the grant gives its other pages.
   // The caption is the section title alone, as on the item pages.
@@ -223,6 +231,24 @@ export function enableMultiPageRepeat(formRequest) {
       firstStep.proceed = (req, toolkit) => proceedToItemOrList(this, req, toolkit)
       firstStep.setState = async (req, state) => holdItemDraft(this, req, state)
       return makePostRouteHandler.call(firstStep)(request, context, h)
+    }
+  }
+
+  // An item left part-way is abandoned: Back within its steps never shows the list.
+  page.makeGetListSummaryRouteHandler = function () {
+    const handler = makeGetListSummaryRouteHandler.call(this)
+    return (request, context, h) => {
+      clearItemDraft(request)
+      return handler(request, context, h)
+    }
+  }
+
+  page.makePostItemDeleteRouteHandler = function () {
+    const handler = makePostItemDeleteRouteHandler.call(this)
+    return async (request, context, h) => {
+      const response = await handler(request, context, h)
+      clearItemDraft(request)
+      return response
     }
   }
 

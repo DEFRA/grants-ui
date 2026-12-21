@@ -94,8 +94,8 @@ any of these rules is broken:
 - Conditions elsewhere in the form cannot use an item's answers. This is also true of a standard repeater.
 - The grant's GAS schema must list the answers from every item page, as each item is submitted as one object.
 - A user's answers for an item are saved to their application when they submit its last page. Until then they are held
-  for their current sign-in only, for one item at a time, so they are lost if the user signs out, their session ends or
-  they start another item.
+  for their current sign-in only, for one item at a time, so they are lost if the user signs out, their session ends,
+  they start another item, they return to the list or an item is removed.
 - Changing the questions of a repeater that is already live can leave saved items that no longer fit it, for example
   when an item page is added or a question is removed. The user cannot continue past the list until they change or
   remove each of those items. Changing an item and submitting all its pages drops answers to questions that are no
