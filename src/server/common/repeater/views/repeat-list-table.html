@@ -1,6 +1,7 @@
 {% extends baseLayoutPath %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
 
 {% block content %}
   <div class="govuk-grid-row">
@@ -21,21 +22,24 @@
 
       {{ listTable.intro | safe }}
 
-      {% set hasItems = listTable.rows | length %}
       <form method="post" action="#" novalidate>
         <input type="hidden" name="crumb" value="{{ crumb }}" />
 
-        {{
-          govukButton({
-            text: listTable.addText or t('pages.repeater.addAnother'),
-            name: "action",
-            value: "add-another",
-            classes: "govuk-button--secondary" if hasItems,
-            preventDoubleClick: true
-          })
-        }}
+        {% if listTable.isFull %}
+          {{ govukInsetText({ text: listTable.maxText }) }}
+        {% else %}
+          {{
+            govukButton({
+              text: listTable.addText or t('pages.repeater.addAnother'),
+              name: "action",
+              value: "add-another",
+              classes: "govuk-button--secondary govuk-!-margin-bottom-4",
+              preventDoubleClick: true
+            })
+          }}
+        {% endif %}
 
-        {% if hasItems %}
+        {% if listTable.rows | length %}
           <table class="govuk-table">
             {% if listTable.caption %}
               <caption class="govuk-table__caption govuk-visually-hidden">
@@ -57,32 +61,27 @@
                     {% if loop.first %}
                       <th scope="row" class="govuk-table__header">
                         {{ cell.html | safe if cell.html else cell.text }}
-                        {% if row.incomplete %}
-                          <strong class="govuk-tag govuk-tag--yellow">Incomplete</strong>
-                        {% endif %}
                       </th>
                     {% else %}
                       <td class="govuk-table__cell">{{ cell.html | safe if cell.html else cell.text }}</td>
                     {% endif %}
                   {% endfor %}
                   <td class="govuk-table__cell govuk-table__cell--numeric">
-                    <ul class="govuk-summary-list__actions-list">
-                      {% for action in row.actions %}
-                        <li class="govuk-summary-list__actions-list-item">
-                          <a class="govuk-link {{ action.classes }}" href="{{ action.href }}">
-                            {{- action.text -}}
-                            <span class="govuk-visually-hidden"> {{ action.visuallyHiddenText }}</span>
-                          </a>
-                        </li>
-                      {% endfor %}
-                    </ul>
+                    {% for action in row.actions %}
+                      <span class="govuk-summary-list__actions-list-item">
+                        <a class="govuk-link {{ action.classes }}" href="{{ action.href }}">
+                          {{- action.text -}}
+                          <span class="govuk-visually-hidden"> {{ action.visuallyHiddenText }}</span>
+                        </a>
+                      </span>
+                    {% endfor %}
                   </td>
                 </tr>
               {% endfor %}
             </tbody>
           </table>
         {% else %}
-          <p class="govuk-body">{{ listTable.emptyText }}</p>
+          <p class="govuk-hint">{{ listTable.emptyText }}</p>
         {% endif %}
 
         {{
@@ -90,7 +89,6 @@
             text: listTable.continueText or t('pages.repeater.continue'),
             name: "action",
             value: "continue",
-            classes: "govuk-button--secondary" if not hasItems,
             preventDoubleClick: true
           })
         }}

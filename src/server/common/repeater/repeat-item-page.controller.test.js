@@ -7,10 +7,10 @@ import {
   BUSINESS_2,
   addOptionalNotes,
   completeBusiness,
-  createCardListJourney,
   createRepeaterJourney,
   cropsAnswers,
-  detailsOnlyBusiness
+  detailsOnlyBusiness,
+  landAnswers
 } from './multi-page-repeat.test-helpers.js'
 import { evaluateTemplate } from '@defra/forms-engine-plugin/engine/helpers.js'
 
@@ -26,7 +26,7 @@ const post = (payload) => ({ method: 'post', payload })
 
 describe('RepeatItemPageController with the forms engine', () => {
   describe('whether an item is complete for the page', () => {
-    const { model } = createCardListJourney(addOptionalNotes)
+    const { model } = createRepeaterJourney(LINEAR_JOURNEY, addOptionalNotes)
     const cropsPage = model.pageMap.get('/business-crops')
     const landPage = model.pageMap.get('/business-irrigated-land')
     const business = completeBusiness(BUSINESS_1)
@@ -47,7 +47,7 @@ describe('RepeatItemPageController with the forms engine', () => {
   })
 
   it('shows the answers and number of the item being changed', async () => {
-    const journey = createCardListJourney()
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
     journey.setBusinesses([
       detailsOnlyBusiness(BUSINESS_1),
       { ...completeBusiness(BUSINESS_2), cropsIrrigated: ['SOFT_AND_CANE_FRUIT'] }
@@ -63,23 +63,36 @@ describe('RepeatItemPageController with the forms engine', () => {
   })
 
   it('saves answers into the item only, leaving other items and top-level state alone', async () => {
-    const journey = createCardListJourney()
-    journey.setBusinesses([completeBusiness(BUSINESS_1), detailsOnlyBusiness(BUSINESS_2)])
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
+    journey.setBusinesses([completeBusiness(BUSINESS_1), completeBusiness(BUSINESS_2)])
 
     await journey.dispatch(
-      `/grant/business-crops/${BUSINESS_2}`,
-      post({ ...cropsAnswers, cropsIrrigated: ['FIELD_SCALE_EDIBLE'] })
+      `/grant/business-irrigated-land/${BUSINESS_2}`,
+      post({ ...landAnswers, irrigatedArea: '25' })
     )
 
     expect(journey.state().otherBusinesses).toEqual([
       completeBusiness(BUSINESS_1),
-      { ...detailsOnlyBusiness(BUSINESS_2), cropsIrrigated: ['FIELD_SCALE_EDIBLE'] }
+      { ...completeBusiness(BUSINESS_2), irrigatedArea: 25 }
     ])
-    expect(journey.state()).not.toHaveProperty('cropsIrrigated')
+    expect(journey.state()).not.toHaveProperty('irrigatedArea')
+  })
+
+  it('holds the answers of a step before the last one without saving them', async () => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+    const cropsPath = `/grant/business-crops/${BUSINESS_1}`
+
+    await journey.dispatch(cropsPath, post({ ...cropsAnswers, cropsIrrigated: ['FIELD_SCALE_EDIBLE'] }))
+
+    expect(journey.state().otherBusinesses).toEqual([completeBusiness(BUSINESS_1)])
+    expect((await journey.dispatch(cropsPath)).viewModel.context.payload).toMatchObject({
+      cropsIrrigated: ['FIELD_SCALE_EDIBLE']
+    })
   })
 
   it('shows the page again with errors and saves nothing when the answers are invalid', async () => {
-    const journey = createCardListJourney()
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
 
     const result = await journey.dispatch(`/grant/business-crops/${BUSINESS_1}`, post({ action: 'validate' }))
@@ -91,32 +104,28 @@ describe('RepeatItemPageController with the forms engine', () => {
     expect(journey.state().otherBusinesses).toEqual([detailsOnlyBusiness(BUSINESS_1)])
   })
 
-  it('links Back to where the user came from when changing an answer', async () => {
-    const journey = createCardListJourney()
+  it('links Back to the previous page, keeping where to go afterwards', async () => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
     journey.setBusinesses([completeBusiness(BUSINESS_1)])
 
-    const page = await journey.dispatch(
-      `/grant/business-irrigated-land/${BUSINESS_1}?returnUrl=%2Fgrant%2Fother-businesses%2Fsummary`
-    )
+    const page = await journey.dispatch(`/grant/business-irrigated-land/${BUSINESS_1}?returnUrl=%2Fgrant%2Fsummary`)
 
-    expect(page.viewModel.backLink).toEqual({ text: 'Back', href: '/grant/other-businesses/summary' })
+    expect(page.viewModel.backLink).toEqual({
+      text: 'Back',
+      href: `/grant/business-crops/${BUSINESS_1}?returnUrl=%2Fgrant%2Fsummary`
+    })
   })
 
-  it('links Back to the previous page, keeping where to go afterwards, when adding an item', async () => {
-    const journey = createCardListJourney()
-    journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
-
-    const page = await journey.dispatch(`/grant/business-crops/${BUSINESS_1}?returnUrl=%2Fgrant%2Fsummary`)
-
-    expect(page.viewModel.backLink.href).toBe(`/grant/other-businesses/${BUSINESS_1}?returnUrl=%2Fgrant%2Fsummary`)
-  })
-
-  it('uses the task section title alone as the caption in a task list', async () => {
+  it('uses the task section title alone as the caption of every step in a task list', async () => {
     const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
 
+    const newItem = await journey.dispatch(`/grant/other-businesses/${BUSINESS_2}`)
+    const firstStep = await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}`)
     const page = await journey.dispatch(`/grant/business-crops/${BUSINESS_1}`)
 
+    expect(newItem.viewModel.sectionTitle).toBe('Other businesses')
+    expect(firstStep.viewModel.sectionTitle).toBe('Other businesses')
     expect(page.viewModel.sectionTitle).toBe('Other businesses')
     expect(page.viewModel.backLink.href).toBe(`/grant/other-businesses/${BUSINESS_1}`)
   })
@@ -135,4 +144,16 @@ describe('RepeatItemPageController with the forms engine', () => {
       expect(evaluateTemplate(viewModel.pageTitle, viewModel.context)).toBe('Water use by West Farm Ltd')
     }
   )
+
+  it('uses the item title as the page title of a page that has none', async () => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, (definition) => {
+      addOptionalNotes(definition)
+      definition.pages.find(({ path }) => path === '/business-irrigated-land').title = ''
+    })
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+
+    const { viewModel } = await journey.dispatch(`/grant/business-irrigated-land/${BUSINESS_1}`)
+
+    expect(viewModel.pageTitle).toBe('Business')
+  })
 })

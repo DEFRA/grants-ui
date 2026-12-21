@@ -5,9 +5,9 @@ import {
   TASK_LIST_JOURNEY,
   BUSINESS_1,
   completeBusiness,
-  createCardListJourney,
   createRepeaterJourney,
-  detailsOnlyBusiness
+  detailsOnlyBusiness,
+  singlePageCardList
 } from './multi-page-repeat.test-helpers.js'
 import { evaluateTemplate } from '@defra/forms-engine-plugin/engine/helpers.js'
 
@@ -36,7 +36,7 @@ describe.each([LINEAR_JOURNEY, TASK_LIST_JOURNEY])('a list shown as a table on %
 
     expect(opened.location).toBe(LIST)
     expect(list.viewName).toBe('repeat-list-table')
-    expect(list.viewModel.listTable).toMatchObject({ emptyText: 'You have not added any businesses', rows: [] })
+    expect(list.viewModel.listTable).toMatchObject({ emptyText: 'There is no businesses added.', rows: [] })
   })
 
   it('asks for the minimum when Continue is pressed on the empty list', async () => {
@@ -100,24 +100,17 @@ describe('a list shown as a table', () => {
     journey.setBusinesses([])
 
     const checkAnswers = await journey.dispatch('/grant/summary')
-    const repeatPage = await journey.dispatch(checkAnswers.location)
-    const list = await journey.dispatch(repeatPage.location)
+    const list = await journey.dispatch(checkAnswers.location)
 
+    expect(checkAnswers.location).toBe(LIST)
     expect(list.viewName).toBe('repeat-list-table')
     expect(list.viewModel.listTable.rows).toEqual([])
   })
 })
 
-const singlePage = (definition) => {
-  definition.pages = definition.pages.filter(({ controller }) => controller !== 'RepeatItemPageController')
-}
-
-describe.each([
-  ['single-page', singlePage],
-  ['multi-page', undefined]
-])('a %s repeat page without config.list', (_label, change) => {
+describe('a single-page repeat page without config.list', () => {
   it('still opens the add form when its list is empty', async () => {
-    const journey = createCardListJourney(change)
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, singlePageCardList)
 
     expect((await journey.dispatch(REPEAT_PAGE)).location).toMatch(ADD_FORM)
     expect((await journey.dispatch(LIST)).location).toMatch(ADD_FORM)
@@ -125,7 +118,7 @@ describe.each([
   })
 
   it('still offers no Remove for the only item and refuses to remove it', async () => {
-    const journey = createCardListJourney(change)
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, singlePageCardList)
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
     const removeOnlyItem = `${REPEAT_PAGE}/${BUSINESS_1}/confirm-delete`
 

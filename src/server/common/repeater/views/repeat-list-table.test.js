@@ -24,7 +24,6 @@ const render = createPageRenderer(import.meta.url, 'repeat-list-table.html', {
       {
         id: 'item-1',
         cells: [{ text: 'East Farm Ltd' }, { text: 'LS8 1AA' }],
-        incomplete: false,
         actions: [
           { text: 'Change', href: '/grant/businesses/1', classes: linkClasses, visuallyHiddenText: 'Business 1' },
           {
@@ -38,7 +37,6 @@ const render = createPageRenderer(import.meta.url, 'repeat-list-table.html', {
       {
         id: 'item-2',
         cells: [{ html: 'West &amp; Sons' }, { text: 'WF1 2BB' }],
-        incomplete: true,
         actions: [
           { text: 'Change', href: '/grant/businesses/2', classes: linkClasses, visuallyHiddenText: 'Business 2' }
         ]
@@ -89,8 +87,8 @@ describe('repeat-list-table.html', () => {
     ).toEqual(['item-1', 'item-2'])
     expect($('#item-1 th[scope="row"]').text().trim()).toBe('East Farm Ltd')
     expect($('#item-1 td').first().text().trim()).toBe('LS8 1AA')
-    expect(normalise($('#item-2 th[scope="row"]').text())).toBe('West & Sons Incomplete')
-    expect($('#item-1 .govuk-tag')).toHaveLength(0)
+    expect(normalise($('#item-2 th[scope="row"]').text())).toBe('West & Sons')
+    expect($('table .govuk-tag')).toHaveLength(0)
   })
 
   it('names each Change and Remove link after its item', () => {
@@ -114,6 +112,13 @@ describe('repeat-list-table.html', () => {
     expect($('h1').nextAll('p.govuk-body')).toHaveLength(0)
   })
 
+  it('uses the standard add and Continue labels when the configured ones are empty', () => {
+    const $ = render({ listTable: { headings: ['Business name'], rows: [], addText: '', continueText: '' } })
+
+    expect($('button[value="add-another"]').text().trim()).toBe('Add another')
+    expect($('button[value="continue"]').text().trim()).toBe('Continue')
+  })
+
   it('uses the configured Continue label', () => {
     const $ = render({ listTable: { headings: ['Business name'], rows: [], continueText: 'Save and continue' } })
 
@@ -128,16 +133,31 @@ describe('repeat-list-table.html', () => {
     expect(render()('caption')).toHaveLength(0)
   })
 
-  it('shows the empty message in place of the table when there are no items', () => {
+  it('shows the empty message in place of the table, with the same buttons, when there are no items', () => {
     const $ = render({
       listTable: { headings: ['Business name'], rows: [], emptyText: 'You have not added any businesses' }
     })
 
     expect($('table')).toHaveLength(0)
-    expect($('form p.govuk-body').text()).toBe('You have not added any businesses')
+    expect($('form p.govuk-hint').text()).toBe('You have not added any businesses')
     expect($('form button')).toHaveLength(2)
-    expect($('button[value="add-another"]').hasClass('govuk-button--secondary')).toBe(false)
-    expect($('button[value="continue"]').hasClass('govuk-button--secondary')).toBe(true)
+    expect($('button[value="add-another"]').hasClass('govuk-button--secondary')).toBe(true)
+    expect($('button[value="continue"]').hasClass('govuk-button--secondary')).toBe(false)
+  })
+
+  it('shows the maximum message in place of the add button, above the table, when the list is full', () => {
+    const rows = [{ id: 'item-1', cells: [{ text: 'East Farm Ltd' }], actions: [] }]
+    const $ = render({
+      listTable: { headings: ['Business name'], rows, isFull: true, maxText: 'You cannot add any more businesses' }
+    })
+
+    expect($('button[value="add-another"]')).toHaveLength(0)
+    expect($('form .govuk-inset-text').text().trim()).toBe('You cannot add any more businesses')
+    expect($('form .govuk-inset-text').next().is('table')).toBe(true)
+  })
+
+  it('shows no maximum message while more items can be added', () => {
+    expect(render()('.govuk-inset-text')).toHaveLength(0)
   })
 
   it('links an error to the row it is about', () => {

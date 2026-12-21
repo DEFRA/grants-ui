@@ -36,9 +36,11 @@ export function validateMultiPageRepeaters(definition) {
   })
 
   for (const repeatPage of pages.filter(({ controller }) => controller === REPEAT_PAGE_CONTROLLER)) {
-    const names = [repeatPage, ...getRepeatItemPageDefs({ ...definition, pages }, repeatPage.path)].flatMap(
-      getQuestionNames
-    )
+    const itemPages = getRepeatItemPageDefs({ ...definition, pages }, repeatPage.path)
+    if (itemPages.length && !definition.metadata?.pageConfig?.[repeatPage.path]?.list) {
+      throw invalidRepeater(repeatPage.path, 'a repeat page with item pages must have config.list')
+    }
+    const names = [repeatPage, ...itemPages].flatMap(getQuestionNames)
     const duplicateName = names.find((name, index) => names.indexOf(name) !== index)
     if (duplicateName) {
       throw invalidRepeater(

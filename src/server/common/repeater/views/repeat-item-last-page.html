@@ -1,0 +1,27 @@
+{% extends "index.html" %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "partials/components.html" import componentList with context %}
+
+{% block form %}
+  <form method="post" action="#" novalidate>
+    <input type="hidden" name="crumb" value="{{ crumb }}" />
+
+    {{ componentList(components) }}
+
+    <div class="govuk-button-group">
+      {{ govukButton({ text: submitButtonText, preventDoubleClick: true }) }}
+
+      {% if addAnother %}
+        {{
+          govukButton({
+            text: addAnother.text,
+            name: addAnother.name,
+            value: "true",
+            classes: "govuk-button--secondary",
+            preventDoubleClick: true
+          })
+        }}
+      {% endif %}
+    </div>
+  </form>
+{% endblock %}

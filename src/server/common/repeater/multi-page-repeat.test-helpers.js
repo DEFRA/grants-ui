@@ -11,9 +11,10 @@ import { validateRepeatListTables } from '~/src/server/common/repeater/validate-
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
 import TaskPageController from '~/src/server/task-list/task-page.controller.js'
 import { enableRepeatPage } from './enable-repeat-page.js'
+import { findListOutsideLimits } from './repeat-list-limits.js'
 import { persistFormatting } from '../helpers/state/persist-formatting.js'
 
-const EXAMPLE = 'example-grant-with-multi-page-repeater-task-list'
+const EXAMPLE = 'example-grant-with-multi-page-repeater'
 export const TASK_LIST_JOURNEY = 'a task list'
 export const LINEAR_JOURNEY = 'a linear journey'
 
@@ -44,6 +45,26 @@ export const addOptionalNotes = (definition) => {
     })
 }
 
+/** The example as a single-page repeater that keeps the engine's list of cards. */
+export const singlePageCardList = (definition) => {
+  definition.pages = definition.pages.filter(({ controller }) => controller !== 'RepeatItemPageController')
+  delete definition.pages.find(({ path }) => path === '/other-businesses').config
+}
+
+/**
+ * Submits every step of an item, which saves it.
+ * @param {ReturnType<typeof createRepeaterJourney>} journey
+ * @param {string} firstStep - The repeat page path for the item
+ * @param {{ details?: object, crops?: object, land?: object }} [changed] - Answers that differ from the standard ones
+ * @returns The response to the last step
+ */
+export async function submitEveryStep(journey, firstStep, changed = {}) {
+  const post = (payload) => ({ method: 'post', payload })
+  const details = await journey.dispatch(firstStep, post({ ...detailsAnswers, ...changed.details }))
+  const crops = await journey.dispatch(details.location, post({ ...cropsAnswers, ...changed.crops }))
+  return journey.dispatch(crops.location, post({ ...landAnswers, ...changed.land }))
+}
+
 const CONTROLLERS = {
   CheckResponsesPageController,
   RepeatItemPageController,
@@ -55,10 +76,13 @@ const ENGINE_CONTROLLERS = new Set(['StartPageController', 'RepeatPageController
 /**
  * Loads the example grant's definition the way the forms service does. The
  * example is a task list; a linear journey is the same pages without it.
+ * The example takes its limits from the range for an earlier answer. That is
+ * left out unless asked for, so journeys run on the repeat page's own limits.
  * @param {string} journey - TASK_LIST_JOURNEY or LINEAR_JOURNEY
  * @param {(definition: any) => void} [change] - Applied before page config is hoisted
+ * @param {{ limitsFromRange?: boolean }} [options]
  */
-export function loadExampleDefinition(journey, change = () => {}) {
+export function loadExampleDefinition(journey, change = () => {}, { limitsFromRange = false } = {}) {
   const path = `compose/config-broker/example-grants/${EXAMPLE}/grants-ui/${EXAMPLE}.yaml`
   const definition = parse(readFileSync(path, 'utf8'))
   if (journey === LINEAR_JOURNEY) {
@@ -72,6 +96,9 @@ export function loadExampleDefinition(journey, change = () => {}) {
       }
     }
   }
+  if (!limitsFromRange) {
+    delete definition.pages.find((page) => page.path === '/other-businesses').config.list.rangeFromState
+  }
   change(definition)
   hoistPageConfig(definition)
   validateMultiPageRepeaters(definition)
@@ -84,9 +111,10 @@ export function loadExampleDefinition(journey, change = () => {}) {
  * page additions the request pipeline applies.
  * @param {string} journey - TASK_LIST_JOURNEY or LINEAR_JOURNEY
  * @param {(definition: any) => void} [change]
+ * @param {{ limitsFromRange?: boolean }} [options]
  */
-export function createRepeaterJourney(journey, change) {
-  const definition = loadExampleDefinition(journey, change)
+export function createRepeaterJourney(journey, change, options) {
+  const definition = loadExampleDefinition(journey, change, options)
   // Pages after Check answers need services these journeys do not use.
   for (const page of definition.pages) {
     if (!(page.controller in CONTROLLERS) && !ENGINE_CONTROLLERS.has(page.controller)) {
@@ -100,7 +128,14 @@ export function createRepeaterJourney(journey, change) {
     { formsService: { getFormMetadata: async () => ({}) } },
     CONTROLLERS
   )
-  let state = { $$__referenceNumber: 'test-reference', projectName: 'Test project' }
+  let state = { $$__referenceNumber: 'test-reference', projectName: 'Test project', numberOfBusinesses: 'TWO_TO_THREE' }
+  const session = new Map()
+  const yar = {
+    flash: () => [],
+    get: (key) => session.get(key),
+    set: (key, value) => session.set(key, structuredClone(value)),
+    clear: (key) => session.delete(key)
+  }
   const cacheService = {
     getState: async () => structuredClone(state),
     setState: async (_request, updated) => {
@@ -130,6 +165,9 @@ export function createRepeaterJourney(journey, change) {
     setBusinesses(otherBusinesses) {
       state = { ...state, otherBusinesses }
     },
+    setState(values) {
+      state = { ...state, ...values }
+    },
     async dispatch(path, { method = 'get', payload } = {}) {
       const url = new URL(path, 'http://localhost')
       const [pagePath, itemId] = url.pathname.replace('/grant/', '').split('/')
@@ -141,10 +179,14 @@ export function createRepeaterJourney(journey, change) {
         query: Object.fromEntries(url.searchParams),
         params: { slug: 'grant', path: pagePath, itemId: itemId === 'summary' ? undefined : itemId },
         app: { model },
-        yar: { flash: () => [] },
+        yar,
         server: { plugins: { 'forms-engine-plugin': { cacheService } } }
       }
       const onRequest = (_request, _h, context) => {
+        const listOutsideLimits = findListOutsideLimits(request, context)
+        if (listOutsideLimits) {
+          return h.redirect(listOutsideLimits)
+        }
         persistFormatting(request, context)
         enableRepeatPage(request)
         return h.continue
@@ -161,16 +203,4 @@ export function createRepeaterJourney(journey, change) {
       })
     }
   }
-}
-
-/**
- * The example shows its list of added items as a table. This runs it as a
- * linear journey without the table, which leaves the standard list of cards.
- * @param {(definition: any) => void} [change]
- */
-export function createCardListJourney(change = () => {}) {
-  return createRepeaterJourney(LINEAR_JOURNEY, (definition) => {
-    delete definition.pages.find(({ path }) => path === '/other-businesses').config
-    change(definition)
-  })
 }

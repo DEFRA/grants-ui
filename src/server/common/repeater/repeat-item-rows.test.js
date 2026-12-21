@@ -1,10 +1,11 @@
 // @vitest-environment node
 // Imported first: it loads the engine before the controllers that extend it.
 import {
+  LINEAR_JOURNEY,
   BUSINESS_1,
   addOptionalNotes,
   completeBusiness,
-  createCardListJourney
+  createRepeaterJourney
 } from './multi-page-repeat.test-helpers.js'
 import { buildRepeatItemRow, getRepeatItemContext } from './repeat-item-rows.js'
 
@@ -17,7 +18,7 @@ vi.mock('@defra/forms-engine-plugin/controllers/SummaryPageController.js', () =>
 )
 
 describe('buildRepeatItemRow', () => {
-  const { model } = createCardListJourney((definition) => {
+  const { model } = createRepeaterJourney(LINEAR_JOURNEY, (definition) => {
     addOptionalNotes(definition)
     const landPage = definition.pages.find(({ path }) => path === '/business-irrigated-land')
     landPage.components[0].shortDescription = 'Land irrigated by {{ businessName }}'

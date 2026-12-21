@@ -1,14 +1,9 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { evaluateTemplate, getPage } from '@defra/forms-engine-plugin/engine/helpers.js'
 import pluralize from 'pluralize'
-import {
-  findIncompleteItemPage,
-  getListItemId,
-  getListTableConfig,
-  getRepeatItemFields,
-  getRepeatListHref
-} from './multi-page-repeat.js'
+import { getListItemId, getListTableConfig, getRepeatItemFields, getRepeatListHref } from './multi-page-repeat.js'
 import { NOT_PROVIDED, buildRepeatItemRow, getRepeatItemContext } from './repeat-item-rows.js'
+import { getListLimits } from './repeat-list-limits.js'
 import { getNumberFieldInputs } from '../helpers/state/persist-formatting.js'
 
 const LIST_TABLE_VIEW = 'repeat-list-table'
@@ -44,21 +39,24 @@ export function enableRepeatListTable(formRequest) {
 
   page.getListSummaryViewModel = function (request, context, list, translator) {
     const viewModel = getListSummaryViewModel.call(this, request, context, list, translator)
-    const { title, intro, addText, continueText, emptyText, columns } = /** @type {ListTableConfig} */ (
+    const { title, intro, addText, continueText, emptyText, maxText, columns } = /** @type {ListTableConfig} */ (
       getListTableConfig(this)
     )
     const engineRows = viewModel.checkAnswers[0].summaryList.rows
     const fields = getRepeatItemFields(this)
+    const itemNames = pluralize(this.repeat.options.title.toLowerCase())
 
     return {
       ...viewModel,
-      pageTitle: title ?? viewModel.pageTitle,
+      pageTitle: title || viewModel.pageTitle,
       listTable: {
         intro: intro && evaluateTemplate(intro, context),
         addText,
         continueText,
         caption: title && viewModel.pageTitle,
-        emptyText: emptyText ?? `You have not added any ${pluralize(this.repeat.options.title.toLowerCase())}`,
+        emptyText: emptyText || `You have not added any ${itemNames}`,
+        isFull: list.length >= getListLimits(this, context.state).max,
+        maxText: maxText || `You cannot add any more ${itemNames}`,
         headings: columns.map((column) => column.title),
         rows: list.map((itemState, index) => {
           const itemTitle = `${this.repeat.options.title} ${index + 1}`
@@ -70,7 +68,6 @@ export function enableRepeatListTable(formRequest) {
           return {
             id: getListItemId(index),
             cells: columns.map(({ component }) => buildCell(fields, component, item)),
-            incomplete: Boolean(findIncompleteItemPage(this, itemState)),
             actions: (engineRows[index].actions?.items ?? []).map((action) => ({
               ...action,
               visuallyHiddenText: itemTitle

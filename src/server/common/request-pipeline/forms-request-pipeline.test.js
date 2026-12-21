@@ -5,9 +5,14 @@ import { formsRequestPipeline } from './forms-request-pipeline.js'
 import { enforcePagePermission } from './permissions/enforce-page-permission.js'
 import { formsStatusRedirect } from './redirects/forms-status-redirect.js'
 import { enableRepeatPage } from '../repeater/enable-repeat-page.js'
+import { findListOutsideLimits } from '../repeater/repeat-list-limits.js'
 
 vi.mock('../repeater/enable-repeat-page.js', () => ({
   enableRepeatPage: vi.fn()
+}))
+
+vi.mock('../repeater/repeat-list-limits.js', () => ({
+  findListOutsideLimits: vi.fn()
 }))
 
 vi.mock('./redirects/application-deleted-redirect.js', () => ({
@@ -118,5 +123,20 @@ describe('formsRequestPipeline', () => {
     expect(enableRepeatPage).toHaveBeenCalledExactlyOnceWith(request)
     expect(enforcePagePermission).toHaveBeenCalledBefore(vi.mocked(enableRepeatPage))
     expect(result).toBe(h.continue)
+  })
+
+  test('sends the user to a repeater list that is outside its limits', async () => {
+    const redirectResponse = { statusCode: 302 }
+    h.redirect.mockReturnValueOnce({ takeover: () => redirectResponse })
+    vi.mocked(formsStatusRedirect).mockResolvedValue(h.continue)
+    vi.mocked(enforcePagePermission).mockResolvedValue(h.continue)
+    vi.mocked(findListOutsideLimits).mockReturnValue('/test-grant/businesses/summary')
+
+    const result = await formsRequestPipeline(request, h, context)
+
+    expect(findListOutsideLimits).toHaveBeenCalledWith(request, context)
+    expect(h.redirect).toHaveBeenCalledWith('/test-grant/businesses/summary')
+    expect(enableRepeatPage).not.toHaveBeenCalled()
+    expect(result).toBe(redirectResponse)
   })
 })

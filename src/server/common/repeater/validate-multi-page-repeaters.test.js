@@ -12,6 +12,7 @@ const repeater = () => ({
       controller: 'RepeatPageController',
       section: 'other-businesses',
       repeat: { options: { name: 'otherBusinesses', title: 'Business' }, schema: { min: 1, max: 4 } },
+      config: { list: { columns: [{ title: 'Business name', component: 'businessName' }] } },
       components: [question('businessName')]
     },
     {
@@ -41,6 +42,15 @@ const validate = (change) => {
 describe('multi-page repeater configuration', () => {
   it('accepts item pages that directly follow their repeat page', () => {
     expect(validate(() => {})).not.toThrow()
+  })
+
+  it('accepts a repeat page without config.list when it has no item pages', () => {
+    const singlePage = (pages) => {
+      pages.splice(2, 2)
+      delete pages[1].config
+    }
+
+    expect(validate(singlePage)).not.toThrow()
   })
 
   it('accepts a definition with no item pages', () => {
@@ -114,6 +124,12 @@ describe('multi-page repeater configuration', () => {
       'item pages cannot have a PaymentField component',
       (pages) => {
         pages[2].components.push({ type: 'PaymentField', name: 'fee', title: 'Fee' })
+      }
+    ],
+    [
+      'a repeat page with item pages must have config.list',
+      (pages) => {
+        delete pages[1].config
       }
     ],
     [

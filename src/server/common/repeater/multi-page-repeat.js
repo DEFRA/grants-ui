@@ -1,19 +1,15 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
-import { escapeText } from 'entities'
-import { TagClasses } from '../constants/tag-classes.js'
-import { shouldDisplayAnswer } from '../helpers/answer-components.js'
-import { buildRepeatItemRow, getRepeatItemContext } from './repeat-item-rows.js'
-import { getNumberFieldInputs } from '../helpers/state/persist-formatting.js'
+import { holdItemDraft } from './repeat-item-draft.js'
 
 /**
  * Multi-page repeaters: a RepeatPageController page owns the list and asks the
  * first questions for an item. The item pages that follow it, each with
- * `config.repeatPage` set to its path, save their answers into the same item.
+ * `config.repeatPage` set to its path, ask the rest. The item is saved when the
+ * last of them is submitted.
  */
 
 export const CONTINUE_ACTION = 'continue'
-const LINK_CLASSES = 'govuk-link--no-visited-state'
 const decoratedPages = new WeakSet()
 const pagesWithItemAnswers = new WeakSet()
 export const getListItemId = (index) => `item-${index + 1}`
@@ -76,6 +72,7 @@ export function getRepeatItemFields(repeatPage) {
 }
 
 /**
+ * A saved item stops fitting the form when the form changes after it was saved.
  * @param {RepeatPageController} repeatPage
  * @param {Record<string, unknown>} item
  * @returns {RepeatPageController | RepeatItemPage | undefined} The first page of the item that needs saving
@@ -147,37 +144,22 @@ export function getRepeatListHref(page, request) {
 }
 
 /**
- * After saving an item's answers, continue with its next item page, then
- * return to the list (which carries any onward returnUrl).
+ * After a step of an item, continue with its next page, then return to the
+ * list (which carries any onward returnUrl).
  * @param {RepeatPageController} repeatPage
  * @param {FormContextRequest} request
- * @param {FormContext} context - Context holding the saved item
  * @param {FormResponseToolkit} h
  */
-export function proceedToItemOrList(repeatPage, request, context, h) {
-  const itemId = repeatPage.getItemId(request)
-  const item = repeatPage.getItemFromList(repeatPage.getListFromState(context.state), itemId)
-  const nextPage = item && getNextItemPage(repeatPage, request, item)
-  const nextUrl = nextPage
-    ? redirectPath(nextPage.getHref(`${nextPage.path}/${itemId}`), { returnUrl: request.query.returnUrl })
-    : getRepeatListHref(repeatPage, request)
-  return proceed({ method: request.method, payload: request.payload, query: {} }, h, nextUrl)
-}
-
-/**
- * A list table has one Change link per item, so its pages are walked in order.
- * Otherwise each answer has its own Change link and only unfinished pages follow.
- * @param {RepeatPageController} repeatPage
- * @param {FormContextRequest} request
- * @param {Record<string, unknown>} item
- */
-function getNextItemPage(repeatPage, request, item) {
-  if (!getListTableConfig(repeatPage)) {
-    return findIncompleteItemPage(repeatPage, item)
-  }
+export function proceedToItemOrList(repeatPage, request, h) {
   const itemPages = [repeatPage, ...getRepeatItemPages(repeatPage)]
   const currentPath = getPage(repeatPage.model, request).path
-  return itemPages[itemPages.findIndex(({ path }) => path === currentPath) + 1]
+  const nextPage = itemPages[itemPages.findIndex(({ path }) => path === currentPath) + 1]
+  const nextUrl = nextPage
+    ? redirectPath(nextPage.getHref(`${nextPage.path}/${request.params.itemId}`), {
+        returnUrl: request.query.returnUrl
+      })
+    : getRepeatListHref(repeatPage, request)
+  return proceed({ method: request.method, payload: request.payload, query: {} }, h, nextUrl)
 }
 
 /**
@@ -222,44 +204,39 @@ export function enableMultiPageRepeat(formRequest) {
     return
   }
 
-  const { makePostRouteHandler, getListSummaryViewModel, makePostListSummaryRouteHandler } = page
+  const { getViewModel, makePostRouteHandler, makePostListSummaryRouteHandler } = page
+
+  // Nothing is saved before the last step, whatever label the grant gives its other pages.
+  // The caption is the section title alone, as on the item pages.
+  page.getViewModel = function (request, context, translator) {
+    const viewModel = getViewModel.call(this, request, context, translator)
+    const { submitButtonText = 'Continue' } = this.model.def.metadata?.pageConfig?.[this.path] ?? {}
+    const { section } = this
+    const sectionTitle = section && section.hideTitle !== true ? section.title : viewModel.sectionTitle
+    return { ...viewModel, submitButtonText, sectionTitle }
+  }
 
   page.makePostRouteHandler = function () {
     return (request, context, h) => {
       // A handler-local receiver keeps item navigation away from delete confirmations.
-      const itemPage = Object.create(this)
-      itemPage.proceed = (req, toolkit) => proceedToItemOrList(this, req, context, toolkit)
-      return makePostRouteHandler.call(itemPage)(request, context, h)
+      const firstStep = Object.create(this)
+      firstStep.proceed = (req, toolkit) => proceedToItemOrList(this, req, toolkit)
+      firstStep.setState = async (req, state) => holdItemDraft(this, req, state)
+      return makePostRouteHandler.call(firstStep)(request, context, h)
     }
-  }
-
-  page.getListSummaryViewModel = function (request, context, list, translator) {
-    const viewModel = getListSummaryViewModel.call(this, request, context, list, translator)
-    // A list table builds its rows from the engine's.
-    if (getListTableConfig(this)) {
-      return viewModel
-    }
-    const engineRows = viewModel.checkAnswers[0]?.summaryList.rows ?? []
-    viewModel.checkAnswers = list.map((item, index) => ({
-      summaryList: buildItemCard(this, request, context, item, index, engineRows[index])
-    }))
-    return viewModel
   }
 
   page.makePostListSummaryRouteHandler = function () {
     return (request, context, h) => {
       const list = this.getListFromState(context.state)
       const { action } = this.getFormParams(request)
-      const incompleteIndex =
-        action === CONTINUE_ACTION ? list.findIndex((item) => findIncompleteItemPage(this, item)) : -1
+      const unfitIndex = action === CONTINUE_ACTION ? list.findIndex((item) => findIncompleteItemPage(this, item)) : -1
 
-      if (incompleteIndex !== -1) {
-        const itemName = `${this.repeat.options.title.toLowerCase()} ${incompleteIndex + 1}`
-        // Only a list table offers Remove for the only item.
-        const canRemove = list.length > 1 || getListTableConfig(this)
-        const instruction = canRemove ? 'Complete or remove' : 'Complete'
+      if (unfitIndex !== -1) {
+        const [{ component }] = /** @type {ListTableConfig} */ (getListTableConfig(this)).columns
+        const itemName = list[unfitIndex][component] || `${this.repeat.options.title.toLowerCase()} ${unfitIndex + 1}`
         context.errors = [
-          { path: [], href: `#${getListItemId(incompleteIndex)}`, name: '', text: `${instruction} ${itemName}` }
+          { path: [], href: `#${getListItemId(unfitIndex)}`, name: '', text: `Complete or remove ${itemName}` }
         ]
         const translator = this.getTranslator(request)
         return h.view(this.listSummaryViewName, {
@@ -280,70 +257,23 @@ export function enableMultiPageRepeat(formRequest) {
 }
 
 /**
- * One summary card per item, with every answer and a link to the page that asks it.
- * @param {RepeatPageController} repeatPage
- * @param {FormContextRequest} request
- * @param {FormContext} context
- * @param {RepeatItemState} itemState
- * @param {number} index
- * @param {SummaryListRow} [engineRow] - The engine's row for the item, holding its Remove link
- * @returns {SummaryCard}
- */
-function buildItemCard(repeatPage, request, context, itemState, index, engineRow) {
-  const itemTitle = `${repeatPage.repeat.options.title} ${index + 1}`
-  const listHref = getRepeatListHref(repeatPage, request)
-  /** @param {PageControllerClass} page */
-  const getItemHref = (page) => redirectPath(page.getHref(`${page.path}/${itemState.itemId}`), { returnUrl: listHref })
-  const incompletePage = findIncompleteItemPage(repeatPage, itemState)
-  const itemContext = getRepeatItemContext(context, itemState)
-  const inputs = getNumberFieldInputs(context.state, repeatPage.repeat.options.name, itemState.itemId)
-  const answers = getRepeatItemFields(repeatPage)
-    .filter(({ field }) => shouldDisplayAnswer(field))
-    .map(({ page, field }) => ({ page, row: buildRepeatItemRow({ page, field, itemState, itemContext, inputs }) }))
-
-  if (context.isForceAccess) {
-    return { card: { title: { text: itemTitle } }, rows: answers.map(({ row }) => row) }
-  }
-
-  // GOV.UK summary cards add the card title to the hidden text of every link in the card.
-  const changeRows = answers.map(({ page, row }) => ({
-    ...row,
-    actions: {
-      items: [
-        { href: getItemHref(page), text: 'Change', visuallyHiddenText: row.key.text ?? '', classes: LINK_CLASSES }
-      ]
-    }
-  }))
-  const removeActions = (engineRow?.actions?.items ?? [])
-    .filter(({ href }) => href.includes('/confirm-delete'))
-    .map(({ visuallyHiddenText, ...action }) => action)
-
-  return {
-    card: {
-      attributes: { id: getListItemId(index) },
-      title: incompletePage
-        ? { html: `${escapeText(itemTitle)} <strong class="govuk-tag ${TagClasses.YELLOW}">Incomplete</strong>` }
-        : { text: itemTitle },
-      actions: {
-        items: [
-          ...(incompletePage ? [{ href: getItemHref(incompletePage), text: 'Continue', classes: LINK_CLASSES }] : []),
-          ...removeActions
-        ]
-      }
-    },
-    rows: changeRows
-  }
-}
-
-/**
  * @typedef {PageControllerClass & {
  *   repeatPagePath: string,
  *   isItemComplete: (item: Record<string, unknown>) => boolean,
  *   getNextPath: (context: FormContext) => string | undefined
  * }} RepeatItemPage
- * @typedef {SummaryList & { card: { attributes?: { id: string }, title: { text?: string, html?: string }, actions?: { items: object[] } } }} SummaryCard
- * @typedef {{ title?: string, intro?: string, addText?: string, continueText?: string, emptyText?: string, columns: { title: string, component: string }[] }} ListTableConfig
- * @import { AnyFormRequest, FormContext, FormContextRequest, FormResponseToolkit, RepeatItemState, SummaryList, SummaryListRow } from '@defra/forms-engine-plugin/types'
+ * @typedef {object} ListTableConfig
+ * @property {string} [title]
+ * @property {string} [intro]
+ * @property {string} [addText]
+ * @property {string} [continueText]
+ * @property {string} [emptyText]
+ * @property {string} [maxText]
+ * @property {string} [minFromState]
+ * @property {string} [maxFromState]
+ * @property {{ name: string, ranges: Record<string, { min?: number, max?: number }> }} [rangeFromState]
+ * @property {{ title: string, component: string }[]} columns
+ * @import { AnyFormRequest, FormContext, FormContextRequest, FormResponseToolkit } from '@defra/forms-engine-plugin/types'
  * @import { PageControllerClass } from '@defra/forms-engine-plugin/engine/pageControllers/helpers/pages.js'
  * @import { Field } from '@defra/forms-engine-plugin/engine/components/helpers/components.js'
  */

@@ -6,12 +6,10 @@ import {
   BUSINESS_1,
   BUSINESS_2,
   completeBusiness,
-  createCardListJourney,
   createRepeaterJourney,
-  cropsAnswers,
   detailsAnswers,
   detailsOnlyBusiness,
-  landAnswers
+  singlePageCardList
 } from './multi-page-repeat.test-helpers.js'
 import { evaluateTemplate } from '@defra/forms-engine-plugin/engine/helpers.js'
 
@@ -24,9 +22,7 @@ vi.mock('@defra/forms-engine-plugin/controllers/SummaryPageController.js', () =>
 )
 
 const LIST = '/grant/other-businesses/summary'
-const LIST_FROM_CHECK_ANSWERS = `${LIST}?returnUrl=%2Fgrant%2Fsummary`
 const post = (payload) => ({ method: 'post', payload })
-const continueFromList = post({ action: 'continue' })
 const linkClasses = 'govuk-link--no-visited-state'
 
 const columns = [
@@ -46,9 +42,7 @@ const withList = (list) => (definition) => {
 }
 const singlePage = (list) => (definition) => {
   definition.pages = definition.pages.filter(({ controller }) => controller !== 'RepeatItemPageController')
-  if (list) {
-    withList(list)(definition)
-  }
+  withList(list)(definition)
 }
 const cellTexts = (viewModel) => viewModel.listTable.rows.map(({ cells }) => cells.map(({ text }) => text))
 
@@ -77,7 +71,6 @@ describe('list table for a single-page repeater', () => {
     ])
     expect(viewModel.listTable.rows[1]).toMatchObject({
       id: 'item-2',
-      incomplete: false,
       actions: [
         {
           text: 'Change',
@@ -109,6 +102,23 @@ describe('list table for a single-page repeater', () => {
     expect(viewModel.listTable.rows[0].actions.map(({ text }) => text)).toEqual(['Change', 'Remove'])
   })
 
+  it('uses the standard heading and messages when the configured ones are empty', async () => {
+    const journey = createRepeaterJourney(
+      LINEAR_JOURNEY,
+      singlePage({ title: '', emptyText: '', maxText: '', columns })
+    )
+    journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
+
+    const { viewModel } = await journey.dispatch(LIST)
+
+    expect(viewModel.pageTitle).toBe('You have added 1 business')
+    expect(viewModel.listTable).toMatchObject({
+      emptyText: 'You have not added any businesses',
+      maxText: 'You cannot add any more businesses'
+    })
+    expect(viewModel.listTable.caption).toBeFalsy()
+  })
+
   it('escapes an answer used in the intro, keeping the configured markup', async () => {
     const journey = createRepeaterJourney(
       LINEAR_JOURNEY,
@@ -137,13 +147,13 @@ describe('list table for a single-page repeater', () => {
 
   it('shows the limit error on the table when adding past the maximum', async () => {
     const journey = createRepeaterJourney(LINEAR_JOURNEY, singlePage(fullList))
-    journey.setBusinesses([1, 2, 3, 4].map((number) => detailsOnlyBusiness(`${number}${BUSINESS_1.slice(1)}`)))
+    journey.setBusinesses([1, 2, 3].map((number) => detailsOnlyBusiness(`${number}${BUSINESS_1.slice(1)}`)))
 
     const result = await journey.dispatch(LIST, post({ action: 'add-another' }))
 
     expect(result.viewName).toBe('repeat-list-table')
-    expect(result.viewModel.errors.map(({ text }) => text)).toEqual(['You can only add up to 4 businesses'])
-    expect(result.viewModel.listTable.rows).toHaveLength(4)
+    expect(result.viewModel.errors.map(({ text }) => text)).toEqual(['You can only add up to 3 businesses'])
+    expect(result.viewModel.listTable.rows).toHaveLength(3)
   })
 
   it('shows one part of a compound question as saved, and Not provided when it is blank', async () => {
@@ -190,7 +200,7 @@ describe('list table for a single-page repeater', () => {
   })
 
   it('leaves a repeat page without config.list on the standard list', async () => {
-    const journey = createCardListJourney(singlePage())
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, singlePageCardList)
     journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
 
     const { viewName, viewModel } = await journey.dispatch(LIST)
@@ -240,69 +250,17 @@ describe('list table for a multi-page repeater', () => {
     expect(cellTexts(viewModel)).toEqual([['East Farm Ltd', 'LS8 1AA', '2,000ha']])
   })
 
-  it('walks every step in order when an item is changed, then returns to the list', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
-    journey.setBusinesses([completeBusiness(BUSINESS_1)])
-    const list = await journey.dispatch(LIST)
-    expect(list.viewModel.backLink).toEqual({ href: '/grant/tasks', text: 'Back to task list' })
-    const fromList = '?returnUrl=%2Fgrant%2Fother-businesses%2Fsummary'
-
-    const details = await journey.dispatch(list.viewModel.listTable.rows[0].actions[0].href, post(detailsAnswers))
-    expect(details.location).toBe(`/grant/business-crops/${BUSINESS_1}${fromList}`)
-    const crops = await journey.dispatch(
-      details.location,
-      post({ ...cropsAnswers, cropsIrrigated: ['SOFT_AND_CANE_FRUIT'] })
-    )
-    expect(crops.location).toBe(`/grant/business-irrigated-land/${BUSINESS_1}${fromList}`)
-    const land = await journey.dispatch(crops.location, post(landAnswers))
-    expect(land.location).toBe(LIST)
-
-    expect(journey.state().otherBusinesses).toEqual([
-      { ...completeBusiness(BUSINESS_1), cropsIrrigated: ['SOFT_AND_CANE_FRUIT'] }
-    ])
-    expect((await journey.dispatch(LIST, continueFromList)).location).toBe('/grant/tasks')
-  })
-
-  it('links Back on a step to the previous step while an item is being changed', async () => {
-    const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
-    journey.setBusinesses([completeBusiness(BUSINESS_1)])
-    const fromList = '?returnUrl=%2Fgrant%2Fother-businesses%2Fsummary'
-
-    const land = await journey.dispatch(`/grant/business-irrigated-land/${BUSINESS_1}${fromList}`)
-    expect(land.viewModel.backLink.href).toBe(`/grant/business-crops/${BUSINESS_1}${fromList}`)
-    const crops = await journey.dispatch(land.viewModel.backLink.href)
-    expect(crops.viewModel.backLink.href).toBe(`/grant/other-businesses/${BUSINESS_1}${fromList}`)
-    const details = await journey.dispatch(crops.viewModel.backLink.href)
-    expect(details.viewModel.backLink.href).toBe(LIST)
-  })
-
-  it('tags an unfinished item in its row and stops Continue with a link to that row', async () => {
+  it('offers Change and Remove only, with no status, for a saved item that no longer fits the form', async () => {
     const journey = createRepeaterJourney(TASK_LIST_JOURNEY)
     journey.setBusinesses([completeBusiness(BUSINESS_1), detailsOnlyBusiness(BUSINESS_2)])
 
-    const list = await journey.dispatch(LIST)
-    expect(list.viewModel.listTable.rows.map(({ id, incomplete }) => [id, incomplete])).toEqual([
-      ['item-1', false],
-      ['item-2', true]
+    const { viewModel } = await journey.dispatch(LIST)
+
+    expect(viewModel.listTable.rows.map((row) => Object.keys(row))).toEqual([
+      ['id', 'cells', 'actions'],
+      ['id', 'cells', 'actions']
     ])
-
-    const blocked = await journey.dispatch(LIST, continueFromList)
-    expect(blocked.viewName).toBe('repeat-list-table')
-    expect(blocked.viewModel.errors).toEqual([
-      expect.objectContaining({ text: 'Complete or remove business 2', href: '#item-2' })
-    ])
-    expect(blocked.viewModel.listTable.rows).toHaveLength(2)
-  })
-
-  it('offers to complete or remove the only item when it stops Continue', async () => {
-    const journey = createRepeaterJourney(LINEAR_JOURNEY)
-    journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
-
-    const blocked = await journey.dispatch(LIST, continueFromList)
-
-    expect(blocked.viewModel.errors).toEqual([
-      expect.objectContaining({ text: 'Complete or remove business 1', href: '#item-1' })
-    ])
+    expect(viewModel.listTable.rows[1].actions.map(({ text }) => text)).toEqual(['Change', 'Remove'])
   })
 
   it.each([LINEAR_JOURNEY, TASK_LIST_JOURNEY])('links Back on a new item to the list on %s', async (example) => {
@@ -312,19 +270,6 @@ describe('list table for a multi-page repeater', () => {
     const addForm = await journey.dispatch(added.location)
 
     expect(addForm.viewModel.backLink).toEqual({ text: 'Back', href: LIST })
-  })
-
-  it('returns to Check answers through the list after an item is changed', async () => {
-    const journey = createRepeaterJourney(LINEAR_JOURNEY, withList(fullList))
-    journey.setBusinesses([completeBusiness(BUSINESS_1)])
-    const list = await journey.dispatch(LIST_FROM_CHECK_ANSWERS)
-
-    const details = await journey.dispatch(list.viewModel.listTable.rows[0].actions[0].href, post(detailsAnswers))
-    const crops = await journey.dispatch(details.location, post(cropsAnswers))
-    const land = await journey.dispatch(crops.location, post(landAnswers))
-
-    expect(land.location).toBe(LIST_FROM_CHECK_ANSWERS)
-    expect((await journey.dispatch(land.location, continueFromList)).location).toBe('/grant/summary')
   })
 })
 
@@ -379,7 +324,7 @@ describe('remove page for a list shown as a table', () => {
   })
 
   it('keeps the engine remove page for a repeat page without config.list', async () => {
-    const journey = createCardListJourney()
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, singlePageCardList)
     journey.setBusinesses(twoBusinesses)
 
     const { viewModel } = await openRemovePage(journey, BUSINESS_1)

@@ -18,7 +18,13 @@ import { TagClasses } from '../common/constants/tag-classes.js'
 import TaskListPageController from '~/src/server/task-list/task-list-page.controller.js'
 import { hasAnyItemWithNonEmptyKey } from '~/src/server/common/utils/objects.js'
 import { getPageDisplayTitle } from '../common/helpers/page-display-title.js'
-import { findIncompleteItemPage, getRepeatPagePath } from '../common/repeater/multi-page-repeat.js'
+import {
+  findIncompleteItemPage,
+  getListTableConfig,
+  getRepeatItemPages,
+  getRepeatPagePath
+} from '../common/repeater/multi-page-repeat.js'
+import { isWithinListLimits } from '../common/repeater/repeat-list-limits.js'
 
 const MAP_SELECT_PAGE_CONTROLLER = 'MapSelectPageController'
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'
@@ -240,6 +246,7 @@ function isRepeatPageCompleted(pageDef, state, formModel) {
   return (
     !error &&
     state[name].length >= pageDef.repeat.schema.min &&
+    isWithinListLimits(page, state) &&
     state[name].every((item) => allComponentsAnswered(componentNames, item) && !findIncompleteItemPage(page, item)) &&
     isCompletionRequirementMet(pageDef, state, formModel)
   )
@@ -490,7 +497,9 @@ function createTaskItem(pageDef, state, pages, metadata, basePath, formModel) {
   }
 
   taskItem.href = href
-  taskItem.status = createStatusTag(TASK_STATUS_CONFIG.notStarted, statuses.notStarted)
+  taskItem.status = isStartedRepeater(pageDef, state, formModel)
+    ? createStatusTag(TASK_STATUS_CONFIG.inProgress, statuses.inProgress)
+    : createStatusTag(TASK_STATUS_CONFIG.notStarted, statuses.notStarted)
   return taskItem
 }
 
@@ -560,6 +569,23 @@ function arePreviousTaskPagesCompleted(taskIndex, orderedTaskPages, state, formM
 }
 
 /**
+ * A repeater with item pages or a list table is in progress once it holds an item.
+ * Limited to those so that other repeaters keep their statuses.
+ * @param {object} pageDef - The page definition
+ * @param {object} state - The current form state
+ * @param {object} formModel - The form model
+ * @returns {boolean}
+ */
+function isStartedRepeater(pageDef, state, formModel) {
+  if (pageDef.controller !== REPEAT_PAGE_CONTROLLER) {
+    return false
+  }
+  const page = formModel.pageMap.get(pageDef.path)
+  const hasItemPagesOrTable = getRepeatItemPages(page).length > 0 || Boolean(getListTableConfig(page))
+  return hasItemPagesOrTable && page.getListFromState(state).length > 0
+}
+
+/**
  * Determines the status of a task when showQuestions is false.
  * Status is based on all task pages belonging to that task.
  * @param {string} sectionId - The section id
@@ -583,7 +609,7 @@ function getTaskStatus(sectionId, orderedTaskIds, orderedTaskPages, state, formM
     // Task is complete, but if a previous task is now incomplete, block access
     return previousTasksComplete ? TASK_STATUS.completed : TASK_STATUS.cannotContinue
   }
-  if (completedPages.length > 0) {
+  if (completedPages.length > 0 || applicablePages.some((page) => isStartedRepeater(page, state, formModel))) {
     // Task is in progress, but if a previous task is now incomplete, block access
     return previousTasksComplete ? TASK_STATUS.inProgress : TASK_STATUS.cannotContinue
   }

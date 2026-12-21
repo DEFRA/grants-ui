@@ -46,6 +46,10 @@ describe('repeater list table configuration', () => {
       addText: 'Add a business',
       continueText: 'Save and continue',
       emptyText: 'No businesses',
+      maxText: 'No more businesses',
+      minFromState: 'fewestBusinesses',
+      maxFromState: 'mostBusinesses',
+      rangeFromState: { name: 'sharing', ranges: { ONE: { min: 1, max: 1 }, MORE: { min: 2 }, FEW: { max: 2 } } },
       columns: [column('businessName')]
     }
 
@@ -63,6 +67,53 @@ describe('repeater list table configuration', () => {
     ['each column needs a title and a component', { columns: [{ component: 'businessName' }] }],
     ['each column needs a title and a component', { columns: [{ title: 'Business name' }] }],
     ['config.list.emptyMessage is not supported', { columns: [column('businessName')], emptyMessage: 'None' }],
+    [
+      'config.list.minFromState must be the name of a state variable',
+      { columns: [column('businessName')], minFromState: 2 }
+    ],
+    [
+      'config.list.maxFromState must be the name of a state variable',
+      { columns: [column('businessName')], maxFromState: 4 }
+    ],
+    [
+      'config.list.rangeFromState needs the name of a state variable and at least one range',
+      { columns: [column('businessName')], rangeFromState: { ranges: { ONE: { min: 1 } } } }
+    ],
+    [
+      'config.list.rangeFromState needs the name of a state variable and at least one range',
+      { columns: [column('businessName')], rangeFromState: { name: 'sharing', ranges: {} } }
+    ],
+    [
+      'config.list.rangeFromState needs the name of a state variable and at least one range',
+      { columns: [column('businessName')], rangeFromState: { name: 'sharing' } }
+    ],
+    [
+      'config.list.rangeFromState needs the name of a state variable and at least one range',
+      { columns: [column('businessName')], rangeFromState: null }
+    ],
+    [
+      'config.list.rangeFromState.ranges.ONE needs a whole-number min, max or both, with min not above max',
+      { columns: [column('businessName')], rangeFromState: { name: 'sharing', ranges: { ONE: {} } } }
+    ],
+    [
+      'config.list.rangeFromState.ranges.ONE needs a whole-number min, max or both, with min not above max',
+      { columns: [column('businessName')], rangeFromState: { name: 'sharing', ranges: { ONE: { min: 1.5 } } } }
+    ],
+    [
+      'config.list.rangeFromState.ranges.ONE needs a whole-number min, max or both, with min not above max',
+      { columns: [column('businessName')], rangeFromState: { name: 'sharing', ranges: { ONE: { min: '1' } } } }
+    ],
+    [
+      'config.list.rangeFromState.ranges.MORE needs a whole-number min, max or both, with min not above max',
+      {
+        columns: [column('businessName')],
+        rangeFromState: { name: 'sharing', ranges: { ONE: { min: 1 }, MORE: { min: 3, max: 2 } } }
+      }
+    ],
+    [
+      'config.list.rangeFromState.ranges.ONE needs a whole-number min, max or both, with min not above max',
+      { columns: [column('businessName')], rangeFromState: { name: 'sharing', ranges: { ONE: { min: 1, most: 2 } } } }
+    ],
     [
       'config.list.columns[].heading is not supported',
       { columns: [{ ...column('businessName'), heading: 'Business name' }] }

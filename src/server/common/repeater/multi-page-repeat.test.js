@@ -4,10 +4,10 @@ import {
   LINEAR_JOURNEY,
   BUSINESS_1,
   completeBusiness,
-  createCardListJourney,
+  createRepeaterJourney,
   detailsAnswers,
-  landAnswers,
-  loadExampleDefinition
+  loadExampleDefinition,
+  submitEveryStep
 } from './multi-page-repeat.test-helpers.js'
 import { getRepeatListHref, mergeRepeatItemPageDefs } from './multi-page-repeat.js'
 import { buildPrintViewModel } from '../helpers/print-application-service/print-application-service.js'
@@ -23,18 +23,18 @@ vi.mock('@defra/forms-engine-plugin/controllers/SummaryPageController.js', () =>
 const LIST = '/grant/other-businesses/summary'
 const post = (payload) => ({ method: 'post', payload })
 
-describe('answers an item keeps when its first step is saved', () => {
+describe('answers an item keeps when its steps are saved again', () => {
   it('drops a saved answer to a question that is no longer asked', async () => {
-    const journey = createCardListJourney()
+    const journey = createRepeaterJourney(LINEAR_JOURNEY)
     journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), removedQuestion: 'Old answer' }])
 
-    await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}`, post(detailsAnswers))
+    await submitEveryStep(journey, `/grant/other-businesses/${BUSINESS_1}`)
 
     expect(journey.state().otherBusinesses).toEqual([completeBusiness(BUSINESS_1)])
   })
 
-  it('keeps every part of an address answered on an item page', async () => {
-    const journey = createCardListJourney((definition) => {
+  it('keeps every part of an address answered on an item page when the first step is submitted', async () => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, (definition) => {
       definition.pages
         .find(({ path }) => path === '/business-crops')
         .components.push({
@@ -45,51 +45,58 @@ describe('answers an item keeps when its first step is saved', () => {
           options: { required: true }
         })
     })
-    const business = {
-      ...completeBusiness(BUSINESS_1),
+    const address = {
       siteAddress__addressLine1: '1 Farm Lane',
       siteAddress__addressLine2: null,
       siteAddress__town: 'York',
       siteAddress__county: null,
       siteAddress__postcode: 'YO1 1AA'
     }
-    journey.setBusinesses([business])
+    journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), ...address }])
 
-    await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}`, post(detailsAnswers))
+    const details = await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}`, post(detailsAnswers))
+    const crops = await journey.dispatch(details.location)
 
-    expect(journey.state().otherBusinesses).toEqual([business])
+    expect(crops.viewModel.context.payload).toMatchObject({
+      siteAddress__addressLine1: '1 Farm Lane',
+      siteAddress__town: 'York',
+      siteAddress__postcode: 'YO1 1AA'
+    })
   })
 })
 
-describe('list of added items', () => {
-  it('shows a number answered on an item page with the precision the user entered', async () => {
-    const journey = createCardListJourney()
-    journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), irrigatedArea: undefined }])
+describe('numbers answered for an item', () => {
+  const areaColumn = (component) => ({ title: 'Area', component })
+  const showAreas = (definition) => {
+    const cropsPage = definition.pages.find(({ path }) => path === '/business-crops')
+    const [irrigatedArea] = definition.pages.find(({ path }) => path === '/business-irrigated-land').components
+    cropsPage.components.push({
+      ...irrigatedArea,
+      name: 'croppedArea',
+      id: '4b7a1b0e-3f5e-4a52-9d57-6c0d9d2b8e13'
+    })
+    definition.pages.find(({ path }) => path === '/other-businesses').config.list.columns = [
+      areaColumn('croppedArea'),
+      areaColumn('irrigatedArea')
+    ]
+  }
 
-    await journey.dispatch(
-      `/grant/business-irrigated-land/${BUSINESS_1}`,
-      post({ ...landAnswers, irrigatedArea: '2000.50' })
-    )
+  it('are shown with the precision the user entered, on any step', async () => {
+    const journey = createRepeaterJourney(LINEAR_JOURNEY, showAreas)
+
+    await submitEveryStep(journey, `/grant/other-businesses/${BUSINESS_1}`, {
+      crops: { croppedArea: '1500.50' },
+      land: { irrigatedArea: '2000.50' }
+    })
     const list = await journey.dispatch(LIST)
 
-    const land = list.viewModel.checkAnswers[0].summaryList.rows.find(({ key }) => key.text === 'Land to be irrigated')
-    expect(land.value.text).toBe('2,000.50ha')
-    expect(journey.state().otherBusinesses[0].irrigatedArea).toBe(2000.5)
-  })
-
-  it('offers Change on each answer and no Remove link for the only item', async () => {
-    const journey = createCardListJourney()
-    journey.setBusinesses([completeBusiness(BUSINESS_1)])
-
-    const [{ summaryList }] = (await journey.dispatch(LIST)).viewModel.checkAnswers
-
-    expect(summaryList.card.actions.items).toEqual([])
-    expect(summaryList.rows.every(({ actions }) => actions.items[0].text === 'Change')).toBe(true)
+    expect(list.viewModel.listTable.rows[0].cells.map(({ text }) => text)).toEqual(['1,500.50ha', '2,000.50ha'])
+    expect(journey.state().otherBusinesses[0]).toMatchObject({ croppedArea: 1500.5, irrigatedArea: 2000.5 })
   })
 })
 
 describe('getRepeatListHref', () => {
-  const repeatPage = createCardListJourney().model.pageMap.get('/other-businesses')
+  const repeatPage = createRepeaterJourney(LINEAR_JOURNEY).model.pageMap.get('/other-businesses')
   const listFromCheckAnswers = `${LIST}?returnUrl=%2Fgrant%2Fsummary`
 
   it.each([

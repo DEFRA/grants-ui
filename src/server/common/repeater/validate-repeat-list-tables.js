@@ -3,7 +3,19 @@ import { COMPOSITE_FIELD_PARTS } from '../helpers/print-application-service/prin
 import { getRepeatItemPageDefs } from './multi-page-repeat.js'
 import { getQuestionNames } from './validate-multi-page-repeaters.js'
 
-const LIST_KEYS = ['title', 'intro', 'addText', 'continueText', 'emptyText', 'columns']
+const LIST_KEYS = [
+  'title',
+  'intro',
+  'addText',
+  'continueText',
+  'emptyText',
+  'maxText',
+  'minFromState',
+  'maxFromState',
+  'rangeFromState',
+  'columns'
+]
+const STATE_LIMIT_KEYS = ['minFromState', 'maxFromState']
 const COLUMN_KEYS = ['title', 'component']
 
 /**
@@ -25,11 +37,48 @@ export function validateRepeatListTables(definition) {
     if (unknownKey) {
       throw invalidList(page.path, `config.list.${unknownKey} is not supported`)
     }
+    validateLimits(page.path, list)
 
     const repeaterPages = [page, ...getRepeatItemPageDefs({ ...definition, pages }, page.path)]
     const columnNames = [...repeaterPages.flatMap(getQuestionNames), ...repeaterPages.flatMap(getCompoundPartNames)]
     for (const column of list.columns) {
       validateColumn(page.path, column, columnNames)
+    }
+  }
+}
+
+/**
+ * @param {string} path
+ * @param {Record<string, any>} list
+ */
+function validateLimits(path, list) {
+  const invalidLimitKey = STATE_LIMIT_KEYS.find((key) => key in list && typeof list[key] !== 'string')
+  if (invalidLimitKey) {
+    throw invalidList(path, `config.list.${invalidLimitKey} must be the name of a state variable`)
+  }
+  if ('rangeFromState' in list) {
+    validateRangeFromState(path, list.rangeFromState)
+  }
+}
+
+/**
+ * @param {string} path
+ * @param {{ name?: unknown, ranges?: Record<string, { min?: any, max?: any }> }} [rangeFromState]
+ */
+function validateRangeFromState(path, rangeFromState) {
+  const { name, ranges = {} } = rangeFromState ?? {}
+  if (typeof name !== 'string' || !Object.keys(ranges).length) {
+    throw invalidList(path, 'config.list.rangeFromState needs the name of a state variable and at least one range')
+  }
+
+  for (const [answer, range] of Object.entries(ranges)) {
+    const { min, max, ...otherKeys } = range ?? {}
+    const limits = [min, max].filter((limit) => limit !== undefined)
+    if (!limits.length || !limits.every(Number.isInteger) || Object.keys(otherKeys).length || min > max) {
+      throw invalidList(
+        path,
+        `config.list.rangeFromState.ranges.${answer} needs a whole-number min, max or both, with min not above max`
+      )
     }
   }
 }

@@ -1,12 +1,15 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
 import { CONTINUE_ACTION, getListTableConfig } from './multi-page-repeat.js'
+import { getListLimits } from './repeat-list-limits.js'
 
+const ADD_ACTION = 'add-another'
 const decoratedPages = new WeakSet()
 
 /**
- * Lets a list shown as a table be emptied. The engine never shows an empty
- * list and never removes the only item. See docs/FEATURES.md.
+ * Lets a list shown as a table be emptied, and holds it to the limits in force.
+ * The engine never shows an empty list, never removes the only item and only
+ * knows the static limits. See docs/FEATURES.md.
  * @param {AnyFormRequest} formRequest
  */
 export function enableEmptyRepeatList(formRequest) {
@@ -45,11 +48,16 @@ export function enableEmptyRepeatList(formRequest) {
 
   page.makeGetRouteHandler = function () {
     const handler = makeGetRouteHandler.call(this)
-    // The engine opens the add form when the list is empty.
-    return async (request, context, h) =>
-      this.getItemId(request)
+    // The engine opens the add form when the list is empty, and at any length.
+    return async (request, context, h) => {
+      const list = this.getListFromState(context.state)
+      const itemId = this.getItemId(request)
+      const isListFull = list.length >= getListLimits(this, context.state).max
+      const canOpenItem = itemId && (this.getItemFromList(list, itemId) || !isListFull)
+      return canOpenItem
         ? handler(request, context, h)
         : proceed(request, h, this.getHref(this.getSummaryPath(request)))
+    }
   }
 
   page.makeGetListSummaryRouteHandler = function () {
@@ -57,21 +65,28 @@ export function enableEmptyRepeatList(formRequest) {
     return (request, context, h) =>
       this.getListFromState(context.state).length
         ? handler(request, context, h)
-        : viewEmptyList(this, this.getTranslator(request), request, context, h)
+        : viewList(this, this.getTranslator(request), request, context, [], h)
   }
 
   page.makePostListSummaryRouteHandler = function () {
     const handler = makePostListSummaryRouteHandler.call(this)
     return (request, context, h) => {
-      const isEmpty = !this.getListFromState(context.state).length
-      if (!isEmpty || this.getFormParams(request).action !== CONTINUE_ACTION) {
+      const list = this.getListFromState(context.state)
+      const { action } = this.getFormParams(request)
+      const { min, max } = getListLimits(this, context.state)
+      const isContinue = action === CONTINUE_ACTION
+      const tooFew = isContinue && list.length < min
+      const tooMany = isContinue ? list.length > max : action === ADD_ACTION && list.length >= max
+      if (!tooFew && !tooMany) {
         return handler(request, context, h)
       }
 
       const translator = this.getTranslator(request)
-      const text = translator.t('pages.repeater.tooFew', { count: this.repeat.schema.min })
+      const text = tooFew
+        ? translator.t('pages.repeater.tooFew', { count: min })
+        : translator.t('pages.repeater.tooMany', { count: max })
       context.errors = [{ path: [], href: '', name: '', text }]
-      return viewEmptyList(this, translator, request, context, h)
+      return viewList(this, translator, request, context, list, h)
     }
   }
 
@@ -118,11 +133,12 @@ export function enableEmptyRepeatList(formRequest) {
  * @param {ReturnType<RepeatPageController['model']['createTranslator']>} translator
  * @param {FormContextRequest} request
  * @param {FormContext} context
+ * @param {RepeatItemState[]} list
  * @param {FormResponseToolkit} h
  */
-function viewEmptyList(page, translator, request, context, h) {
+function viewList(page, translator, request, context, list, h) {
   return h.view(page.listSummaryViewName, {
-    ...page.getListSummaryViewModel(request, context, [], translator),
+    ...page.getListSummaryViewModel(request, context, list, translator),
     t: translator.t
   })
 }
@@ -138,5 +154,5 @@ function isOnlyItem(page, request, context) {
 }
 
 /**
- * @import { AnyFormRequest, FormContext, FormContextRequest, FormResponseToolkit } from '@defra/forms-engine-plugin/types'
+ * @import { AnyFormRequest, FormContext, FormContextRequest, FormResponseToolkit, RepeatItemState } from '@defra/forms-engine-plugin/types'
  */

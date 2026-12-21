@@ -1,7 +1,7 @@
 {
-  "code": "example-grant-with-multi-page-repeater-task-list",
+  "code": "example-grant-with-multi-page-repeater",
   "metadata": {
-    "description": "Example grant with multi-page repeater in a task list",
+    "description": "Example grant with multi-page repeater",
     "startDate": {
       "$date": "2026-12-01T00:00:00.000Z"
     }
@@ -14,10 +14,10 @@
       "description": "Pre-award phase",
       "questions": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "ExampleGrantWithMultiPageRepeaterTaskListApplicationPayload",
+        "title": "ExampleGrantWithMultiPageRepeaterApplicationPayload",
         "type": "object",
         "additionalProperties": false,
-        "required": ["referenceNumber", "projectName", "otherBusinesses"],
+        "required": ["referenceNumber", "projectName", "numberOfBusinesses"],
         "properties": {
           "referenceNumber": {
             "type": "string"
@@ -25,11 +25,15 @@
           "projectName": {
             "type": "string"
           },
+          "numberOfBusinesses": {
+            "type": "string",
+            "enum": ["NONE", "ONE", "TWO_TO_THREE"]
+          },
           "otherBusinesses": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 4,
-            "description": "Each business holds the answers from /other-businesses, /business-crops and /business-irrigated-land",
+            "maxItems": 3,
+            "description": "Not sent when numberOfBusinesses is NONE. Each business holds the answers from /other-businesses, /business-crops and /business-irrigated-land",
             "items": {
               "type": "object",
               "required": ["itemId", "businessName", "businessPostcode", "cropsIrrigated", "irrigatedArea"],

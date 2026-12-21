@@ -1,21 +1,26 @@
+import { randomUUID } from 'node:crypto'
 import { QuestionPageController } from '@defra/forms-engine-plugin/controllers/QuestionPageController.js'
-import { proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
+import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
 import Joi from 'joi'
 import { applyTaskPageViewModel, getTaskListPath } from '~/src/server/task-list/task-list.helper.js'
 import {
   enableItemPageAnswers,
   findIncompleteItemPage,
-  getListTableConfig,
   getRepeatItemPageDefs,
   getRepeatItemPages,
   getRepeatListHref,
+  isRepeatItemPage,
   proceedToItemOrList
 } from './multi-page-repeat.js'
+import { clearItemDraft, holdItemDraft, withItemDraft } from './repeat-item-draft.js'
 import { getRepeatItemContext } from './repeat-item-rows.js'
+import { getListLimits } from './repeat-list-limits.js'
+
+const ADD_ANOTHER = 'saveAndAddAnother'
 
 /**
- * Asks further questions for an item in a RepeatPageController list and saves
- * the answers into that item. See docs/MULTI-PAGE-REPEATERS.md.
+ * Asks further questions for an item in a RepeatPageController list. The item
+ * is saved when the last item page is submitted. See docs/MULTI-PAGE-REPEATERS.md.
  */
 export default class RepeatItemPageController extends QuestionPageController {
   /**
@@ -24,7 +29,7 @@ export default class RepeatItemPageController extends QuestionPageController {
    */
   constructor(model, pageDef) {
     super(model, pageDef)
-    const { repeatPage: repeatPagePath } = model.def.metadata.pageConfig[pageDef.path]
+    const { repeatPage: repeatPagePath, submitButtonText } = model.def.metadata.pageConfig[pageDef.path]
     const repeatPageDef = model.def.pages.find(({ path }) => path === repeatPagePath)
     const { name, title } = repeatPageDef.repeat.options
 
@@ -32,32 +37,45 @@ export default class RepeatItemPageController extends QuestionPageController {
     this.repeat = repeatPageDef.repeat
     this.condition = repeatPageDef.condition ? model.conditions[repeatPageDef.condition] : undefined
     this.itemSchema = this.collection.stateSchema
+    this.isLastItemPage = getRepeatItemPageDefs(model.def, repeatPagePath).at(-1)?.path === pageDef.path
+    // Nothing is saved before the last step, whatever label the grant gives its other pages.
+    this.submitButtonText = submitButtonText ?? (this.isLastItemPage ? 'Save and continue' : 'Continue')
 
     // Answers live in list items, so the journey's state checks must not expect
     // them at the top level. The journey reaches the last item page after every
     // other page of the repeater, so it holds the checks on the whole list.
-    const isLastItemPage = getRepeatItemPageDefs(model.def, repeatPagePath).at(-1)?.path === pageDef.path
-    this.collection.stateSchema = isLastItemPage
+    this.collection.stateSchema = this.isLastItemPage
       ? Joi.object({
           [name]: Joi.array()
             .min(repeatPageDef.repeat.schema.min)
             .custom((list, helpers) => {
-              const unfinishedIndex = helpers.original.findIndex((item) =>
-                findIncompleteItemPage(this.repeatPage, item)
-              )
-              return unfinishedIndex === -1
+              const unfitIndex = helpers.original.findIndex((item) => findIncompleteItemPage(this.repeatPage, item))
+              return unfitIndex === -1
                 ? list
-                : helpers.message({ custom: `Complete ${title.toLowerCase()} ${unfinishedIndex + 1}` })
+                : helpers.message({ custom: `Complete ${title.toLowerCase()} ${unfitIndex + 1}` })
             })
         })
       : Joi.object()
 
-    // The engine works out the state to save before the request pipeline runs,
-    // and the repeat page cannot be reached until the model has all its pages.
-    const { getFormContext } = model
-    model.getFormContext = function (...args) {
-      enableItemPageAnswers(this.pageMap.get(repeatPagePath))
-      return getFormContext.apply(this, args)
+    if (this.isLastItemPage) {
+      this.viewName = 'repeat-item-last-page'
+      // The engine rejects a form field it does not know, and this is the second button.
+      this.collection.formSchema = this.collection.formSchema.keys({ [ADD_ANOTHER]: Joi.string() })
+
+      // The engine works out the state to save before the request pipeline runs,
+      // and the repeat page cannot be reached until the model has all its pages.
+      const { getFormContext } = model
+      model.getFormContext = function (request, state, ...rest) {
+        const repeatPage = this.pageMap.get(repeatPagePath)
+        enableItemPageAnswers(repeatPage)
+        const page = getPage(this, request)
+        const isItemStep = page === repeatPage || (isRepeatItemPage(page) && page.repeatPagePath === repeatPagePath)
+        const itemState = isItemStep ? withItemDraft(repeatPage, request, state) : state
+        const context = getFormContext.call(this, request, itemState, ...rest)
+        const savedList = repeatPage.getListFromState(state)
+        context.isNewRepeatItem = !repeatPage.getItemFromList(savedList, request.params.itemId)
+        return context
+      }
     }
   }
 
@@ -104,6 +122,26 @@ export default class RepeatItemPageController extends QuestionPageController {
     })
   }
 
+  /**
+   * Only the last item page saves the item. Earlier ones hold it in the session.
+   */
+  async setState(request, state) {
+    if (!this.isLastItemPage) {
+      return holdItemDraft(this.repeatPage, request, state)
+    }
+    clearItemDraft(request)
+    return super.setState(request, state)
+  }
+
+  /**
+   * An item being added can be followed by another while the list has room after it.
+   */
+  canAddAnother(context) {
+    const { repeatPage } = this
+    const count = repeatPage.getListFromState(context.state).length
+    return this.isLastItemPage && context.isNewRepeatItem && count < getListLimits(repeatPage, context.state).max
+  }
+
   getViewModel(request, context, translator) {
     const viewModel = super.getViewModel(request, context, translator)
     const list = this.repeatPage.getListFromState(context.state)
@@ -113,7 +151,12 @@ export default class RepeatItemPageController extends QuestionPageController {
       ...viewModel,
       // Titles and questions can name the item from its answers
       context: getRepeatItemContext(context, list[itemIndex] ?? {}),
-      sectionTitle: viewModel.sectionTitle || `${this.repeat.options.title} ${itemIndex + 1}`
+      pageTitle: viewModel.pageTitle || this.repeat.options.title,
+      sectionTitle: viewModel.sectionTitle || `${this.repeat.options.title} ${itemIndex + 1}`,
+      submitButtonText: this.submitButtonText,
+      ...(this.canAddAnother(context) && {
+        addAnother: { name: ADD_ANOTHER, text: `Save and add another ${this.repeat.options.title.toLowerCase()}` }
+      })
     }
 
     return this.pageDef.section && getTaskListPath(this.model)
@@ -123,18 +166,11 @@ export default class RepeatItemPageController extends QuestionPageController {
 
   getBackLink(request) {
     const { repeatPage } = this
-    const { returnUrl } = request.query
-    // The list href is the returnUrl itself when the user came from the list.
-    // A list table walks the item's pages in order, so Back stays within them.
-    if (!getListTableConfig(repeatPage) && getRepeatListHref(repeatPage, request) === returnUrl) {
-      return { text: 'Back', href: returnUrl }
-    }
-
     const itemPages = [repeatPage, ...getRepeatItemPages(repeatPage)]
     // By path: handlers may call this on a request-local receiver.
     const previousPage = itemPages[itemPages.findIndex(({ path }) => path === this.path) - 1]
     const previousHref = previousPage.getHref(`${previousPage.path}/${this.getItemId(request)}`)
-    return { text: 'Back', href: redirectPath(previousHref, { returnUrl }) }
+    return { text: 'Back', href: redirectPath(previousHref, { returnUrl: request.query.returnUrl }) }
   }
 
   makeGetRouteHandler() {
@@ -150,12 +186,25 @@ export default class RepeatItemPageController extends QuestionPageController {
       }
 
       const itemPage = Object.create(this)
-      itemPage.proceed = (req, toolkit) => proceedToItemOrList(this.repeatPage, req, context, toolkit)
+      itemPage.proceed = (req, toolkit) =>
+        req.payload[ADD_ANOTHER] && this.canAddAnother(context)
+          ? this.proceedToNewItem(req, toolkit)
+          : proceedToItemOrList(this.repeatPage, req, toolkit)
       return super.makePostRouteHandler.call(itemPage)(request, context, h)
     }
   }
 
-  // The list adds a first item when empty, so it is where a missing item is sent.
+  proceedToNewItem(request, h) {
+    const { repeatPage } = this
+    const newItemHref = repeatPage.getHref(`${repeatPage.path}/${randomUUID()}`)
+    return proceed(
+      { method: request.method, payload: request.payload, query: {} },
+      h,
+      redirectPath(newItemHref, { returnUrl: request.query.returnUrl })
+    )
+  }
+
+  // An item is started on the repeat page, so a request without one goes to the list.
   proceedToList(request, h) {
     return proceed({ method: request.method, query: {} }, h, getRepeatListHref(this.repeatPage, request))
   }
