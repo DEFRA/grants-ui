@@ -6,7 +6,17 @@ import * as os from 'node:os'
 import { basename, resolve } from 'node:path'
 import { stringify } from 'yaml'
 
-import { ADDONS, BOLD, DIM, LOCAL_SERVICES, LOCAL_COLOUR, RED, RESET_COLOR, ROOT } from './constants.js'
+import {
+  ADDONS,
+  BOLD,
+  DEBUG_COMPOSE_FILE,
+  DIM,
+  LOCAL_SERVICES,
+  LOCAL_COLOUR,
+  RED,
+  RESET_COLOR,
+  ROOT
+} from './constants.js'
 import { getSelectedFormDefIds } from './form-defs.js'
 import { GAS_DIVIDER } from './gas.js'
 import { loadState } from './cli-state.js'
@@ -83,32 +93,45 @@ export function composeFileArgs(selectedAddonKeys, localServiceKeys = []) {
   return args
 }
 
+function isDebugComposeFile(file) {
+  const name = basename(file)
+  return name === DEBUG_COMPOSE_FILE || name.startsWith('grants-ui-cli-debug-override-')
+}
+
+export function debugComposeArgs(runningFiles, localServices) {
+  // Session temporary files are removed when gt exits, but remain in the running container's labels.
+  const files = runningFiles.filter(
+    (file) => !isDebugComposeFile(file) && !basename(file).startsWith('grants-ui-cli-local-override-')
+  )
+  const localOverride = writeTempOverride(localServices, files)
+  if (localOverride) files.push(localOverride)
+  files.push(resolve(ROOT, DEBUG_COMPOSE_FILE))
+  return files.flatMap((file) => ['-f', file])
+}
+
 /** Preserve the running stack's addons and custom overrides during a live URL switch. */
 export function tailscaleComposeArgs(runningFiles, enabled, localServices = []) {
   const files = runningFiles.filter(
     (f) =>
-      basename(f) !== 'compose.tailscale.yml' &&
-      !f.includes('grants-ui-cli-local-override-') &&
-      !f.includes('grants-ui-cli-debug-override-')
+      basename(f) !== 'compose.tailscale.yml' && !f.includes('grants-ui-cli-local-override-') && !isDebugComposeFile(f)
   )
   if (enabled) files.push(resolve(ROOT, 'compose.tailscale.yml'))
   const localOverride = writeTempOverride(localServices, files)
   if (localOverride) files.push(localOverride)
-  if (runningFiles.some((f) => f.includes('grants-ui-cli-debug-override-'))) {
-    const debugOverride = resolve(os.tmpdir(), `grants-ui-cli-debug-override-${process.pid}.yml`)
-    fs.writeFileSync(debugOverride, 'services:\n  grants-ui:\n    command: npm run dev:debug\n')
-    registerTempFile(debugOverride)
-    files.push(debugOverride)
-  }
+  if (runningFiles.some(isDebugComposeFile)) files.push(resolve(ROOT, DEBUG_COMPOSE_FILE))
   return files.flatMap((f) => ['-f', f])
 }
 
+/**
+ * Compose always runs from the linked checkout and reads its `.env`, whichever
+ * worktree grants-ui builds from: a live switch recreates only grants-ui and the
+ * broker, so the project name and shared credentials must not change with it.
+ */
 export function runCompose(args, dryRun = false, buildRoot = ROOT) {
   const fullArgs = ['compose', ...args]
   const displayArgs = fullArgs.map((a) => {
     if (typeof a !== 'string') return a
     if (a.includes('grants-ui-cli-local-override-')) return '<local-override>'
-    if (a.includes('grants-ui-cli-debug-override-')) return '<debug-override>'
     return a
   })
   console.log(`\n  ${DIM}▶${RESET_COLOR}  docker ${displayArgs.join(' ')}\n`)
@@ -126,7 +149,7 @@ export function buildStatusLine(runningFiles) {
   if (!runningFiles?.length) {
     return `${DIM}No containers running${RESET_COLOR}`
   }
-  const isDebugging = runningFiles.some((f) => f.includes('grants-ui-cli-debug-override-'))
+  const isDebugging = runningFiles.some(isDebugComposeFile)
   // The core stack always spans compose.infra + compose.grants-ui (and the legacy
   // single `compose`); collapse them into one "Core" chip so the status line reads
   // "Core" instead of listing each core compose file separately.
@@ -137,7 +160,7 @@ export function buildStatusLine(runningFiles) {
     .filter(
       (f) =>
         !f.includes('grants-ui-cli-local-override-') &&
-        !f.includes('grants-ui-cli-debug-override-') &&
+        !isDebugComposeFile(f) &&
         basename(f) !== 'compose.tailscale.yml'
     )
     .forEach((f) => {

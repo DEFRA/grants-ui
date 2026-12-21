@@ -89,7 +89,8 @@ Then('(the user )should see the following land parcels as a list', async functio
   await expect(this.page.locator('#parcel-map-view')).toHaveAttribute('hidden')
   await expect(this.page.locator('#parcel-view-toggle')).toHaveText('View parcels on a map')
   const rows = dataTable.hashes()
-  const items = this.page.locator('#land-parcels .parcel-list-item')
+  // A paginated list keeps every parcel in the DOM and hides those on other pages.
+  const items = this.page.locator('#land-parcels .parcel-list-item:visible')
   await expect(items).toHaveCount(rows.length)
   for (const [index, row] of rows.entries()) {
     const item = items.nth(index)
@@ -128,3 +129,14 @@ Then(
     await expect(panel.locator('[data-parcel-requirements-list] li')).toHaveText(expectedItems)
   }
 )
+
+When('(the user )clicks {string} in the land parcel pagination', async function (name) {
+  await this.page
+    .getByRole('navigation', { name: 'Land parcel pagination' })
+    .getByRole('link', { name, exact: true })
+    .click()
+})
+
+Then('(the user )should see land parcel {string} selected in the list', async function (reference) {
+  await expect(this.page.locator('#land-parcels').getByRole('radio', { name: reference })).toBeChecked()
+})

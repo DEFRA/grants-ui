@@ -2,10 +2,11 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ADDONS, RESET_IMAGES, ROOT, TEST_TARGETS } from './constants.js'
+import { ADDONS, DEBUG_COMPOSE_FILE, RESET_IMAGES, ROOT, TEST_TARGETS } from './constants.js'
 
 const NON_ADDON_COMPOSE_FILES = [
   'compose.ci.yml',
+  DEBUG_COMPOSE_FILE,
   'compose.grants-ui.yml',
   'compose.infra.yml',
   'compose.journey-runner.yml',

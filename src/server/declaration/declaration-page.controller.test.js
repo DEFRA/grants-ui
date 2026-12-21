@@ -1,4 +1,5 @@
 import { SummaryPageController } from '@defra/forms-engine-plugin/controllers/SummaryPageController.js'
+import Joi from 'joi'
 import * as formSlugHelper from '~/src/server/common/helpers/form-slug-helper.js'
 import {
   submitClaim,
@@ -38,7 +39,7 @@ vi.mock('@defra/forms-engine-plugin/controllers/SummaryPageController.js', () =>
       constructor(model, pageDef) {
         this.model = model
         this.pageDef = pageDef
-        this.collection = { getViewErrors: vi.fn((errors) => errors) }
+        this.collection = { fields: [], formSchema: Joi.object(), getViewErrors: vi.fn((errors) => errors) }
       }
 
       getSummaryViewModel(request, context) {

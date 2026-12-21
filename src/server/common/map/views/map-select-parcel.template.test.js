@@ -26,8 +26,8 @@ describe('parcel view before the page modules load', () => {
     ).css
   })
 
-  function openPage({ preference, blockedStorage = false, javaScript = true } = {}) {
-    const $ = renderPage({ cspNonce: 'test-nonce' })
+  function openPage({ preference, blockedStorage = false, javaScript = true, viewData = {} } = {}) {
+    const $ = renderPage({ cspNonce: 'test-nonce', ...viewData })
     $('head').append(`<style>${css}</style>`)
     return new JSDOM($.html(), {
       url: 'https://grants.example/select-land-parcel',
@@ -52,7 +52,7 @@ describe('parcel view before the page modules load', () => {
     (preference) => {
       const dom = openPage({ preference })
       const { document, getComputedStyle } = dom.window
-      expect(document.body.firstElementChild.matches('script[nonce="test-nonce"]')).toBe(true)
+      expect(document.querySelector('.govuk-skip-link + script[nonce="test-nonce"]')).not.toBeNull()
       expect(document.body.classList.contains('map-select-parcel--map')).toBe(true)
       expect(getComputedStyle(document.querySelector('.govuk-width-container')).maxWidth).toBe('1400px')
       expect(getComputedStyle(document.getElementById('land-parcels')).display).toBe('none')
@@ -68,6 +68,27 @@ describe('parcel view before the page modules load', () => {
     expect(dom.window.document.body.classList.contains('map-select-parcel--map')).toBe(false)
     expect(dom.window.getComputedStyle(dom.window.document.getElementById('land-parcels')).display).not.toBe('none')
     expect(dom.window.getComputedStyle(dom.window.document.getElementById('parcel-map-view')).display).toBe('none')
+    dom.window.close()
+  })
+
+  it('reserves map space on a paginated page and reveals the full list if enhancement fails', () => {
+    const dom = openPage({
+      preference: 'map',
+      viewData: {
+        parcels: [{ id: 'SD7148-9000', reference: 'SD7148 9000', area: '1 ha' }],
+        parcelPagination: { pageSize: 1 }
+      }
+    })
+    const { document, getComputedStyle } = dom.window
+    const fullList = document.getElementById('land-parcels')
+    const map = document.getElementById('parcel-map-view')
+    expect(getComputedStyle(fullList).display).toBe('none')
+    expect(getComputedStyle(map).minHeight).toBe(MAP_DEFAULT_HEIGHT)
+
+    dom.window.dispatchEvent(new dom.window.Event('load'))
+
+    expect(getComputedStyle(fullList).display).not.toBe('none')
+    expect(getComputedStyle(map).display).toBe('none')
     dom.window.close()
   })
 
@@ -91,6 +112,50 @@ describe('parcel view before the page modules load', () => {
 })
 
 describe('map-select-parcel.html', () => {
+  it('shows the range and hides pagination on a single page', () => {
+    const $ = renderPage({ parcelRange: { first: 1, last: 8, total: 8 } })
+    expect(normalise($('#land-parcels').text())).toContain('Showing 1 to 8 of 8 parcels')
+    expect($('.govuk-pagination')).toHaveLength(0)
+    expect($('#land-parcels [autofocus]')).toHaveLength(0)
+  })
+
+  it('omits the range when there are no parcels', () => {
+    const $ = renderPage({ parcels: [], parcelRange: { first: 0, last: 0, total: 0 } })
+    expect($('#land-parcels').text()).not.toContain('Showing')
+  })
+
+  it.each([false, true])('keeps the full list usable without the page module (JavaScript enabled=%s)', (javaScript) => {
+    const first = { id: 'SD7148-9000', reference: 'SD7148 9000', area: '1 ha' }
+    const second = { id: 'SD7148-9020', reference: 'SD7148 9020', area: '2 ha' }
+    const $ = renderPage({
+      parcels: [first, second],
+      parcelRange: { first: 1, last: 2, total: 2 },
+      selectedParcelIds: [first.id, second.id],
+      parcelPagination: { pageSize: 1 },
+      multiSelect: true
+    })
+    const dom = new JSDOM($.html(), javaScript ? { runScripts: 'dangerously' } : {})
+    if (javaScript) {
+      dom.window.dispatchEvent(new dom.window.Event('load'))
+    }
+    const { document, FormData } = dom.window
+    const form = document.getElementById('parcel-select-form')
+    const fullList = document.getElementById('land-parcels')
+    expect(document.body.classList.contains('map-select-parcel--map')).toBe(false)
+    expect(fullList.hidden).toBe(false)
+    expect(normalise(fullList.textContent)).toContain('Showing 1 to 2 of 2 parcels')
+    expect(fullList.querySelectorAll('.parcel-list-item')).toHaveLength(2)
+    expect(fullList.querySelector('#parcel-pagination-links').hidden).toBe(true)
+    expect(form.querySelectorAll('button[type=submit]')).toHaveLength(1)
+    expect(document.title).not.toContain('(page 2 of 2)')
+    expect(new FormData(form).getAll('landParcels')).toEqual([first.id, second.id])
+
+    fullList.querySelector('input[name=landParcels]').checked = false
+    const data = new FormData(form)
+    expect(data.getAll('landParcels')).toEqual([second.id])
+    dom.window.close()
+  })
+
   it('renders the banner once between the skip link and the map bootstrap', () => {
     const $ = renderPage({ environmentBanner: buildEnvironmentBannerConfig('local') })
     const $banner = $('[data-testid="environment-banner"]')

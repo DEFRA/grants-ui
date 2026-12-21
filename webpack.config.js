@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'path'
 import TerserPlugin from 'terser-webpack-plugin'
+import webpack from 'webpack'
 import { WebpackAssetsManifest } from 'webpack-assets-manifest'
 import { sassPaths } from './src/extended-forms-engine/index.js'
 
@@ -105,7 +106,10 @@ export default {
         type: ruleTypeAssetResource,
         generator: {
           binary: false,
-          filename: NODE_ENV === 'production' ? 'stylesheets/[name].[contenthash:7].min.css' : 'stylesheets/[name].css'
+          filename:
+            NODE_ENV === 'production'
+              ? 'stylesheets/[name].[contenthash:7].min.css'
+              : 'stylesheets/[name].[contenthash:7].css'
         },
         use: [
           'postcss-loader',
@@ -181,6 +185,11 @@ export default {
     usedExports: true
   },
   plugins: [
+    // Only MapLibre is configured; the other interactive-map adapters are optional.
+    new webpack.IgnorePlugin({
+      resourceRegExp: /^(ol|proj4|@arcgis\/core)(\/|$)/,
+      contextRegExp: /[/\\]@defra[/\\]interactive-map[/\\]/
+    }),
     new CleanWebpackPlugin(),
     new WebpackAssetsManifest(),
     new CopyPlugin({

@@ -1,12 +1,15 @@
 // @vitest-environment node
 import { beforeEach, expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { parse } from 'yaml'
 import {
   buildStatusLine,
   composeFileArgs,
+  debugComposeArgs,
   getAllServices,
   getRunningComposeFiles,
   getRunningServices,
@@ -25,6 +28,18 @@ const composePsArgs = ['compose', '-f', 'compose.infra.yml', '-f', 'compose.gran
 const result = (stdout = '', status = 0) => ({ stdout, status, stderr: '', pid: 1, signal: null, output: [] })
 
 beforeEach(() => vi.mocked(spawnSync).mockReset())
+
+test("keeps the linked checkout's .env when building from a worktree with its own", () => {
+  const worktree = mkdtempSync(join(tmpdir(), 'gt env-'))
+  try {
+    writeFileSync(join(worktree, '.env'), 'COMPOSE_PROJECT_NAME=other\nGRANTS_UI_BACKEND_AUTH_TOKEN=other\n')
+    vi.mocked(spawnSync).mockReturnValue(result())
+    runCompose(['up'], false, worktree)
+    expect(spawnSync).toHaveBeenCalledWith('docker', ['compose', 'up'], expect.objectContaining({ cwd: ROOT }))
+  } finally {
+    rmSync(worktree, { recursive: true, force: true })
+  }
+})
 
 test('passes the selected source directory to Compose while keeping the same project directory', () => {
   const worktree = '/checkouts/feature branch'
@@ -62,6 +77,7 @@ test.each([
 
 test.each([
   [[], 'Running'],
+  [['/repo/compose.debug.yml'], 'Debugging'],
   [['/tmp/grants-ui-cli-debug-override-123.yml'], 'Debugging']
 ])('runtime status describes the stack without a command-result icon', (extraFiles, label) => {
   const status = buildStatusLine([
@@ -71,6 +87,31 @@ test.each([
     ...extraFiles
   ])
   expect(stripVTControlCharacters(status)).toBe(`${label}: Core, Land Grants`)
+})
+
+test('publishes the inspector only on loopback and only in debug mode', () => {
+  const core = parse(readFileSync(new URL('../../compose.grants-ui.yml', import.meta.url), 'utf8'))
+  const args = debugComposeArgs(
+    ['compose.infra.yml', 'compose.grants-ui.yml', '/tmp/custom.yml', '/tmp/grants-ui-cli-debug-override-123.yml'],
+    []
+  )
+  expect(args).toEqual([
+    '-f',
+    'compose.infra.yml',
+    '-f',
+    'compose.grants-ui.yml',
+    '-f',
+    '/tmp/custom.yml',
+    '-f',
+    `${ROOT}/compose.debug.yml`
+  ])
+  const debug = parse(readFileSync(args.at(-1), 'utf8'))
+  expect(core.services['grants-ui'].ports).toEqual(['3000:3000'])
+  expect(debug.services['grants-ui']).toEqual({
+    command: ['npm', 'run', 'dev:debug'],
+    environment: { NODE_INSPECT_ADDRESS: '0.0.0.0:9229' },
+    ports: ['127.0.0.1:9229:9229']
+  })
 })
 
 test('detects a worktree stack through Compose and enables the running-stack menu actions', () => {
@@ -160,6 +201,20 @@ test('live switching preserves custom Compose files and removes only the Tailsca
     '/tmp/custom.yml',
     '-f',
     `${ROOT}/compose.tailscale.yml`
+  ])
+})
+
+test('live switching keeps the loopback debug override last', () => {
+  const files = ['compose.infra.yml', 'compose.grants-ui.yml', '/repo/compose.debug.yml']
+  expect(tailscaleComposeArgs(files, true)).toEqual([
+    '-f',
+    'compose.infra.yml',
+    '-f',
+    'compose.grants-ui.yml',
+    '-f',
+    `${ROOT}/compose.tailscale.yml`,
+    '-f',
+    `${ROOT}/compose.debug.yml`
   ])
 })
 

@@ -23,9 +23,11 @@
 
 Run `npm link` in the checkout that owns your local stack. From any directory inside one of its Git worktrees, `gt up` builds `grants-ui` from that worktree, mounts its `src` for live edits, and prepares and mounts its `compose/config-broker-local` for the config broker. The linked checkout still supplies the Compose project, addons and saved settings. From outside the repository, the linked checkout is also the build target. Use `gt up --dry-run` to see the target path.
 
-To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. The switch publishes that worktree’s grant configs, including changed local allowlists, and reapplies the saved form-definition selection without deleting applications. If publication fails, rerun the same command; a running broker alone does not mean the switch finished. `gt refresh-examples` still publishes only examples. In the TUI, choose **worktree**, then **up** or **restart → grants-ui**. The picker applies for that TUI session.
+To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. The switch publishes that worktree’s grant configs, including changed local allowlists, and reapplies the saved form-definition selection without deleting applications. If publication fails, rerun the same command; a running broker alone does not mean the switch finished. `gt refresh-examples` still publishes only examples. In the TUI, choose **worktree**: while `grants-ui` is running, the TUI restarts it from the picked worktree, as `restart → grants-ui` would, unless the UI and broker have already switched to it. If the switch fails, pick the same worktree again to retry; this also restarts a `grants-ui` the failed switch left stopped, as long as the rest of the stack is running. While the stack is down, picking changes nothing until the next **up**, which uses the picked worktree. With HA on, the restart keeps the saved `grants-ui` replica count. The picker applies for that TUI session.
 
-The runtime status line shows `Worktree: <directory>` for the running `grants-ui` container. Picking another worktree does not change that label until the UI runs from it.
+The runtime status line shows `Worktree: <directory>` for the running `grants-ui` container, so it changes as soon as the UI is recreated, before broker publication finishes. Pick the worktree again if the switch reports a failure.
+
+Compose always reads the linked checkout's `.env`, whichever worktree `grants-ui` builds from, so a switch keeps the stack's project name and shared credentials. Put Compose variables such as `LAND_MAPS_API_KEY` there. When you pick a worktree without a `.env` and the linked checkout has one, the TUI offers to copy it for tools run inside the worktree: **yes**, **no**, or **always**, which copies it into every worktree picked later without asking. **esc** cancels the pick and keeps the current worktree. The copy never overwrites an existing `.env`.
 
 **Checks** (including **format**) use the selected worktree immediately; restarting the UI is not necessary. **Journey** uses the worktree behind the running UI for its journey list, sign-in options, steps and Playwright driver. To run a journey added in another worktree, restart `grants-ui` from that worktree first.
 
@@ -525,7 +527,7 @@ You can run the app in a Docker container with the Node.js inspector enabled and
 npm run docker:up
 ```
 
-2. Start the UI service in debug mode (exposes inspector on port 9229 and waits for a debugger to attach):
+2. Start the UI service in debug mode:
 
 ```bash
 npm run docker:debug
@@ -533,9 +535,10 @@ npm run docker:debug
 
 Notes:
 
-- The command above stops any running `grants-ui` container and starts a one-off foreground debug container with `--service-ports` so ports `3000` and `9229` are available on your host.
-- The underlying script (`tools/docker-debug.js`) detects the compose files used by the running stack and re-uses them, so addon overlays (GAS, Land Grants, etc.) remain active.
-- The server is started with `--inspect=0.0.0.0:9229` (via `npm run dev:debug` / `npm run server:debug`), so execution continues immediately — attach your debugger as soon as the container is up rather than waiting for a pause.
+- The command stops the running `grants-ui` container in the current Compose project and starts a one-off foreground debug container with the same add-ons.
+- Both Docker debug commands publish the inspector at `127.0.0.1:9229` on the host. Node starts immediately and you can attach once the container is up.
+- Recreate any containers started with the old Compose configuration to drop their existing port mapping. A normal stack start with the updated configuration leaves the inspector port unpublished.
+- For development directly on the host, `npm run dev:debug` uses Node’s default `--inspect` listener at `127.0.0.1:9229`.
 
 Alternatively, use the Grants TUI to restart `grants-ui` in debug mode without leaving the rest of the stack:
 
@@ -543,14 +546,14 @@ Alternatively, use the Grants TUI to restart `grants-ui` in debug mode without l
 gt debug
 ```
 
-- This restarts only the `grants-ui` container **detached** (returns immediately) with the inspector on port `9229`.
+- This restarts only the `grants-ui` container **detached**.
 - Use `gt down` to stop the stack when finished.
 
 Attach your IDE debugger:
 
 - IntelliJ IDEA / WebStorm (Node.js plugin):
   - Run | Edit Configurations... → Add New → Attach to Node.js.
-  - Host: `localhost`, Port: `9229` (do not enable "Reconnect automatically").
+  - Host: `127.0.0.1`, Port: `9229` (do not enable "Reconnect automatically").
   - Click Debug to attach. Breakpoints in `/src` should bind once the app starts.
 
 - VS Code:
@@ -564,7 +567,7 @@ Attach your IDE debugger:
           "type": "node",
           "request": "attach",
           "name": "Attach to Docker (9229)",
-          "address": "localhost",
+          "address": "127.0.0.1",
           "port": 9229,
           "protocol": "inspector",
           "localRoot": "${workspaceFolder}",
@@ -574,4 +577,4 @@ Attach your IDE debugger:
     }
     ```
 
-  - Start debugging with that configuration; execution will continue once attached.
+  - Start debugging with that configuration once the container is up.
