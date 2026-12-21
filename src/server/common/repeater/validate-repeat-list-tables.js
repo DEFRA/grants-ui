@@ -3,6 +3,9 @@ import { COMPOSITE_FIELD_PARTS } from '../helpers/print-application-service/prin
 import { getRepeatItemPageDefs } from './multi-page-repeat.js'
 import { getQuestionNames } from './validate-multi-page-repeaters.js'
 
+const LIST_KEYS = ['title', 'intro', 'addText', 'continueText', 'emptyText', 'columns']
+const COLUMN_KEYS = ['title', 'component']
+
 /**
  * Checks `config.list` on repeat pages, after page config is hoisted. See docs/FEATURES.md.
  * @param {{ pages?: any[], metadata?: Record<string, any> }} definition
@@ -17,6 +20,10 @@ export function validateRepeatListTables(definition) {
     }
     if (!Array.isArray(list.columns) || !list.columns.length) {
       throw invalidList(page.path, 'config.list.columns must have at least one column')
+    }
+    const unknownKey = Object.keys(list).find((key) => !LIST_KEYS.includes(key))
+    if (unknownKey) {
+      throw invalidList(page.path, `config.list.${unknownKey} is not supported`)
     }
 
     const repeaterPages = [page, ...getRepeatItemPageDefs({ ...definition, pages }, page.path)]
@@ -39,9 +46,14 @@ function getCompoundPartNames({ components = [] }) {
  * @param {{ title?: string, component?: string }} column
  * @param {string[]} columnNames
  */
-function validateColumn(path, { title, component }, columnNames) {
+function validateColumn(path, column, columnNames) {
+  const { title, component } = column
   if (!title || !component) {
     throw invalidList(path, 'each column needs a title and a component')
+  }
+  const unknownKey = Object.keys(column).find((key) => !COLUMN_KEYS.includes(key))
+  if (unknownKey) {
+    throw invalidList(path, `config.list.columns[].${unknownKey} is not supported`)
   }
   if (!columnNames.includes(component)) {
     throw invalidList(path, `column component ${component} is not a question on the repeat page or its item pages`)

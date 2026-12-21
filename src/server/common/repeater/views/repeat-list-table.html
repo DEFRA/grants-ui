@@ -37,6 +37,11 @@
 
         {% if hasItems %}
           <table class="govuk-table">
+            {% if listTable.caption %}
+              <caption class="govuk-table__caption govuk-visually-hidden">
+                {{ listTable.caption }}
+              </caption>
+            {% endif %}
             <thead class="govuk-table__head">
               <tr class="govuk-table__row">
                 {% for heading in listTable.headings %}
@@ -82,7 +87,7 @@
 
         {{
           govukButton({
-            text: t('pages.repeater.continue'),
+            text: listTable.continueText or t('pages.repeater.continue'),
             name: "action",
             value: "continue",
             classes: "govuk-button--secondary" if not hasItems,

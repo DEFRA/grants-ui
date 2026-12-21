@@ -30,13 +30,23 @@ export function enableRepeatListTable(formRequest) {
     return
   }
 
-  const { getListSummaryViewModel, makeGetItemDeleteRouteHandler } = page
+  const { getViewModel, getListSummaryViewModel, makeGetItemDeleteRouteHandler } = page
 
   page.listSummaryViewName = LIST_TABLE_VIEW
 
+  // The repeat page opens on its list, so that is where Back on an item's first page goes.
+  page.getViewModel = function (request, context, translator) {
+    return {
+      ...getViewModel.call(this, request, context, translator),
+      backLink: { text: 'Back', href: getRepeatListHref(this, request) }
+    }
+  }
+
   page.getListSummaryViewModel = function (request, context, list, translator) {
     const viewModel = getListSummaryViewModel.call(this, request, context, list, translator)
-    const { title, intro, addText, emptyText, columns } = /** @type {ListTableConfig} */ (getListTableConfig(this))
+    const { title, intro, addText, continueText, emptyText, columns } = /** @type {ListTableConfig} */ (
+      getListTableConfig(this)
+    )
     const engineRows = viewModel.checkAnswers[0].summaryList.rows
     const fields = getRepeatItemFields(this)
 
@@ -46,6 +56,8 @@ export function enableRepeatListTable(formRequest) {
       listTable: {
         intro: intro && evaluateTemplate(intro, context),
         addText,
+        continueText,
+        caption: title && viewModel.pageTitle,
         emptyText: emptyText ?? `You have not added any ${pluralize(this.repeat.options.title.toLowerCase())}`,
         headings: columns.map((column) => column.title),
         rows: list.map((itemState, index) => {
@@ -108,12 +120,11 @@ function buildCell(fields, component, item) {
  * @param {{ sectionTitle?: string, itemTitle?: string }} viewModel - The engine's remove page view model
  */
 function getRemoveViewModel(repeatPage, request, context, viewModel) {
-  const list = repeatPage.getListFromState(context.state)
-  const index = list.findIndex(({ itemId }) => itemId === repeatPage.getItemId(request))
+  const item = repeatPage.getItemFromList(repeatPage.getListFromState(context.state), repeatPage.getItemId(request))
   const [{ component }] = /** @type {ListTableConfig} */ (getListTableConfig(repeatPage)).columns
-  // A Liquid placeholder, not the answer itself: Liquid escapes the answer when the page is rendered.
-  const itemName = `{{ ${component} | default: "${repeatPage.repeat.options.title} ${index + 1}" }}`
-  const itemContext = getRepeatItemContext(context, list[index])
+  // Liquid placeholders, not the values themselves: Liquid escapes them when the page is rendered.
+  const itemName = `{{ ${component} | default: itemTitle }}`
+  const itemContext = getRepeatItemContext(context, { ...item, itemTitle: viewModel.itemTitle })
   return {
     context: itemContext,
     pageTitle: `Remove ${itemName}?`,

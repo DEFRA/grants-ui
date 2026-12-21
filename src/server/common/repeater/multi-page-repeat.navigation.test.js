@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Imported first: it loads the engine before the controllers that extend it.
 import {
+  LINEAR_EXAMPLE,
   TASK_LIST_EXAMPLE,
   BUSINESS_1,
   BUSINESS_2,
@@ -30,6 +31,10 @@ const post = (payload) => ({ method: 'post', payload })
 const continueFromList = post({ action: 'continue' })
 const listCards = async (journey) =>
   (await journey.dispatch(LIST)).viewModel.checkAnswers.map(({ summaryList }) => summaryList.card)
+
+const withMinimum = (min) => (definition) => {
+  definition.pages.find(({ path }) => path === '/other-businesses').repeat.schema.min = min
+}
 
 describe('multi-page repeater navigation with the forms engine', () => {
   it('walks a new item through each step and back to the list', async () => {
@@ -340,6 +345,37 @@ describe('multi-page repeater navigation with the forms engine', () => {
   })
 })
 
+describe.each([
+  ['the card list', () => createCardListJourney(withMinimum(2))],
+  ['the table', () => createRepeaterJourney(LINEAR_EXAMPLE, withMinimum(2))],
+  ['a task list', () => createRepeaterJourney(TASK_LIST_EXAMPLE, withMinimum(2))]
+])('multi-page repeater needing at least 2 items, on %s', (_label, createJourney) => {
+  it('finishes the first item while the list is still too short', async () => {
+    const journey = createJourney()
+
+    const details = await journey.dispatch(`/grant/other-businesses/${BUSINESS_1}`, post(detailsAnswers))
+    expect((await journey.dispatch(details.location)).viewModel.errors).toEqual([])
+    const crops = await journey.dispatch(details.location, post(cropsAnswers))
+    const land = await journey.dispatch(crops.location, post(landAnswers))
+
+    expect(land.location).toBe(LIST)
+    expect(journey.state().otherBusinesses).toEqual([completeBusiness(BUSINESS_1)])
+  })
+
+  it('asks for the minimum on the list and before Check answers, until it is met', async () => {
+    const journey = createJourney()
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+
+    const blocked = await journey.dispatch(LIST, continueFromList)
+    expect(blocked.viewModel.errors.map(({ text }) => text)).toEqual(['You must add at least 2 businesses'])
+    expect((await journey.dispatch('/grant/summary')).location).toBe('/grant/other-businesses')
+
+    journey.setBusinesses([completeBusiness(BUSINESS_1), completeBusiness(BUSINESS_2)])
+    expect((await journey.dispatch(LIST, continueFromList)).statusCode).toBe(303)
+    expect((await journey.dispatch('/grant/summary')).viewName).toBe('check-responses-page')
+  })
+})
+
 describe('multi-page repeater in a task list with the forms engine', () => {
   const taskStatuses = (journey) =>
     buildTaskListData(journey.taskViewModel, journey.model, journey.state()).flatMap(({ items }) =>
@@ -372,6 +408,17 @@ describe('multi-page repeater in a task list with the forms engine', () => {
       text: 'Back to task list'
     })
     expect((await journey.dispatch(LIST, continueFromList)).location).toBe('/grant/tasks')
+    expect(taskStatuses(journey)).toContainEqual(['Business details', 'Completed'])
+  })
+
+  it('keeps the task open until the list has its minimum number of items', async () => {
+    const journey = createRepeaterJourney(TASK_LIST_EXAMPLE, withMinimum(2))
+    journey.setBusinesses([completeBusiness(BUSINESS_1)])
+
+    await journey.dispatch(LIST, continueFromList)
+    expect(taskStatuses(journey)).toContainEqual(['Business details', 'Not started'])
+
+    journey.setBusinesses([completeBusiness(BUSINESS_1), completeBusiness(BUSINESS_2)])
     expect(taskStatuses(journey)).toContainEqual(['Business details', 'Completed'])
   })
 

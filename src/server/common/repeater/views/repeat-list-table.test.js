@@ -114,6 +114,20 @@ describe('repeat-list-table.html', () => {
     expect($('h1').nextAll('p.govuk-body')).toHaveLength(0)
   })
 
+  it('uses the configured Continue label', () => {
+    const $ = render({ listTable: { headings: ['Business name'], rows: [], continueText: 'Save and continue' } })
+
+    expect($('button[value="continue"]').text().trim()).toBe('Save and continue')
+  })
+
+  it('captions the table for screen readers only when given a caption', () => {
+    const rows = [{ id: 'item-1', cells: [{ text: 'East Farm Ltd' }], actions: [] }]
+    const $ = render({ listTable: { headings: ['Business name'], rows, caption: 'You have added 1 business' } })
+
+    expect($('caption.govuk-visually-hidden').text().trim()).toBe('You have added 1 business')
+    expect(render()('caption')).toHaveLength(0)
+  })
+
   it('shows the empty message in place of the table when there are no items', () => {
     const $ = render({
       listTable: { headings: ['Business name'], rows: [], emptyText: 'You have not added any businesses' }

@@ -4,30 +4,10 @@ import { resolveApplicationWindowClosedPath } from './redirects/application-wind
 import { formsRequestPipeline } from './forms-request-pipeline.js'
 import { enforcePagePermission } from './permissions/enforce-page-permission.js'
 import { formsStatusRedirect } from './redirects/forms-status-redirect.js'
-import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
-import { enableRepeatPageItemNames } from '../repeater/repeat-page-item-names.js'
-import { enableRepeatNumberFormatting } from '../repeater/repeat-page-number-formatting.js'
-import { enableMultiPageRepeat } from '../repeater/multi-page-repeat.js'
-import { enableEmptyRepeatList } from '../repeater/repeat-page-empty-list.js'
+import { enableRepeatPage } from '../repeater/enable-repeat-page.js'
 
-vi.mock('../repeater/repeat-page-item-names.js', () => ({
-  enableRepeatPageItemNames: vi.fn()
-}))
-
-vi.mock('../repeater/repeat-page-number-formatting.js', () => ({
-  enableRepeatNumberFormatting: vi.fn()
-}))
-
-vi.mock('../repeater/multi-page-repeat.js', () => ({
-  enableMultiPageRepeat: vi.fn()
-}))
-
-vi.mock('../repeater/repeat-page-empty-list.js', () => ({
-  enableEmptyRepeatList: vi.fn()
-}))
-
-vi.mock('~/src/server/task-list/repeat-task-context.js', () => ({
-  enableRepeatTaskContext: vi.fn()
+vi.mock('../repeater/enable-repeat-page.js', () => ({
+  enableRepeatPage: vi.fn()
 }))
 
 vi.mock('./redirects/application-deleted-redirect.js', () => ({
@@ -72,8 +52,7 @@ describe('formsRequestPipeline', () => {
     expect(resolveApplicationWindowClosedPath).not.toHaveBeenCalled()
     expect(formsStatusRedirect).not.toHaveBeenCalled()
     expect(enforcePagePermission).not.toHaveBeenCalled()
-    expect(enableRepeatTaskContext).not.toHaveBeenCalled()
-    expect(enableRepeatPageItemNames).not.toHaveBeenCalled()
+    expect(enableRepeatPage).not.toHaveBeenCalled()
     expect(result).toBe(redirectResponse)
   })
 
@@ -127,45 +106,17 @@ describe('formsRequestPipeline', () => {
     expect(formsStatusRedirect).toHaveBeenCalledWith(request, h, context)
     expect(enforcePagePermission).toHaveBeenCalledWith(request, h, context)
     expect(result).toBe(forbiddenResponse)
-    expect(enableRepeatTaskContext).not.toHaveBeenCalled()
-    expect(enableRepeatPageItemNames).not.toHaveBeenCalled()
+    expect(enableRepeatPage).not.toHaveBeenCalled()
   })
 
-  test('enables repeat task context after permissions allow the resolved page', async () => {
+  test('adds repeat page behaviour after permissions allow the resolved page', async () => {
     vi.mocked(formsStatusRedirect).mockResolvedValue(h.continue)
     vi.mocked(enforcePagePermission).mockResolvedValue(h.continue)
 
     const result = await formsRequestPipeline(request, h, context)
 
-    expect(enableRepeatTaskContext).toHaveBeenCalledExactlyOnceWith(request)
-    expect(enableRepeatPageItemNames).toHaveBeenCalledExactlyOnceWith(request)
-    expect(enforcePagePermission).toHaveBeenCalledBefore(vi.mocked(enableRepeatPageItemNames))
-    expect(enableRepeatPageItemNames).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
-    expect(enforcePagePermission).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
+    expect(enableRepeatPage).toHaveBeenCalledExactlyOnceWith(request)
+    expect(enforcePagePermission).toHaveBeenCalledBefore(vi.mocked(enableRepeatPage))
     expect(result).toBe(h.continue)
-  })
-
-  test('adds item page behaviour to a repeat page after its other additions, which it wraps', async () => {
-    vi.mocked(formsStatusRedirect).mockResolvedValue(h.continue)
-    vi.mocked(enforcePagePermission).mockResolvedValue(h.continue)
-
-    await formsRequestPipeline(request, h, context)
-
-    expect(enableMultiPageRepeat).toHaveBeenCalledExactlyOnceWith(request)
-    expect(enableRepeatPageItemNames).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
-    expect(enableRepeatNumberFormatting).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
-    expect(enableRepeatTaskContext).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
-  })
-
-  test('lets a repeat list be emptied before its other additions, which wrap it', async () => {
-    vi.mocked(formsStatusRedirect).mockResolvedValue(h.continue)
-    vi.mocked(enforcePagePermission).mockResolvedValue(h.continue)
-
-    await formsRequestPipeline(request, h, context)
-
-    expect(enableEmptyRepeatList).toHaveBeenCalledExactlyOnceWith(request)
-    expect(enableEmptyRepeatList).toHaveBeenCalledBefore(vi.mocked(enableRepeatPageItemNames))
-    expect(enableEmptyRepeatList).toHaveBeenCalledBefore(vi.mocked(enableRepeatTaskContext))
-    expect(enableEmptyRepeatList).toHaveBeenCalledBefore(vi.mocked(enableMultiPageRepeat))
   })
 })

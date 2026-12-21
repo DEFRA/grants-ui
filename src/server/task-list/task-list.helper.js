@@ -236,8 +236,10 @@ function isRepeatPageCompleted(pageDef, state, formModel) {
     page.collection.fields.filter((field) => !optionalNames.has(field.name))
   )
   const { error } = page.collection.stateSchema.validate({ [name]: state[name] })
+  // A multi-page repeater's schema leaves the minimum to its last item page.
   return (
     !error &&
+    state[name].length >= pageDef.repeat.schema.min &&
     state[name].every((item) => allComponentsAnswered(componentNames, item) && !findIncompleteItemPage(page, item)) &&
     isCompletionRequirementMet(pageDef, state, formModel)
   )

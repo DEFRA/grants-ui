@@ -18,6 +18,9 @@ The caption above an item page is its section title. Without a section, it is th
 `repeat.options.title` and the item's number, for example "Business 1". The repeat page keeps the engine's caption
 ("Your project: Business 1" in a task list); set `hideTitle: true` on the section to leave the section title out.
 
+The button on the repeat page and on each item page reads "Continue", or the grant's
+`metadata.options.submitButtonText`. Set `config.submitButtonText` on a page to relabel that page's button.
+
 ```yaml
 pages:
   - title: Business details
@@ -70,11 +73,12 @@ any of these rules is broken:
 - An item page must have at least one question.
 - An item page must have the same `section` as its repeat page.
 - Component names must be unique across the repeat page and its item pages, because they share one list item.
+- An item page cannot have a `FileUploadField` or `PaymentField` component.
 
 ### Limits
 
-- File uploads are not supported in grants-ui yet. Item pages save whatever their components return into the item, so
-  an upload is expected to work on an item page once it is a component on an ordinary page.
+- File uploads are not supported on item pages. The engine only accepts a file upload on its own upload page
+  controller, which an item page cannot use.
 - Payment components are not supported on item pages: the engine skips payment pages when moving through the journey.
 - Conditions elsewhere in the form cannot use an item's answers. This is also true of a standard repeater.
 - The grant's GAS schema must list the answers from every item page, as each item is submitted as one object.
@@ -95,8 +99,10 @@ any of these rules is broken:
 - The list shows a card per item with all its answers. Each answer has a Change link to the page that asks it.
 - Items with an unfinished page are tagged **Incomplete** and have a Continue link. The user cannot continue past the
   list until every item is complete or removed.
+- The minimum number of items is checked when the user continues from the list, so an item can be finished while the
+  list is still too short.
 - Item pages are skipped when moving on from the list. Check answers and later pages send the user to the list while an
-  item is incomplete.
+  item is incomplete or the list is too short.
 - An item page opened for an item that does not exist, such as one that was removed, sends the user to the list.
 - Check answers and print pages show each item's answers from every page in one card.
 - In a task list, the repeater's task is complete only when every item is complete. Item pages do not appear as tasks of
@@ -110,7 +116,7 @@ per answer, so three things differ from the card list:
 
 - Change opens the item's first page. Each Continue goes to the next page in order, and the last page returns to the
   list.
-- Back on an item page goes to the item's previous page. Back on the first page behaves as on a standard repeater.
+- Back on an item page goes to the item's previous page. Back on the first page returns to the list.
 - An item with an unfinished page shows the **Incomplete** tag in its row.
 
 ## Examples

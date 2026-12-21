@@ -39,6 +39,19 @@ describe('repeater list table configuration', () => {
     expect(validate({ columns: [column(component)] })).not.toThrow()
   })
 
+  it('accepts every list option', () => {
+    const list = {
+      title: 'Businesses',
+      intro: '<p>Add each business.</p>',
+      addText: 'Add a business',
+      continueText: 'Save and continue',
+      emptyText: 'No businesses',
+      columns: [column('businessName')]
+    }
+
+    expect(validate(list)).not.toThrow()
+  })
+
   it('accepts a definition with no list config', () => {
     expect(() => validateRepeatListTables({ pages: [{ path: '/start', components: [] }] })).not.toThrow()
     expect(() => validateRepeatListTables({})).not.toThrow()
@@ -49,6 +62,11 @@ describe('repeater list table configuration', () => {
     ['config.list.columns must have at least one column', { columns: [] }],
     ['each column needs a title and a component', { columns: [{ component: 'businessName' }] }],
     ['each column needs a title and a component', { columns: [{ title: 'Business name' }] }],
+    ['config.list.emptyMessage is not supported', { columns: [column('businessName')], emptyMessage: 'None' }],
+    [
+      'config.list.columns[].heading is not supported',
+      { columns: [{ ...column('businessName'), heading: 'Business name' }] }
+    ],
     [
       'column component applicant is not a question on the repeat page or its item pages',
       { columns: [column('applicant')] }

@@ -94,9 +94,8 @@ export function findIncompleteItemPage(repeatPage, item) {
 }
 
 /**
- * Lets a repeat page's items hold their item page answers. Applied when the
- * model is built: the engine works out the state to save before the request
- * pipeline runs.
+ * Lets a repeat page's items hold their item page answers. The last item page
+ * checks the list's minimum, so an item can be finished while the list is short.
  * @param {RepeatPageController} repeatPage
  */
 export function enableItemPageAnswers(repeatPage) {
@@ -107,9 +106,8 @@ export function enableItemPageAnswers(repeatPage) {
 
   const { name } = repeatPage.repeat.options
   const { stateSchema } = repeatPage.collection
-  repeatPage.collection.stateSchema = stateSchema.keys({
-    [name]: stateSchema.extract(name).prefs({ allowUnknown: true })
-  })
+  const list = /** @type {import('joi').ArraySchema} */ (stateSchema.extract(name))
+  repeatPage.collection.stateSchema = stateSchema.keys({ [name]: list.min(0).prefs({ allowUnknown: true }) })
 
   const { getStateFromValidForm } = repeatPage
   repeatPage.getStateFromValidForm = function (request, state, payload) {
@@ -257,8 +255,9 @@ export function enableMultiPageRepeat(formRequest) {
 
       if (incompleteIndex !== -1) {
         const itemName = `${this.repeat.options.title.toLowerCase()} ${incompleteIndex + 1}`
-        // The engine offers no Remove link for the only item.
-        const instruction = list.length > 1 ? 'Complete or remove' : 'Complete'
+        // Only a list table offers Remove for the only item.
+        const canRemove = list.length > 1 || getListTableConfig(this)
+        const instruction = canRemove ? 'Complete or remove' : 'Complete'
         context.errors = [
           { path: [], href: `#${getListItemId(incompleteIndex)}`, name: '', text: `${instruction} ${itemName}` }
         ]
@@ -343,7 +342,7 @@ function buildItemCard(repeatPage, request, context, itemState, index, engineRow
  *   getNextPath: (context: FormContext) => string | undefined
  * }} RepeatItemPage
  * @typedef {SummaryList & { card: { attributes?: { id: string }, title: { text?: string, html?: string }, actions?: { items: object[] } } }} SummaryCard
- * @typedef {{ title?: string, intro?: string, addText?: string, emptyText?: string, columns: { title: string, component: string }[] }} ListTableConfig
+ * @typedef {{ title?: string, intro?: string, addText?: string, continueText?: string, emptyText?: string, columns: { title: string, component: string }[] }} ListTableConfig
  * @import { AnyFormRequest, FormContext, FormContextRequest, FormResponseToolkit, RepeatItemState, SummaryList, SummaryListRow } from '@defra/forms-engine-plugin/types'
  * @import { PageControllerClass } from '@defra/forms-engine-plugin/engine/pageControllers/helpers/pages.js'
  * @import { Field } from '@defra/forms-engine-plugin/engine/components/helpers/components.js'

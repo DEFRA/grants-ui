@@ -35,26 +35,30 @@ export default class RepeatItemPageController extends QuestionPageController {
 
     // Answers live in list items, so the journey's state checks must not expect
     // them at the top level. The journey reaches the last item page after every
-    // other page of the repeater, so it holds the check that every item is finished.
+    // other page of the repeater, so it holds the checks on the whole list.
     const isLastItemPage = getRepeatItemPageDefs(model.def, repeatPagePath).at(-1)?.path === pageDef.path
     this.collection.stateSchema = isLastItemPage
       ? Joi.object({
-          [name]: Joi.array().custom((list, helpers) => {
-            const unfinishedIndex = helpers.original.findIndex((item) => findIncompleteItemPage(this.repeatPage, item))
-            return unfinishedIndex === -1
-              ? list
-              : helpers.message({ custom: `Complete ${title.toLowerCase()} ${unfinishedIndex + 1}` })
-          })
+          [name]: Joi.array()
+            .min(repeatPageDef.repeat.schema.min)
+            .custom((list, helpers) => {
+              const unfinishedIndex = helpers.original.findIndex((item) =>
+                findIncompleteItemPage(this.repeatPage, item)
+              )
+              return unfinishedIndex === -1
+                ? list
+                : helpers.message({ custom: `Complete ${title.toLowerCase()} ${unfinishedIndex + 1}` })
+            })
         })
       : Joi.object()
 
-    // Runs once the model has all its pages, before any request. A model that
-    // failed to build has no page map.
-    queueMicrotask(() => {
-      if (model.pageMap) {
-        enableItemPageAnswers(this.repeatPage)
-      }
-    })
+    // The engine works out the state to save before the request pipeline runs,
+    // and the repeat page cannot be reached until the model has all its pages.
+    const { getFormContext } = model
+    model.getFormContext = function (...args) {
+      enableItemPageAnswers(this.pageMap.get(repeatPagePath))
+      return getFormContext.apply(this, args)
+    }
   }
 
   /**

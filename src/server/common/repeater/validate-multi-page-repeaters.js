@@ -4,6 +4,7 @@ import { getRepeatItemPageDefs, getRepeatPagePath } from './multi-page-repeat.js
 
 const REPEAT_PAGE_CONTROLLER = 'RepeatPageController'
 const REPEAT_ITEM_PAGE_CONTROLLER = 'RepeatItemPageController'
+const UNSUPPORTED_ITEM_PAGE_TYPES = ['FileUploadField', 'PaymentField']
 
 /**
  * Checks the rules in docs/MULTI-PAGE-REPEATERS.md, after page config is hoisted.
@@ -31,15 +32,7 @@ export function validateMultiPageRepeaters(definition) {
     if (previousPage !== repeatPage && getRepeatPagePath(definition, previousPage?.path) !== repeatPagePath) {
       throw invalidRepeater(page.path, `item pages must directly follow their repeat page ${repeatPagePath}`)
     }
-    if (page.condition) {
-      throw invalidRepeater(page.path, 'item pages cannot have a condition')
-    }
-    if (page.section !== repeatPage.section) {
-      throw invalidRepeater(page.path, 'item pages must have the same section as their repeat page')
-    }
-    if (!getQuestionNames(page).length) {
-      throw invalidRepeater(page.path, 'item pages must have at least one question')
-    }
+    validateItemPageContent(page, repeatPage)
   })
 
   for (const repeatPage of pages.filter(({ controller }) => controller === REPEAT_PAGE_CONTROLLER)) {
@@ -53,6 +46,26 @@ export function validateMultiPageRepeaters(definition) {
         `component name ${duplicateName} is used more than once across the repeat page and its item pages`
       )
     }
+  }
+}
+
+/**
+ * @param {any} page - An item page
+ * @param {{ section?: string }} repeatPage
+ */
+function validateItemPageContent(page, repeatPage) {
+  if (page.condition) {
+    throw invalidRepeater(page.path, 'item pages cannot have a condition')
+  }
+  if (page.section !== repeatPage.section) {
+    throw invalidRepeater(page.path, 'item pages must have the same section as their repeat page')
+  }
+  if (!getQuestionNames(page).length) {
+    throw invalidRepeater(page.path, 'item pages must have at least one question')
+  }
+  const unsupported = page.components.find(({ type }) => UNSUPPORTED_ITEM_PAGE_TYPES.includes(type))
+  if (unsupported) {
+    throw invalidRepeater(page.path, `item pages cannot have a ${unsupported.type} component`)
   }
 }
 

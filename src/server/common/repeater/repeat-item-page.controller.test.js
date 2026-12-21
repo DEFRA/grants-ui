@@ -10,12 +10,9 @@ import {
   createCardListJourney,
   createRepeaterJourney,
   cropsAnswers,
-  detailsOnlyBusiness,
-  loadExampleDefinition
+  detailsOnlyBusiness
 } from './multi-page-repeat.test-helpers.js'
-import { FormModel } from '@defra/forms-engine-plugin/engine/models/FormModel.js'
 import { evaluateTemplate } from '@defra/forms-engine-plugin/engine/helpers.js'
-import RepeatItemPageController from './repeat-item-page.controller.js'
 
 vi.unmock('@defra/forms-model')
 vi.mock('@defra/forms-engine-plugin/controllers/QuestionPageController.js', () =>
@@ -138,18 +135,4 @@ describe('RepeatItemPageController with the forms engine', () => {
       expect(evaluateTemplate(viewModel.pageTitle, viewModel.context)).toBe('Water use by West Farm Ltd')
     }
   )
-
-  it('raises no error outside the request when a later page stops the model being built', async () => {
-    const uncaughtException = vi.fn()
-    process.on('uncaughtException', uncaughtException)
-
-    expect(
-      () =>
-        new FormModel(loadExampleDefinition(LINEAR_EXAMPLE), { basePath: 'grant' }, {}, { RepeatItemPageController })
-    ).toThrow('Page controller CheckResponsesPageController does not exist')
-    await new Promise(setImmediate)
-
-    process.off('uncaughtException', uncaughtException)
-    expect(uncaughtException).not.toHaveBeenCalled()
-  })
 })

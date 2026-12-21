@@ -105,6 +105,18 @@ describe('multi-page repeater configuration', () => {
       }
     ],
     [
+      'item pages cannot have a FileUploadField component',
+      (pages) => {
+        pages[3].components.push({ type: 'FileUploadField', name: 'evidence', title: 'Evidence' })
+      }
+    ],
+    [
+      'item pages cannot have a PaymentField component',
+      (pages) => {
+        pages[2].components.push({ type: 'PaymentField', name: 'fee', title: 'Fee' })
+      }
+    ],
+    [
       'component name businessName is used more than once across the repeat page and its item pages',
       (pages) => {
         pages[3].components[1].name = 'businessName'

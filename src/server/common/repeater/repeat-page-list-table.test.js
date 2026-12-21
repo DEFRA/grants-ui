@@ -37,6 +37,7 @@ const fullList = {
   title: 'Other businesses you are sharing water with',
   intro: '<p class="govuk-body">Add each business sharing water with {{ projectName }}.</p>',
   addText: 'Add a business',
+  continueText: 'Save and continue',
   columns
 }
 
@@ -66,6 +67,8 @@ describe('list table for a single-page repeater', () => {
     expect(viewModel.listTable).toMatchObject({
       intro: '<p class="govuk-body">Add each business sharing water with Test project.</p>',
       addText: 'Add a business',
+      continueText: 'Save and continue',
+      caption: 'You have added 2 businesses',
       headings: ['Business name', 'Postcode']
     })
     expect(cellTexts(viewModel)).toEqual([
@@ -101,6 +104,7 @@ describe('list table for a single-page repeater', () => {
     expect(viewModel.pageTitle).toBe('You have added 1 business')
     expect(viewModel.listTable.intro).toBeUndefined()
     expect(viewModel.listTable.addText).toBeUndefined()
+    expect(viewModel.listTable.caption).toBeUndefined()
     expect(viewModel.listTable.emptyText).toBe('You have not added any businesses')
     expect(viewModel.listTable.rows[0].actions.map(({ text }) => text)).toEqual(['Change', 'Remove'])
   })
@@ -290,6 +294,26 @@ describe('list table for a multi-page repeater', () => {
     expect(blocked.viewModel.listTable.rows).toHaveLength(2)
   })
 
+  it('offers to complete or remove the only item when it stops Continue', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE)
+    journey.setBusinesses([detailsOnlyBusiness(BUSINESS_1)])
+
+    const blocked = await journey.dispatch(LIST, continueFromList)
+
+    expect(blocked.viewModel.errors).toEqual([
+      expect.objectContaining({ text: 'Complete or remove business 1', href: '#item-1' })
+    ])
+  })
+
+  it.each([LINEAR_EXAMPLE, TASK_LIST_EXAMPLE])('links Back on a new item to the list on %s', async (example) => {
+    const journey = createRepeaterJourney(example)
+    const added = await journey.dispatch(LIST, post({ action: 'add-another' }))
+
+    const addForm = await journey.dispatch(added.location)
+
+    expect(addForm.viewModel.backLink).toEqual({ text: 'Back', href: LIST })
+  })
+
   it('returns to Check answers through the list after an item is changed', async () => {
     const journey = createRepeaterJourney(LINEAR_EXAMPLE, withList(fullList))
     journey.setBusinesses([completeBusiness(BUSINESS_1)])
@@ -340,6 +364,18 @@ describe('remove page for a list shown as a table', () => {
 
     expect(evaluateTemplate(viewModel.pageTitle, viewModel.context)).toBe('Remove &lt;b&gt;West&lt;/b&gt; &amp; Sons?')
     expect(viewModel.confirmation.html).toMatch(/^&lt;b&gt;West&lt;\/b&gt; &amp; Sons will be removed/)
+  })
+
+  it('names an item with no answer in the first column after its item title, which can hold quotes', async () => {
+    const journey = createRepeaterJourney(LINEAR_EXAMPLE, (definition) => {
+      definition.pages.find(({ path }) => path === '/other-businesses').repeat.options.title = '"Shared" business'
+    })
+    journey.setBusinesses([{ ...completeBusiness(BUSINESS_1), businessName: '' }, completeBusiness(BUSINESS_2)])
+
+    const { viewModel } = await openRemovePage(journey, BUSINESS_1)
+
+    expect(evaluateTemplate(viewModel.pageTitle, viewModel.context)).toBe('Remove &#34;Shared&#34; business 1?')
+    expect(viewModel.confirmation.html).toMatch(/^&#34;Shared&#34; business 1 will be removed/)
   })
 
   it('keeps the engine remove page for a repeat page without config.list', async () => {

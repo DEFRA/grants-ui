@@ -404,6 +404,7 @@ Add `config.list` to the repeat page. A repeat page without it keeps the standar
           <li>the business address</li>
         </ul>
       addText: Add a business
+      continueText: Save and continue
       emptyText: You have not added any businesses
       columns:
         - title: Business name
@@ -412,13 +413,14 @@ Add `config.list` to the repeat page. A repeat page without it keeps the standar
           component: businessAddress__postcode
 ```
 
-| Key         | Required | What it does                                                                                                                                                                           | When left out                       |
-| ----------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `columns`   | Yes      | The table columns, in order. `component` is the name of a question on the repeat page or one of its item pages, or one part of a compound question such as `businessAddress__postcode` | The form fails to load              |
-| `title`     | No       | The page heading                                                                                                                                                                       | "You have added 2 businesses"       |
-| `intro`     | No       | HTML under the heading, such as paragraphs and lists with GOV.UK classes. It can use answers from the journey with `{{ }}`, which are escaped                                          | No intro                            |
-| `addText`   | No       | The label of the add button, shown above the table                                                                                                                                     | "Add another"                       |
-| `emptyText` | No       | The message shown in place of the table when no item has been added                                                                                                                    | "You have not added any businesses" |
+| Key            | Required | What it does                                                                                                                                                                           | When left out                       |
+| -------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `columns`      | Yes      | The table columns, in order. `component` is the name of a question on the repeat page or one of its item pages, or one part of a compound question such as `businessAddress__postcode` | The form fails to load              |
+| `title`        | No       | The page heading                                                                                                                                                                       | "You have added 2 businesses"       |
+| `intro`        | No       | HTML under the heading, such as paragraphs and lists with GOV.UK classes. It can use answers from the journey with `{{ }}`, which are escaped                                          | No intro                            |
+| `addText`      | No       | The label of the add button, shown above the table                                                                                                                                     | "Add another"                       |
+| `continueText` | No       | The label of the Continue button, shown below the table                                                                                                                                | "Continue"                          |
+| `emptyText`    | No       | The message shown in place of the table when no item has been added                                                                                                                    | "You have not added any businesses" |
 
 Each row has a Change link and a Remove link. A question's answer is formatted as on Check answers. One part of a
 compound question is shown as the user entered it.
@@ -427,13 +429,13 @@ Remove opens a confirmation page named after the item's answer in the first colu
 Ltd?", with "Remove and continue" and "Cancel". It returns to the list. Repeat pages without `config.list` keep the
 standard remove page.
 
-Unlike the standard list, the table can be empty. The repeat page opens on the list, not on the add form, and the only
-item can be removed. Continue on an empty list shows an error, and later pages send the user back to the list until it
-has the minimum number of items.
+Unlike the standard list, the table can be empty. The repeat page opens on the list, not on the add form, so Back on
+the add or change form returns to the list. The only item can be removed. Continue on an empty list shows an error, and
+later pages send the user back to the list until it has the minimum number of items.
 
-The form fails to load with a configuration error if a repeat page's `config.list` has no columns, if a column has no
-`title` or `component`, or if a `component` is not a question, or a part of a compound question, on the repeat page or
-its item pages.
+The form fails to load with a configuration error if a repeat page's `config.list` has no columns, if it or a column
+has a key not listed here, if a column has no `title` or `component`, or if a `component` is not a question, or a part
+of a compound question, on the repeat page or its item pages.
 
 For a multi-page repeater the table changes how an item is changed. See
 [docs/MULTI-PAGE-REPEATERS.md](./MULTI-PAGE-REPEATERS.md#list-as-a-table).
