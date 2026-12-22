@@ -68,7 +68,7 @@ Feature: Mapping
         # resume should return to select-land-parcel, not select-actions-for-land-parcel
         Then the user should be at URL "select-land-parcel"
 
-    Scenario: User selects land parcels from the paginated text list alternative to the map
+    Scenario: User selects land parcels from the paginated single and multi-select text list alternatives to the map
         Given there is no application data for SBI "800000032" and grant "example-grant-with-map"
 
         # start
@@ -214,3 +214,72 @@ Feature: Mapping
             | SD6251 4796 | 1.8591 ha   |                      |
             | SD6251 7174 | 8.9349 ha   |                      |
             | SD6251 7605 | 0.7098 ha   |                      |
+
+        # back to confirm-land-and-actions without adding another parcel
+        When the user clicks on "Cancel"
+        Then the user should be at URL "confirm-land-and-actions"
+        When the user clicks button "Save and continue"
+
+        # select-multiple-land-parcels, the list view is remembered
+        Then the user should be at URL "select-multiple-land-parcels"
+        And should see heading "Select land parcels"
+        And should see the following land parcels as a list
+            | PARCEL      | TOTAL AREA  | STATUS               |
+            | NY1215 1016 | 308.6793 ha |                      |
+            # TODO: status should probably be reset on the multi-select page
+            | SD5349 3815 | 6.3614 ha   | Added to application |
+            | SD5851 3232 | 42.2833 ha  |                      |
+            | SD5949 6060 | 681.6199 ha |                      |
+            | SD6049 5684 | 4.6830 ha   |                      |
+            | SD6050 3851 | 2.0376 ha   |                      |
+            | SD6050 9265 | 7.8436 ha   |                      |
+            | SD6050 9840 | 0.8242 ha   |                      |
+            | SD6150 4796 | 0.3067 ha   |                      |
+            | SD6150 5078 | 2.8920 ha   |                      |
+            | SD6150 8088 | 0.4432 ha   |                      |
+            | SD6150 8778 | 0.2202 ha   |                      |
+            | SD6150 8972 | 0.6489 ha   |                      |
+            | SD6151 1717 | 233.4926 ha |                      |
+            | SD6250 0998 | 1.7798 ha   |                      |
+            | SD6251 2638 | 0.8531 ha   |                      |
+            | SD6251 4625 | 1.0140 ha   |                      |
+            | SD6251 4796 | 1.8591 ha   |                      |
+            | SD6251 7174 | 8.9349 ha   |                      |
+            | SD6251 7605 | 0.7098 ha   |                      |
+        And should see "Showing 1 to 20 of 45 parcels"
+        And should not see a land parcel selection summary
+
+        # select several parcels, the selection summary lists them below the list
+        When the user selects "NY1215 1016"
+        And the user selects "SD6049 5684"
+        Then the user should see "2 selected (313.3623 ha total)" with the following land parcels in the selection summary
+            | NY1215 1016 |
+            | SD6049 5684 |
+
+        # page forward, the selection on page 1 is kept
+        When the user clicks "Next page" in the land parcel pagination
+        Then the user should see "Showing 21 to 40 of 45 parcels"
+        When the user selects "SD6251 8952"
+        Then the user should see "3 selected (314.0819 ha total)" with the following land parcels in the selection summary
+            | NY1215 1016 |
+            | SD6049 5684 |
+            | SD6251 8952 |
+
+        # clear all removes every selected parcel
+        When the user clicks button "Clear all"
+        Then the user should not see a land parcel selection summary
+        And should not see any land parcels selected in the list
+
+        # select more parcels
+        When the user clicks "Page 1" in the land parcel pagination
+        And the user selects "NY1215 1016"
+        And the user selects "SD5349 3815"
+        Then the user should see "2 selected (315.0407 ha total)" with the following land parcels in the selection summary
+            | NY1215 1016 |
+            | SD5349 3815 |
+        And continues
+
+        # summary
+        Then the user should be at URL "summary"
+        And should see heading "Check your answers"
+        And should see answer "NY1215-1016, SD5349-3815" for question "Land parcels"
