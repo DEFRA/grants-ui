@@ -1,4 +1,5 @@
 // @ts-nocheck
+import Joi from 'joi'
 import { vi } from 'vitest'
 import MapSelectPageController from './map-select-page.controller.js'
 import { setupControllerMocks } from '~/src/__mocks__/controller-mocks.js'
@@ -7,8 +8,19 @@ import { isNoActionsMockEnabled } from '~/src/server/common/helpers/mock-overrid
 import { getLandGrantsUserContext } from '~/src/server/land-grants/services/land-grants-user-context.js'
 import { log, error, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
+import { fetchAuthorisedParcelIds } from '~/src/server/land-grants/services/parcel-cache.js'
+
+vi.mock('@defra/forms-engine-plugin/controllers/QuestionPageController.js', async () => {
+  const { QuestionPageController } = await import('~/src/__mocks__/@defra/forms-engine-plugin-question.js')
+  return {
+    QuestionPageController: class extends QuestionPageController {
+      collection = { formSchema: Joi.object() }
+    }
+  }
+})
 
 vi.mock('~/src/server/common/helpers/logging/upstream-error.js', () => ({ logUpstreamError: vi.fn() }))
+vi.mock('~/src/server/land-grants/services/parcel-cache.js', () => ({ fetchAuthorisedParcelIds: vi.fn() }))
 
 const PAGE_PATH = '/select-land-parcel'
 
@@ -47,6 +59,7 @@ vi.mock('~/src/server/land-grants/services/land-grants-user-context.js', () => (
 function makeController(config = {}, metadata = {}) {
   const controller = new MapSelectPageController(makeModel(config, metadata), makePageDef())
   setupControllerMocks(controller)
+  controller.pageDef = makePageDef()
   controller.getViewModel = vi.fn().mockReturnValue({ pageTitle: 'Select a land parcel' })
   controller.getHref = vi.fn((path) => path)
   return controller
@@ -83,6 +96,7 @@ describe('MapSelectPageController', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     fetchParcels.mockResolvedValue([{ sheetId: 'SD7148', parcelId: '9160', area: { value: 1.5 }, actions: [] }])
+    fetchAuthorisedParcelIds.mockResolvedValue(['SD7148-9160', 'SD7148-9161'])
     isNoActionsMockEnabled.mockReturnValue(false)
   })
   afterEach(() => vi.restoreAllMocks())
@@ -166,8 +180,44 @@ describe('MapSelectPageController', () => {
   describe('handleGet', () => {
     it('requests only basic parcel data before a parcel is selected', async () => {
       const h = makeH()
-      await makeController().handleGet(makeRequest(), makeContext(), h)
+      await makeController().handleGet(
+        makeRequest(),
+        makeContext({
+          selectedParcelIds: ['SD7148-9160'],
+          multiSelectParcelIdsByPage: { [PAGE_PATH]: ['SD7148-9160'] }
+        }),
+        h
+      )
       expect(fetchParcels).toHaveBeenCalledWith(expect.any(Object), expect.any(Object))
+    })
+
+    it('restores saved multi-select answers for this page and skips unavailable parcels', async () => {
+      const h = makeH()
+      const context = makeContext({
+        selectedParcelIds: ['SD7148-9161'],
+        multiSelectParcelIdsByPage: { [PAGE_PATH]: ['SD7148-9160', 'SD7148-9999'] }
+      })
+
+      await makeController({ multiSelect: true }).handleGet(makeRequest(), context, h)
+
+      expect(h.view).toHaveBeenCalledWith(
+        'map-select-parcel',
+        expect.objectContaining({
+          selectedParcelIds: ['SD7148-9160']
+        })
+      )
+    })
+
+    it('does not restore a single-select answer on the multi-select page', async () => {
+      const h = makeH()
+      const context = makeContext({
+        selectedParcelId: 'SD7148-9160',
+        selectedParcelIds: ['SD7148-9160']
+      })
+
+      await makeController({ multiSelect: true }).handleGet(makeRequest(), context, h)
+
+      expect(h.view).toHaveBeenCalledWith('map-select-parcel', expect.objectContaining({ selectedParcelIds: [] }))
     })
 
     it('loads the list and totals on the server using the parcel service', async () => {
@@ -667,6 +717,7 @@ describe('MapSelectPageController', () => {
         expect.anything(),
         expect.objectContaining({
           selectedParcelIds: ['SD7148-9160', 'SD7148-9161'],
+          multiSelectParcelIdsByPage: { [PAGE_PATH]: ['SD7148-9160', 'SD7148-9161'] },
           selectedParcelsDisplay: 'SD7148-9160, SD7148-9161'
         })
       )
@@ -692,6 +743,53 @@ describe('MapSelectPageController', () => {
         expect.objectContaining({ selectedParcelIds: ['SD7148-9160', 'SD7148-9161'] })
       )
     })
+  })
+
+  it('keeps available selections and rejects an unavailable parcel before saving', async () => {
+    const controller = makeController({ multiSelect: true })
+    const h = makeH()
+
+    const request = makeRequest({ landParcels: ['SD7148-9160', 'SD7148-9999'] })
+    await controller.handlePost(request, makeContext(), h)
+
+    expect(log).toHaveBeenCalledWith(
+      LogCodes.LAND_GRANTS.UNAUTHORISED_PARCEL,
+      { sbi: '123456789', selectedLandParcel: 'SD7148-9999', landParcelsForSbi: ['SD7148-9160', 'SD7148-9161'] },
+      request
+    )
+
+    expect(controller.setState).not.toHaveBeenCalled()
+    expect(h.view).toHaveBeenCalledWith(
+      'map-select-parcel',
+      expect.objectContaining({
+        selectedParcelIds: ['SD7148-9160'],
+        errors: [{ text: 'Select land parcels available to your business.', href: '#land-parcels' }]
+      })
+    )
+  })
+
+  it('logs a failed authorisation lookup and keeps the selection without saving it', async () => {
+    fetchAuthorisedParcelIds.mockResolvedValue(null)
+    const controller = makeController({ multiSelect: true })
+    const selectedParcelIds = ['SD7148-9160', 'SD7148-9161']
+    const request = { ...makeRequest({ landParcels: selectedParcelIds }), method: 'post' }
+    const h = makeH()
+
+    await controller.handlePost(request, makeContext(), h)
+
+    expect(log).toHaveBeenCalledWith(
+      LogCodes.LAND_GRANTS.PARCEL_AUTH_CHECK_FAILED,
+      { sbi: '123456789', method: 'post', path: PAGE_PATH, requestedParcelIds: selectedParcelIds },
+      request
+    )
+    expect(controller.setState).not.toHaveBeenCalled()
+    expect(h.view).toHaveBeenCalledWith(
+      'map-select-parcel',
+      expect.objectContaining({
+        selectedParcelIds,
+        errors: [{ text: 'Unable to check your selected land parcels. Try again later.', href: '#land-parcels' }]
+      })
+    )
   })
 
   // These wrappers override base-class stubs that return a canned view/redirect,

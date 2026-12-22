@@ -1,6 +1,9 @@
 import { COMPOUND_ID_EXPR, hideTooltip } from './helpers.js'
 import {
+  COLOR_GOV_UK_BLUE,
+  COLOR_SELECTED_PARCEL_OUTLINE,
   LAYER_ID_FILL,
+  LAYER_ID_OUTLINE,
   FILL_OPACITY_DEFAULT,
   FILL_OPACITY_SELECTED,
   SELECTION_NONE_SENTINEL,
@@ -14,6 +17,34 @@ import {
  */
 
 /**
+ * @param {MapContext['ml']} ml
+ * @param {string[]} addedIds
+ * @param {string | undefined} inspectedId
+ */
+function styleMultiSelectParcels(ml, addedIds, inspectedId) {
+  /** @type {string | import('maplibre-gl').ExpressionSpecification} */
+  const colour = inspectedId
+    ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], '#ffdd00', COLOR_GOV_UK_BLUE]
+    : COLOR_GOV_UK_BLUE
+  ml.setPaintProperty(LAYER_ID_FILL, 'fill-color', colour)
+  /** @type {string | import('maplibre-gl').ExpressionSpecification} */
+  const addedOutline = addedIds.length
+    ? ['match', COMPOUND_ID_EXPR, addedIds, COLOR_SELECTED_PARCEL_OUTLINE, COLOR_GOV_UK_BLUE]
+    : COLOR_GOV_UK_BLUE
+  ml.setPaintProperty(
+    LAYER_ID_OUTLINE,
+    'line-color',
+    inspectedId ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], '#000000', addedOutline] : addedOutline
+  )
+  // Draw the inspected outline last so neighbouring borders cannot cover shared edges.
+  ml.setLayoutProperty(
+    LAYER_ID_OUTLINE,
+    'line-sort-key',
+    inspectedId ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], 1, 0] : 0
+  )
+}
+
+/**
  * Bridges the interact plugin's selection state to the component's public API:
  * re-applies the fill-opacity highlight and re-dispatches selection changes as
  * `parcel-map:selection` events on `host`, tagged with where the selection came
@@ -21,16 +52,26 @@ import {
  * @param {Pick<MapContext, 'host' | 'mapInstance' | 'ml' | 'cleanups' | 'multiSelect'> & { tooltip: HTMLElement | undefined }} context
  */
 export function attachSelectionRelay({ host, mapInstance, ml, tooltip, cleanups, multiSelect }) {
-  /** @param {string[]} ids */
-  const applyHighlight = (ids) => {
+  /** @type {string | undefined} */
+  let inspectedId
+  /** @type {string[]} */
+  let addedIds = []
+
+  /** @param {string[]} ids @param {number} [selectedOpacity] */
+  const applyHighlight = (ids, selectedOpacity = FILL_OPACITY_SELECTED) => {
     const matchList = ids.length > 0 ? ids : [SELECTION_NONE_SENTINEL]
-    ml.setPaintProperty(LAYER_ID_FILL, 'fill-opacity', [
-      'match',
-      COMPOUND_ID_EXPR,
-      matchList,
-      FILL_OPACITY_SELECTED,
-      FILL_OPACITY_DEFAULT
-    ])
+    /** @type {import('maplibre-gl').ExpressionSpecification} */
+    const opacity = ['match', COMPOUND_ID_EXPR, matchList, selectedOpacity, FILL_OPACITY_DEFAULT]
+    ml.setPaintProperty(
+      LAYER_ID_FILL,
+      'fill-opacity',
+      inspectedId ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], 1, opacity] : opacity
+    )
+  }
+
+  const applyMultiSelectHighlights = () => {
+    styleMultiSelectParcels(ml, addedIds, inspectedId)
+    applyHighlight(addedIds, 1)
   }
 
   /** @type {{ featureId: string | number, layerId?: unknown, idProperty?: unknown, properties?: Record<string, unknown>, geometry?: unknown } | null} */
@@ -41,6 +82,7 @@ export function attachSelectionRelay({ host, mapInstance, ml, tooltip, cleanups,
   let nextSource = SELECTION_SOURCE_MAP
   /** @type {Set<string>} */
   let selectedIds = new Set()
+  let highlightControlled = false
 
   const onSelectionChange = (
     /** @type {{ selectedFeatures: Array<{ featureId: string | number, layerId?: unknown, idProperty?: unknown, properties?: Record<string, unknown>, geometry?: unknown }> }} */ {
@@ -60,7 +102,9 @@ export function attachSelectionRelay({ host, mapInstance, ml, tooltip, cleanups,
 
     const selectedParcels = selectedFeatures.map((f) => ({ id: String(f.featureId), ...f.properties }))
     selectedIds = new Set(selectedParcels.map((p) => p.id))
-    applyHighlight([...selectedIds])
+    if (!highlightControlled) {
+      applyHighlight([...selectedIds])
+    }
     if (selectedParcels.length === 0 && tooltip) {
       hideTooltip(tooltip)
     }
@@ -75,6 +119,17 @@ export function attachSelectionRelay({ host, mapInstance, ml, tooltip, cleanups,
   cleanups.push(() => mapInstance.off?.('interact:selectionchange', onSelectionChange))
 
   return {
+    /** @param {string[]} ids */
+    highlightSelection: (ids) => {
+      highlightControlled = true
+      addedIds = ids
+      applyMultiSelectHighlights()
+    },
+    /** @param {string} [id] */
+    highlightInspection(id) {
+      inspectedId = id
+      applyMultiSelectHighlights()
+    },
     // Used by the host element's public clearSelection() so a deliberate clear
     // (not a re-click) is allowed to actually clear.
     allowNextClear: () => {

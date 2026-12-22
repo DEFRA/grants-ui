@@ -140,3 +140,24 @@ When('(the user )clicks {string} in the land parcel pagination', async function 
 Then('(the user )should see land parcel {string} selected in the list', async function (reference) {
   await expect(this.page.locator('#land-parcels').getByRole('radio', { name: reference })).toBeChecked()
 })
+
+Then(
+  '(the user )should see {string} with the following land parcels in the selection summary',
+  async function (count, dataTable) {
+    const summary = this.page.locator('#parcel-selection-summary')
+    await expect(summary).toBeVisible()
+    await expect(summary.locator('#parcel-selection-count')).toHaveText(count)
+    await expect(summary.locator('#parcel-selection-items [data-parcel-reference]')).toHaveText(
+      dataTable.raw().map((row) => row[0])
+    )
+  }
+)
+
+Then('(the user )should not see a land parcel selection summary', async function () {
+  await expect(this.page.locator('#parcel-selection-summary')).toBeHidden()
+})
+
+// Parcels on other list pages stay in the DOM, so this covers the whole list, not just the visible page.
+Then('(the user )should not see any land parcels selected in the list', async function () {
+  await expect(this.page.locator('#land-parcels input[name="landParcels"]:checked')).toHaveCount(0)
+})
