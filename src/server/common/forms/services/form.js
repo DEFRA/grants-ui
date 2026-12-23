@@ -12,6 +12,8 @@ import {
   resolveVersion
 } from '~/src/server/common/helpers/state/state-with-definition-context.js'
 import { validateNumberFormats } from '../validate-number-formats.js'
+import { validateMultiPageRepeaters } from '../../repeater/validate-multi-page-repeaters.js'
+import { validateRepeatListTables } from '../../repeater/validate-repeat-list-tables.js'
 
 /** @type {Promise<SharedRedirectRules> | null} */
 let sharedRedirectRules = null
@@ -64,6 +66,8 @@ async function readSharedRedirectRules() {
  */
 export function configureFormDefinition(definition) {
   validateNumberFormats(definition)
+  validateMultiPageRepeaters(definition)
+  validateRepeatListTables(definition)
   const environment = config.get('cdpEnvironment')
 
   for (const page of definition.pages ?? []) {

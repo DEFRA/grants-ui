@@ -10,8 +10,8 @@ import { buildPrintViewModel } from '../common/helpers/print-application-service
 import { configureFormDefinition } from '../common/forms/services/form.js'
 import DeclarationPageController from '../declaration/declaration-page.controller.js'
 import MapSubmissionPageController from '../common/map/map-submission-page.controller.js'
-import { enableRepeatPageItemNames } from '../common/helpers/repeat-page-item-names.js'
-import { enableRepeatNumberFormatting } from '../common/helpers/repeat-page-number-formatting.js'
+import { enableRepeatPageItemNames } from '../common/repeater/repeat-page-item-names.js'
+import { enableRepeatNumberFormatting } from '../common/repeater/repeat-page-number-formatting.js'
 import { createPageRenderer } from '../common/test-helpers/component-helpers.js'
 
 const renderCheckAnswers = createPageRenderer(import.meta.url, 'check-responses-page.html', {}, [

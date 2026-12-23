@@ -1,5 +1,6 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { getPage, proceed, redirectPath } from '@defra/forms-engine-plugin/engine/helpers.js'
+import { getRepeatListHref } from '../common/repeater/multi-page-repeat.js'
 import { applyTaskPageViewModel, getTaskListPath, getTaskPageNextPath } from './task-list.helper.js'
 
 const decoratedPages = new WeakSet()
@@ -73,20 +74,4 @@ export function enableRepeatTaskContext(formRequest) {
   }
 
   decoratedPages.add(page)
-}
-
-/**
- * Keeps the list's onward destination inside its URL without nesting it again
- * when an item action already carries that list URL as its returnUrl.
- * @param {RepeatPageController} page
- * @param {import('@defra/forms-engine-plugin/types').FormContextRequest} request
- * @returns {string}
- */
-function getRepeatListHref(page, request) {
-  const listHref = page.getHref(`${page.path}${page.getSummaryPath()}`)
-  const { returnUrl } = request.query
-  if (returnUrl === listHref || returnUrl?.startsWith(`${listHref}?`)) {
-    return returnUrl
-  }
-  return redirectPath(listHref, { returnUrl })
 }

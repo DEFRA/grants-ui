@@ -5,7 +5,7 @@ import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/Rep
 import TaskListPageController from './task-list-page.controller.js'
 import TaskPageController from './task-page.controller.js'
 import { enableRepeatTaskContext } from './repeat-task-context.js'
-import { enableRepeatPageItemNames } from '../common/helpers/repeat-page-item-names.js'
+import { enableRepeatPageItemNames } from '../common/repeater/repeat-page-item-names.js'
 import { buildTaskListData, getCompletionStats } from './task-list.helper.js'
 
 // Use the installed engine to cover its repeat validation and handler dispatch.

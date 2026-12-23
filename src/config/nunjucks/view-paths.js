@@ -21,6 +21,7 @@ export const viewPaths = (() => {
     path.join(serverDir, 'common/components'),
     ...templatePaths,
     path.join(serverDir, 'common/templates'),
+    path.join(serverDir, 'common/repeater/views'),
     path.join(serverDir, 'confirmation/views'),
     path.join(serverDir, 'cookies/views'),
     path.join(serverDir, 'declaration/views'),

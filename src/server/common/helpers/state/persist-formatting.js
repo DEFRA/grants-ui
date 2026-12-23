@@ -100,6 +100,25 @@ function saveInputs(context, inputs, repeatName, itemId) {
 }
 
 /**
+ * The state a page's answers are saved in: a repeat item, or top-level state.
+ * Item pages save into the same list items as their repeat page.
+ * @param {any} page
+ * @param {FormContext} context
+ * @param {string | undefined} itemId
+ * @returns {{ repeatName?: string, state?: Record<string, unknown> }}
+ */
+function getAnswerState(page, context, itemId) {
+  const repeatPage = page instanceof RepeatPageController ? page : page.repeatPage
+  if (repeatPage) {
+    return {
+      repeatName: repeatPage.repeat.options.name,
+      state: repeatPage.getItemFromList(repeatPage.getListFromState(context.state), itemId)
+    }
+  }
+  return { state: /** @type {Record<string, unknown>} */ (context.state) }
+}
+
+/**
  * Retain entered precision for display formatting and for revisiting a number question.
  * @param {import('@defra/forms-engine-plugin/types').AnyFormRequest} request
  * @param {FormContext} context
@@ -128,13 +147,8 @@ export function persistFormatting(request, context) {
     }
     return
   }
-  let repeatName
   const itemId = page.getItemId(request)
-  let state = /** @type {Record<string, unknown> | undefined} */ (context.state)
-  if (page instanceof RepeatPageController) {
-    repeatName = page.repeat.options.name
-    state = page.getItemFromList(page.getListFromState(context.state), itemId)
-  }
+  const { repeatName, state } = getAnswerState(page, context, itemId)
   if (!state) {
     return
   }
