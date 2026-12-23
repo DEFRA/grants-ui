@@ -194,7 +194,7 @@
     "sass-loader": "17.1.1",
     "snyk": "1.1309.1",
     "source-map-loader": "5.0.0",
-    "string-width": "8.3.0",
+    "string-width": "9.0.0",
     "stylelint": "17.16.0",
     "stylelint-config-gds": "3.0.0",
     "terser-webpack-plugin": "5.6.1",
