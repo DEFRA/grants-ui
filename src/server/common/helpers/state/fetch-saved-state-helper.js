@@ -2,11 +2,12 @@ import Jwt from '@hapi/jwt'
 import { statusCodes } from '~/src/server/common/constants/status-codes.js'
 import 'dotenv/config'
 import { config } from '~/src/config/config.js'
-import { parseSessionKey } from './get-cache-key-helper.js'
+import { parseSessionKey, REFERENCE_NUMBER_PATTERN } from './get-cache-key-helper.js'
 import { createApiHeadersForGrantsUiBackend } from '../auth/backend-auth-helper.js'
 import { log, LogCodes } from '../logging/log.js'
 import { createBoomError } from '../errors.js'
 import { getGrantVersion } from '../grant-version.js'
+import { SessionError } from '../../utils/errors/SessionError.js'
 
 const GRANTS_UI_BACKEND_ENDPOINT = config.get('session.cache.apiEndpoint')
 const GRANTS_UI_BACKEND_JWT_SECRET = config.get('session.cache.jwtSecret')
@@ -111,10 +112,10 @@ async function callStateApi(key, method, request, { lockToken, grantVersion } = 
  *
  * @param {string} key - The session key (`sbi:grantCode` or `sbi:grantCode:referenceNumber`)
  * @param {AnyRequest} request - The request object
- * @param {{lockToken?: string}} [options]
+ * @param {{lockToken?: string, stageCode?: string, stageRef?: string}} [options]
  * @returns {Promise<StateWithDefinitionEnvelope | null>} The envelope, or `null` on 404 / unconfigured backend
  */
-export async function fetchStateWithDefinitionFromApi(key, request, { lockToken } = {}) {
+export async function fetchStateWithDefinitionFromApi(key, request, { lockToken, stageCode, stageRef } = {}) {
   if (!GRANTS_UI_BACKEND_ENDPOINT?.length) {
     return null
   }
@@ -136,7 +137,8 @@ export async function fetchStateWithDefinitionFromApi(key, request, { lockToken 
         sbi,
         grantCode,
         includeDefinition: true,
-        applicationRef: referenceNumber
+        ...(stageRef ? { stageRef } : { applicationRef: referenceNumber }),
+        ...(stageCode && { stageCode })
       })
     })
   } catch (err) {
@@ -173,6 +175,47 @@ export async function fetchStateWithDefinitionFromApi(key, request, { lockToken 
  */
 export async function clearSavedStateFromApi(key, request, { lockToken, grantVersion } = {}) {
   return callStateApi(key, 'DELETE', request, { lockToken, grantVersion })
+}
+
+/**
+ * Clears the stage's saved state and returns its newly allocated reference.
+ * @param {{ sbi: string, grantCode: string, grantVersion: string | number, stageRef: string, lockToken: string }} params
+ * @returns {Promise<string>}
+ */
+export async function resetStageStateFromApi({ sbi, grantCode, grantVersion, stageRef, lockToken }) {
+  try {
+    const url = new URL('/state/stages/reset', GRANTS_UI_BACKEND_ENDPOINT)
+    const response = await fetch(url.href, {
+      method: 'POST',
+      headers: await createApiHeadersForGrantsUiBackend({ lockToken }),
+      body: JSON.stringify({ sbi, grantCode, grantVersion, stageRef })
+    })
+
+    if (!response.ok) {
+      throw new SessionError({
+        message: 'Unable to clear the application stage',
+        source: 'resetStageStateFromApi',
+        reason: `Backend returned HTTP ${response.status}`,
+        status: response.status
+      })
+    }
+
+    const { stageRef: newStageRef } = await response.json()
+    if (typeof newStageRef !== 'string' || !REFERENCE_NUMBER_PATTERN.test(newStageRef) || newStageRef === stageRef) {
+      throw new Error('Backend did not return a new stage reference')
+    }
+    return newStageRef
+  } catch (error) {
+    if (error instanceof SessionError) {
+      throw error
+    }
+    throw new SessionError({
+      message: 'Unable to clear the application stage',
+      source: 'resetStageStateFromApi',
+      reason: 'Backend stage reset failed',
+      status: statusCodes.badGateway
+    }).from(/** @type {Error} */ (error))
+  }
 }
 
 /**
@@ -267,6 +310,9 @@ export async function clearSavedStateFromApiByContext({ sbi, grantCode, grantVer
  * @property {string} [sbi]
  * @property {string} [grantCode]
  * @property {string} [grantVersion] - The grant version this state belongs to
+ * @property {string} [stageRef] - The reference of a non-default stage
+ * @property {string} [stageCode] - The code of a non-default stage
+ * @property {string} [originalApplicationRef] - The default application's reference for a non-default stage
  * @property {string} [applicationRef] - The application's reference (stamped on every document)
  * @property {string} [createdAt] - When the document was created: the application's start date
  * @property {boolean} [allowMultipleApplications] - Whether the backend keys this document by `applicationRef` rather than version

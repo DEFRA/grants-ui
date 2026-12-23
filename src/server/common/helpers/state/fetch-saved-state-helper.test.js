@@ -25,9 +25,9 @@ vi.mock('../logging/log.js', async () => {
   return mockLogHelper()
 })
 
-// Mock parseSessionKey
 const mockParseSessionKey = vi.fn()
-vi.mock('./get-cache-key-helper.js', () => ({
+vi.mock('./get-cache-key-helper.js', async (importOriginal) => ({
+  ...(await importOriginal()),
   parseSessionKey: mockParseSessionKey
 }))
 
@@ -35,6 +35,7 @@ let fetchLatestDefinitionFromApi
 let fetchStateWithDefinitionFromApi
 let clearSavedStateFromApi
 let clearSavedStateFromApiByContext
+let resetStageStateFromApi
 let log
 let LogCodes
 let mockRequest
@@ -94,6 +95,33 @@ describe('State API helpers', () => {
     mockParseSessionKey.mockReturnValue({
       sbi: TEST_USER_IDS.ORGANISATION_ID,
       grantCode: TEST_USER_IDS.GRANT_ID
+    })
+  })
+
+  describe('resetStageStateFromApi', () => {
+    loadHelperModule((helper) => {
+      resetStageStateFromApi = helper.resetStageStateFromApi
+    })
+
+    const { lockToken, ...scope } = byContextArgs({ stageRef: 'ABC-DEF-234-K7M' })
+
+    it('requests a stage reset using the lock token and returns the new reference', async () => {
+      mockFetch.mockResolvedValue(createMockFetchResponse({ data: { stageRef: 'ABC-DEF-234-K8M' } }))
+
+      await expect(resetStageStateFromApi({ lockToken, ...scope })).resolves.toBe('ABC-DEF-234-K8M')
+      expect(mockFetch).toHaveBeenCalledWith(
+        `${TEST_BACKEND_URL}/state/stages/reset`,
+        expect.objectContaining({ method: 'POST', body: JSON.stringify(scope) })
+      )
+      expect(createApiHeadersForGrantsUiBackend).toHaveBeenCalledWith({ lockToken })
+    })
+
+    it('rejects a response that returns the old reference', async () => {
+      mockFetch.mockResolvedValue(createMockFetchResponse({ data: { stageRef: scope.stageRef } }))
+
+      await expect(resetStageStateFromApi({ lockToken, ...scope })).rejects.toMatchObject({
+        details: { status: 502 }
+      })
     })
   })
 
@@ -171,6 +199,24 @@ describe('State API helpers', () => {
           method: 'POST',
           endpoint: expect.stringContaining('/state/with-definition'),
           summary: 'No form definition found'
+        })
+      })
+
+      it('sends stageRef as the sole reference when resuming a stage', async () => {
+        const stageRef = 'ABC-DEF-234-K7M'
+        mockParseSessionKey.mockReturnValue({
+          sbi: TEST_USER_IDS.ORGANISATION_ID,
+          grantCode: TEST_USER_IDS.GRANT_ID,
+          referenceNumber: stageRef
+        })
+        mockFetch.mockResolvedValue(createMockFetchResponse({ ok: false, status: HTTP_STATUS.NOT_FOUND }))
+
+        await expect(fetchStateWithDefinitionFromApi(key, mockRequest, { stageRef })).resolves.toBeNull()
+        expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({
+          sbi: TEST_USER_IDS.ORGANISATION_ID,
+          grantCode: TEST_USER_IDS.GRANT_ID,
+          includeDefinition: true,
+          stageRef
         })
       })
 

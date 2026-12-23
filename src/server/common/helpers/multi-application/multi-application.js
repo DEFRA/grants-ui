@@ -1,13 +1,13 @@
 import { multiApplicationRedirect } from '../../request-pipeline/redirects/multi-application-redirect.js'
 import { REDIRECTION_MAX, REDIRECTION_MIN } from '../../request-pipeline/redirects/service-root-redirect.js'
 import { applicationsSelectorPath } from '../../constants/applications-path.js'
-import { getReferenceNumber, REFERENCE_NUMBER_PATTERN, withReferenceNumber } from '../state/get-cache-key-helper.js'
+import { getJourneyReference, REFERENCE_NUMBER_PATTERN, withReferenceNumber } from '../state/get-cache-key-helper.js'
 
 // The plugin's registered name: Hapi records it on every route the plugin registers.
 const FORMS_ENGINE_PLUGIN_NAME = '@defra/forms-engine-plugin'
 
 /**
- * Keeps `?ref=` attached to every request of a journey. The forms-engine-plugin
+ * Keeps `?ref=` or `?stageRef=` attached to every request of a journey. The forms-engine-plugin
  * strips query strings (hidden-field prefill on GET, `proceed()` on POST) and
  * renders plain-path links, so: `onPreHandler` hides the ref from it on
  * `request.app`, and two `onPreResponse` hooks put it back on redirects and links.
@@ -18,11 +18,11 @@ export default {
     register: (server) => {
       // 1. Route the request: validate ?ref=, or pick 0/1/many -> start / continue / selector.
       server.ext('onPostAuth', (request, h) => multiApplicationHandler(request, h))
-      // 2. Move ref from request.query to request.app so the forms engine never strips it.
+      // 2. Hide references from the forms engine, which treats query parameters as prefill.
       server.ext('onPreHandler', (request, h) => hideReferenceNumberFromFormsEngine(request, h))
-      // 3. Put ?ref= back on every same-grant redirect (the plugin drops query params on POST).
+      // 3. Put the reference back on every same-grant redirect (the plugin drops query params on POST).
       server.ext('onPreResponse', (request, h) => reattachReferenceNumber(request, h))
-      // 4. Put ?ref= on every same-grant link of the rendered page; after the dev journey runner,
+      // 4. Put the reference on every same-grant link of the rendered page; after the dev journey runner,
       //    which also wraps the view's render.
       server.ext('onPreResponse', (request, h) => reattachReferenceNumberToRenderedLinks(request, h), {
         after: ['journey-runner']
@@ -38,8 +38,7 @@ export default {
 const isFormsEngineRoute = (request) => request.route?.realm?.plugin === FORMS_ENGINE_PLUGIN_NAME
 
 /**
- * Moves `ref` off `request.query` onto `request.app.referenceNumber` for
- * forms-engine routes, so the plugin never sees a query to strip.
+ * Hides application and stage references from the forms engine.
  *
  * @param {Request} request
  * @param {ResponseToolkit} h
@@ -50,10 +49,9 @@ const hideReferenceNumberFromFormsEngine = (request, h) => {
     return h.continue
   }
 
-  const { ref, ...queryWithoutRef } = request.query ?? {}
-
-  // Same validation as reading it from the query: a malformed ref is never stashed.
-  if (typeof ref !== 'string' || !REFERENCE_NUMBER_PATTERN.test(ref)) {
+  const { ref, stageRef, ...queryWithoutRef } = request.query ?? {}
+  const validRef = typeof ref === 'string' && REFERENCE_NUMBER_PATTERN.test(ref)
+  if (!validRef && stageRef === undefined) {
     return h.continue
   }
 
@@ -62,7 +60,10 @@ const hideReferenceNumberFromFormsEngine = (request, h) => {
     /** @type {unknown} */ (request)
   )
   mutableRequest.app ??= {}
-  mutableRequest.app.referenceNumber = ref
+  if (validRef) {
+    mutableRequest.app.referenceNumber = ref
+  }
+  // The stage reference has already been resolved into request.app during onPostAuth.
   mutableRequest.query = queryWithoutRef
 
   return h.continue
@@ -79,11 +80,11 @@ const hideReferenceNumberFromFormsEngine = (request, h) => {
 const staysInJourney = (slug, location) => {
   const path = location.split(/[?#]/, 1)[0]
 
-  return path !== `/${slug}/applications` && (location.startsWith(`/${slug}/`) || location === `/${slug}`)
+  return path !== `/${slug}/applications` && (path.startsWith(`/${slug}/`) || path === `/${slug}`)
 }
 
 /**
- * Puts `?ref=` back on every same-grant redirect, the plugin's own included.
+ * Puts the reference back on every same-grant redirect, the plugin's own included.
  * Anything leaving the journey (sign-out, agreements, another grant) is left alone.
  *
  * @param {Request} request
@@ -91,7 +92,7 @@ const staysInJourney = (slug, location) => {
  * @returns {symbol}
  */
 const reattachReferenceNumber = (request, h) => {
-  const ref = getReferenceNumber(request)
+  const reference = getJourneyReference(request)
   const slug = request.params?.slug
   const response = /** @type {{ statusCode?: number, headers?: Record<string, string> }} */ (request.response)
   const headers = response?.headers
@@ -102,7 +103,7 @@ const reattachReferenceNumber = (request, h) => {
     response.statusCode >= REDIRECTION_MIN &&
     response.statusCode <= REDIRECTION_MAX
 
-  if (!ref || !slug || !isRedirect || !headers || typeof location !== 'string') {
+  if (!reference || !slug || !isRedirect || !headers || typeof location !== 'string') {
     return h.continue
   }
 
@@ -177,7 +178,7 @@ const rewriteLinks = (request, slug, html) =>
   })
 
 /**
- * Puts `?ref=` on every same-grant link of a rendered page. Vision renders the
+ * Puts the reference on every same-grant link of a rendered page. Vision renders the
  * view at marshal time through `source.manager._render`, so that is wrapped on
  * this one response: the view response itself (status, headers, cookies,
  * settings) is left untouched.
@@ -187,13 +188,13 @@ const rewriteLinks = (request, slug, html) =>
  * @returns {symbol}
  */
 const reattachReferenceNumberToRenderedLinks = (request, h) => {
-  const ref = getReferenceNumber(request)
+  const reference = getJourneyReference(request)
   const slug = request.params?.slug
   const response = /** @type {ViewResponse} */ (request.response)
   const source = response?.source
   const manager = source?.manager
 
-  if (!ref || !slug || !manager || response.variety !== 'view') {
+  if (!reference || !slug || !manager || response.variety !== 'view') {
     return h.continue
   }
 
@@ -221,7 +222,7 @@ const multiApplicationHandler = async (request, h) => {
     return h.continue
   }
 
-  return multiApplicationRedirect(request, h)
+  return multiApplicationRedirect(request, h, isFormsEngineRoute(request))
 }
 
 /**

@@ -1,0 +1,56 @@
+engine: V2
+name: Example Grant With Stages - Supporting Evidence
+metadata:
+  id: 4e617f8c-066a-448c-a49b-b330e9ed4301
+  enabledInProd: false
+  permissions:
+    enforce: false
+pages:
+  - title: Supporting evidence
+    path: /start
+    id: 92c747c1-2b28-43fd-bb70-61dd5ed695f4
+    components:
+      - name: evidenceGuidance
+        title: Evidence guidance
+        type: Html
+        content: <p class="govuk-body">Describe what your evidence shows and when you collected it.</p>
+        id: 9a1ef029-dfff-4634-8437-c57a47adf7f5
+      - name: evidenceDescription
+        title: Evidence description
+        type: TextField
+        options:
+          required: true
+        id: dad70197-7228-4c95-a582-6b7e9c2ef489
+  - title: Check your supporting evidence
+    path: /summary
+    controller: CheckResponsesPageController
+    id: 54b7549e-4311-4440-9452-78d74616968c
+  - title: Send supporting evidence
+    path: /declaration
+    controller: DeclarationPageController
+    id: bb389674-6fc3-45e2-8d22-cb03bd721583
+    config:
+      submitButtonText: Confirm and send
+    components:
+      - name: evidenceDeclaration
+        title: Supporting evidence declaration
+        type: Html
+        id: 6f3ecffe-b263-4ef0-b35f-f4d33420dea5
+        content: <p class="govuk-body">I confirm my answers are correct.</p>
+  - title: Supporting evidence submitted
+    path: /confirmation
+    controller: ConfirmationPageController
+    id: 565eabe5-1195-4086-894d-44a6c77d7db4
+    config:
+      panelTitle: Supporting evidence submitted
+      panelText: Your stage reference
+    components:
+      - name: evidenceNextSteps
+        title: What happens next
+        type: Html
+        id: 640d0737-3328-4806-8257-d3dd548e7d16
+        content: <p class="govuk-body">Keep this reference so you can return to this confirmation later.</p>
+sections: []
+lists: []
+conditions: []
+schema: 2

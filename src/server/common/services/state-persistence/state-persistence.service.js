@@ -2,10 +2,11 @@ import {
   getCacheKey,
   buildSessionKey,
   getReferenceNumber,
+  getStageReference,
   setReferenceNumber
 } from '~/src/server/common/helpers/state/get-cache-key-helper.js'
 import { getGrantVersion } from '~/src/server/common/helpers/grant-version.js'
-import { clearSavedStateFromApi } from '../../helpers/state/fetch-saved-state-helper.js'
+import { clearSavedStateFromApi, resetStageStateFromApi } from '../../helpers/state/fetch-saved-state-helper.js'
 import { getStateWithDefinition, resolveVersion } from '../../helpers/state/state-with-definition-context.js'
 import { persistStateToApi } from '../../helpers/state/persist-state-helper.js'
 import { ADDITIONAL_IDENTIFIER, CacheService } from '@defra/forms-engine-plugin/cache-service.js'
@@ -106,7 +107,13 @@ export class StatePersistenceService extends CacheService {
     const key = this._Key(request)
     const grantVersion = await this._resolveActiveGrantVersion(request)
     const lockToken = this._buildLockToken(request, grantVersion)
-    const persisted = await persistStateToApi(state, key, { lockToken, grantVersion, ...options })
+    const stageRef = getStageReference(request)
+    const persisted = await persistStateToApi(state, key, {
+      lockToken,
+      grantVersion,
+      ...options,
+      ...(stageRef && { stageRef, failOnError: true })
+    })
     if (persisted) {
       await this._refreshStashedState(request, state)
     }
@@ -116,6 +123,7 @@ export class StatePersistenceService extends CacheService {
     const referenceNumber = /** @type {string | undefined} */ (state?.$$__referenceNumber)
     if (
       persisted &&
+      !stageRef &&
       referenceNumber &&
       !getReferenceNumber(request) &&
       (allowMultipleApplications ?? (await this._allowsMultipleApplications(request)))
@@ -249,6 +257,19 @@ export class StatePersistenceService extends CacheService {
     const grantVersion = await this._resolveActiveGrantVersion(request)
     const lockToken = this._buildLockToken(request, grantVersion)
     await clearSavedStateFromApi(key, request, { lockToken, grantVersion })
+  }
+
+  /**
+   * Clears a stage and returns its new reference under the same original application.
+   * @param {AnyRequest} request
+   * @param {string} stageRef
+   * @returns {Promise<string>}
+   */
+  async resetStage(request, stageRef) {
+    const { sbi, grantCode } = getCacheKey(request)
+    const grantVersion = await this._resolveActiveGrantVersion(request)
+    const lockToken = this._buildLockToken(request, grantVersion)
+    return resetStageStateFromApi({ sbi, grantCode, grantVersion, stageRef, lockToken })
   }
 
   /**

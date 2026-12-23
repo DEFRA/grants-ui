@@ -1,0 +1,68 @@
+engine: V2
+name: Example Grant With Stages
+metadata:
+  id: ac95cb64-7e17-41e0-b734-c341fdf275f9
+  referenceNumberPrefix: EGWS
+  enabledInProd: false
+  allowMultipleApplications: true
+  grantRedirectRules:
+    excludedPaths: ['print-submitted-application']
+  permissions:
+    enforce: false
+pages:
+  - title: Example Grant With Stages
+    path: /start
+    id: 94fac46f-40d9-4557-9fad-a479538107ec
+    components:
+      - name: applicationNameGuidance
+        title: Application name guidance
+        type: Html
+        content: <p class="govuk-body">Choose a name you can use to tell this application apart from others.</p>
+        id: 0c5fd1d7-755e-4ecb-adf9-e3f76dd04e35
+      - name: applicationName
+        title: Application name
+        type: TextField
+        options:
+          required: true
+        id: 953be621-73c1-43ff-8923-c9f32cc30459
+  - title: Check your answers
+    path: /summary
+    controller: CheckResponsesPageController
+    id: 2dd5f58e-e128-4267-bb24-85b1aed9e630
+  - title: Confirm and send your application
+    path: /declaration
+    controller: DeclarationPageController
+    id: 9aee8bb1-066b-4a74-ba60-4a7170b53428
+    config:
+      warningText: You can only send this application once.
+    components:
+      - name: applicationDeclaration
+        title: Application declaration
+        type: Html
+        id: f9f32ae4-ccb1-4262-8d1f-f5ba798a58ae
+        content: <p class="govuk-body">By sending this application, you confirm that your answers are accurate.</p>
+  - title: Application submitted
+    path: /confirmation
+    controller: ConfirmationPageController
+    id: 10c11480-8b93-4659-934b-c8e1e70db96c
+    config:
+      panelTitle: Application submitted
+      panelText: Your application reference
+    components:
+      - name: applicationNextSteps
+        title: What happens next
+        type: Html
+        id: f35567ec-0eb6-4560-a9fb-bb91909e5044
+        content: |
+          <h2 class="govuk-heading-m">What happens next</h2>
+          <p class="govuk-body">In this example, GAS is not "stage-aware" so, you can proceed to the supporting evidence stage as soon as you send your application.</p>
+          <p class="govuk-body"><a class="govuk-link" href="/{{ slug }}?ref={{ referenceNumber }}&amp;stage=supporting-evidence">Continue to supporting evidence</a></p>
+          <p class="govuk-body"><a class="govuk-link" href="/{{ slug }}/print-submitted-application" target="_blank">View / Print submitted application (opens in new tab)</a></p>
+  - title: PrintSubmittedApplication
+    path: /print-submitted-application
+    controller: PrintSubmittedApplicationController
+    id: f4599e1c-4695-410c-8dec-db9e2750936a
+sections: []
+lists: []
+conditions: []
+schema: 2

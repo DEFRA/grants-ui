@@ -82,7 +82,7 @@ describe('multiApplication plugin', () => {
 
     const result = await handler(request, h)
 
-    expect(multiApplicationRedirect).toHaveBeenCalledWith(request, h)
+    expect(multiApplicationRedirect).toHaveBeenCalledWith(request, h, true)
     expect(result).toBe(h.continue)
   })
 
@@ -113,7 +113,7 @@ describe('multiApplication plugin', () => {
 
     await handler(request, h)
 
-    expect(multiApplicationRedirect).toHaveBeenCalledWith(request, h)
+    expect(multiApplicationRedirect).toHaveBeenCalledWith(request, h, false)
   })
 
   it('runs even when request.route is absent, as long as the request names a grant', async () => {
@@ -171,6 +171,27 @@ describe('multiApplication plugin - reattaching the ref to redirects', () => {
 
     expect(request.response.headers.location).toBe('/test-grant/next?ref=REF-1')
     expect(result).toBe(h.continue)
+  })
+
+  it('puts stageRef back on a stage POST redirect after the reference is hidden', () => {
+    const handler = registerAndGetPreResponse(server)
+    const request = {
+      ...makeRequest({ ref: '', location: '/test-grant?language=en' }),
+      app: { stageReference: 'APP-ABC-DEF-HJK' }
+    }
+
+    handler(request, h)
+
+    expect(request.response.headers.location).toBe('/test-grant?language=en&stageRef=APP-ABC-DEF-HJK')
+  })
+
+  it('leaves a redirect that explicitly selects a stage alone', () => {
+    const handler = registerAndGetPreResponse(server)
+    const request = makeRequest({ location: '/test-grant/next?stageRef=APP-ABC-DEF-HJK' })
+
+    handler(request, h)
+
+    expect(request.response.headers.location).toBe('/test-grant/next?stageRef=APP-ABC-DEF-HJK')
   })
 
   it('preserves query parameters the redirect already carries', () => {
@@ -338,6 +359,17 @@ describe('multiApplication plugin - hiding the ref from the forms engine', () =>
     expect(result).toBe(h.continue)
   })
 
+  it('hides stageRef from the forms engine without clearing the resolved stage reference', () => {
+    const handler = registerAndGetPreHandler(server)
+    const stageReference = 'APP-ABC-DEF-HJK'
+    const request = { ...makeRequest({ query: { stageRef: stageReference } }), app: { stageReference } }
+
+    handler(request, h)
+
+    expect(request.query).toEqual({})
+    expect(request.app).toEqual({ stageReference })
+  })
+
   it('keeps every other query parameter in place', () => {
     const handler = registerAndGetPreHandler(server)
     const request = makeRequest({ query: { ref: 'REF-1', returnUrl: '/test-grant/summary' } })
@@ -483,6 +515,19 @@ describe('multiApplication plugin - reattaching the ref to rendered links', () =
 
     expect(html).toBe(
       '<a href="/test-grant/tasks?ref=REF-1">Tasks</a><form action="/test-grant/page?ref=REF-1"></form><a href=\'/test-grant?ref=REF-1\'>Root</a>'
+    )
+  })
+
+  it('adds stageRef to the form action and keeps an explicit application link', async () => {
+    const request = makeViewRequest({
+      html: '<form action="/test-grant/page"></form><a href="/test-grant?ref=APP-ABC-DEF">Application</a>'
+    })
+    request.app = { stageReference: 'APP-ABC-DEF-HJK' }
+
+    const { html } = await render(request)
+
+    expect(html).toBe(
+      '<form action="/test-grant/page?stageRef=APP-ABC-DEF-HJK"></form><a href="/test-grant?ref=APP-ABC-DEF">Application</a>'
     )
   })
 

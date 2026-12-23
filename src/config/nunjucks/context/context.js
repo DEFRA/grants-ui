@@ -254,7 +254,7 @@ export async function context(request) {
  */
 
 /**
- * @typedef {Request & { app: { model?: { def?: { metadata?: FormMetadata } }, stateWithDefinition?: Promise<DefinitionEnvelope | null>, routingDefinition?: Promise<DefinitionEnvelope | null>, cspNonce?: string, userRoleAnalytics?: { role: string, token: string } } }} ExtendedRequest
+ * @typedef {Request & { app: { model?: { def?: { metadata?: FormMetadata } }, stateWithDefinition?: Promise<DefinitionEnvelope | null>, routingDefinition?: Promise<DefinitionEnvelope | null>, stageGrantAllowsMultipleApplications?: boolean, cspNonce?: string, userRoleAnalytics?: { role: string, token: string } } }} ExtendedRequest
  */
 
 /**

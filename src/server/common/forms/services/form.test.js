@@ -95,6 +95,19 @@ describe('form', () => {
       await expect(result).resolves.toBeDefined()
     })
 
+    test('uses distinct model cache IDs for the default journey and its stages under the same slug', async () => {
+      const slug = 'test-grant'
+      const definition = { definition: { name: 'Grant form', pages: [] }, updatedAt: '2026-12-01' }
+      mockBackendRequest()
+      const service = await formsService()
+
+      mockBackendStateWithDefinition({ definition, state: null })
+      expect(await service.getFormMetadata(slug)).toMatchObject({ slug, id: slug })
+
+      mockBackendStateWithDefinition({ definition, state: { stageCode: 'supporting-evidence' } })
+      expect(await service.getFormMetadata(slug)).toMatchObject({ slug, id: `${slug}:supporting-evidence` })
+    })
+
     test('throws error for unknown id when no request context is active', async () => {
       vi.mocked(currentRequest).mockReturnValue(undefined)
 

@@ -90,7 +90,7 @@ export function resetApplicationsScript(grants) {
   return `
 const grants = ${JSON.stringify(grants)};
 const removed = {};
-for (const collection of ['state__grant_application_state', 'state__grant_application_locks', 'state__grant_application_submissions', 'grant_application_submissions', 'submissions']) {
+for (const collection of ['state__grant_application_state', 'state__grant_application_stages', 'state__grant_application_locks', 'state__grant_application_submissions', 'grant_application_submissions', 'submissions']) {
   removed[collection] = db.getCollection(collection).deleteMany({ grantCode: { $in: grants } }).deletedCount;
 }
 print('EXAMPLES:' + JSON.stringify(removed));

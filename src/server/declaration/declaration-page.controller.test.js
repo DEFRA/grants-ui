@@ -467,6 +467,25 @@ describe('DeclarationPageController', () => {
       expect(mockH.redirect).toHaveBeenCalledWith('/example-grant-with-auth/confirmation')
     })
 
+    test('records stage completion in its form state', async () => {
+      const stageRef = 'ABC-DEF-234-K7M'
+      const stageState = { $$__referenceNumber: stageRef, evidenceDescription: 'Photos' }
+      mockCacheService.getState.mockResolvedValueOnce(stageState)
+      const stageRequest = {
+        ...mockRequest,
+        app: { ...mockRequest.app, referenceNumber: stageRef, stageReference: stageRef }
+      }
+
+      await controller.makePostRouteHandler()(stageRequest, { ...mockContext, referenceNumber: stageRef }, mockH)
+
+      expect(mockCacheService.setState).toHaveBeenCalledWith(stageRequest, {
+        ...stageState,
+        submittedAt: '2025-01-01T00:00:00.000Z',
+        submittedBy: '1234567890'
+      })
+      expect(mockH.redirect).toHaveBeenCalledWith('/example-grant-with-auth/confirmation')
+    })
+
     test('should re-render with errors and not submit when a page component fails validation', async () => {
       const errors = [{ href: '#agree', text: 'Select to confirm you agree to the declaration' }]
       const handler = controller.makePostRouteHandler()

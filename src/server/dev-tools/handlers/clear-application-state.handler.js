@@ -5,7 +5,11 @@ import { clearSavedStateFromApiByContext } from '~/src/server/common/helpers/sta
 import { mintLockToken } from '~/src/server/common/helpers/lock/lock-token.js'
 import { log, LogCodes } from '../../common/helpers/logging/log.js'
 import { YarKeys } from '~/src/server/common/constants/session-keys.js'
-import { getReferenceNumber, setReferenceNumber } from '~/src/server/common/helpers/state/get-cache-key-helper.js'
+import {
+  getReferenceNumber,
+  getStageReference,
+  setReferenceNumber
+} from '~/src/server/common/helpers/state/get-cache-key-helper.js'
 
 /**
  * @typedef {import('@hapi/hapi').Request & {
@@ -22,14 +26,22 @@ import { getReferenceNumber, setReferenceNumber } from '~/src/server/common/help
  */
 export async function clearApplicationStateHandler(request, h) {
   const slug = request.params?.slug || ''
+  const stageRef = getStageReference(request)
+  let newStageRef
 
-  if (slug) {
+  if (stageRef) {
+    newStageRef = await getFormsCacheService(request.server).resetStage(request, stageRef)
+  } else if (slug) {
     await clearStateWithSlug(request)
   } else {
     await clearStateWithoutSlug(request)
   }
 
   await clearParcelCache(/** @type {{ sbi?: string }} */ (request.auth?.credentials)?.sbi)
+
+  if (newStageRef) {
+    return h.redirect(`/${slug}?stageRef=${encodeURIComponent(newStageRef)}`)
+  }
 
   // The deleted application's ref must not follow the user: the multi-application plugin
   // re-attaches the request's ref to same-grant redirects, which would 404 on the grant root.

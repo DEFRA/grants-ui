@@ -46,7 +46,8 @@ describe('clearApplicationStateHandler', () => {
 
     mockCacheService = {
       _Key: vi.fn().mockReturnValue('test-session-key'),
-      clearState: vi.fn().mockResolvedValue(undefined)
+      clearState: vi.fn().mockResolvedValue(undefined),
+      resetStage: vi.fn().mockResolvedValue('ABC-DEF-234-K8M')
     }
 
     getFormsCacheService.mockReturnValue(mockCacheService)
@@ -63,6 +64,29 @@ describe('clearApplicationStateHandler', () => {
     mockH = {
       redirect: vi.fn((url) => ({ redirect: url }))
     }
+  })
+
+  describe('when a stage reference is resolved', () => {
+    beforeEach(() => {
+      mockRequest.params.slug = 'my-application'
+      mockRequest.app.stageReference = 'ABC-DEF-234-K7M'
+    })
+
+    it('clears the stage and redirects to the new stage reference', async () => {
+      const result = await clearApplicationStateHandler(mockRequest, mockH)
+
+      expect(mockCacheService.resetStage).toHaveBeenCalledWith(mockRequest, 'ABC-DEF-234-K7M')
+      expect(mockCacheService.clearState).not.toHaveBeenCalled()
+      expect(result).toEqual({ redirect: '/my-application?stageRef=ABC-DEF-234-K8M' })
+    })
+
+    it('propagates a failure to clear the stage without redirecting', async () => {
+      const error = new Error('Stage reset failed')
+      mockCacheService.resetStage.mockRejectedValue(error)
+
+      await expect(clearApplicationStateHandler(mockRequest, mockH)).rejects.toBe(error)
+      expect(mockH.redirect).not.toHaveBeenCalled()
+    })
   })
 
   describe('when slug is provided', () => {

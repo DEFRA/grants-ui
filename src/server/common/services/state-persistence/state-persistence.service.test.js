@@ -22,7 +22,8 @@ vi.mock('../../helpers/logging/log.js', async () => {
 })
 
 vi.mock('../../helpers/state/fetch-saved-state-helper.js', () => ({
-  clearSavedStateFromApi: vi.fn()
+  clearSavedStateFromApi: vi.fn(),
+  resetStageStateFromApi: vi.fn()
 }))
 vi.mock('../../helpers/state/persist-state-helper.js', () => ({
   persistStateToApi: vi.fn()
@@ -61,6 +62,42 @@ describe('StatePersistenceService', () => {
     vi.clearAllMocks()
     persistModule.persistStateToApi.mockResolvedValue(true)
     getCacheKey.mockReturnValue(CACHE_KEY)
+  })
+
+  test('resets a stage with a lock for the backend-resolved grant version', async () => {
+    const stageRef = 'ABC-DEF-234-K7M'
+    const newStageRef = 'ABC-DEF-234-K8M'
+    const grantVersion = '2.0.0'
+    contextModule.getStateWithDefinition.mockResolvedValue({ state: { grantVersion, stageRef } })
+    contextModule.resolveVersion.mockReturnValue(grantVersion)
+    fetchModule.resetStageStateFromApi.mockResolvedValue(newStageRef)
+
+    await expect(service.resetStage(fakeRequest, stageRef)).resolves.toBe(newStageRef)
+    expect(lockModule.mintLockToken).toHaveBeenCalledWith(lockTokenArgs(grantVersion))
+    expect(fetchModule.resetStageStateFromApi).toHaveBeenCalledWith({
+      sbi: SBI,
+      grantCode: GRANT_CODE,
+      stageRef,
+      ...persistOptions(grantVersion)
+    })
+  })
+
+  test('persists an existing stage without rescoping the request to a default application', async () => {
+    const stageRef = 'ABC-DEF-234-K7M'
+    const grantVersion = '2.0.0'
+    const request = { ...fakeRequest, app: { grantVersion, stageReference: stageRef } }
+    const state = { $$__referenceNumber: stageRef, answer: 'saved' }
+    getCacheKey.mockReturnValue({ ...CACHE_KEY, referenceNumber: stageRef })
+
+    await service.setState(request, state, { allowMultipleApplications: true })
+
+    expect(persistModule.persistStateToApi).toHaveBeenCalledWith(state, `${SESSION_KEY}:${stageRef}`, {
+      ...persistOptions(grantVersion),
+      stageRef,
+      failOnError: true
+    })
+    expect(request.app.stageReference).toBe(stageRef)
+    expect(request.app.referenceNumber).toBeUndefined()
   })
 
   test('Key generates the correct key', () => {

@@ -9,6 +9,7 @@ import {
   storeSlugInContext
 } from '~/src/server/common/helpers/form-slug-helper.js'
 import { getFormsCacheService } from '~/src/server/common/helpers/forms-cache/forms-cache.js'
+import { getStageReference } from '~/src/server/common/helpers/state/get-cache-key-helper.js'
 import {
   submitClaim,
   submitGrantApplication
@@ -438,13 +439,17 @@ export default class DeclarationPageController extends SummaryPageController {
     )
 
     const currentState = await cacheService.getState(request)
-
+    const isStage = getStageReference(request)
     await cacheService.setState(request, {
       ...currentState,
-      applicationStatus: ApplicationStatus.SUBMITTED,
+      ...(!isStage && { applicationStatus: ApplicationStatus.SUBMITTED }),
       submittedAt: applicationData.metadata?.submittedAt,
       submittedBy: /** @type {string | undefined} */ (crn)
     })
+
+    if (isStage) {
+      return
+    }
 
     log(
       LogCodes.SUBMISSION.APPLICATION_STATUS_UPDATED,
