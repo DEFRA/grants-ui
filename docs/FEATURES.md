@@ -512,7 +512,8 @@ config:
 The task helper reads this directly from `metadata.pageConfig`. It excludes
 the page from completion counts and task-completion requirements; it does not remove the page from the grant journey.
 The setting applies only when the page has no required question components and no configured completion requirement
-under `metadata.tasklist.completionRequirements`. Those requirements always retain their existing completion semantics.
+under `config.taskList.completionRequirements` on the task list page. Existing definitions can still use
+`metadata.tasklist.completionRequirements`.
 
 Default guidance pages and guidance-only `TaskPageController` pages remain excluded. Custom result pages opt in through
 their form definitions; Check answers and Declaration remain tasks. A custom controller's exclusion does not depend on

@@ -188,7 +188,10 @@ describe('task-list.helper', () => {
       expect(data[0].items[0].status.tag).toBeUndefined()
     })
 
-    it('should handle "cannot start yet" status when completeInOrder is true', () => {
+    it.each([
+      { description: 'by default', tasklist: {} },
+      { description: 'with the legacy task list flag', tasklist: { completeInOrder: true } }
+    ])('shows "cannot start yet" for a later question $description', ({ tasklist }) => {
       const mockModel = {
         serviceUrl: '/service',
         page: {
@@ -198,7 +201,7 @@ describe('task-list.helper', () => {
           }
         }
       }
-      const formModel = { def: { metadata: {} }, pageMap: buildPageMap(mockModel.page.def.pages) }
+      const formModel = { def: { metadata: { tasklist } }, pageMap: buildPageMap(mockModel.page.def.pages) }
       const state = {}
 
       const data = buildTaskListData(mockModel, formModel, state)
@@ -219,11 +222,8 @@ describe('task-list.helper', () => {
         pageMap: buildPageMap(mockModel.page.def.pages),
         def: { metadata: {} },
         conditions: {
-          cond1: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => false
-        })
+          cond1: { fn: () => false }
+        }
       }
       const state = { q1: 'val1' }
 
@@ -248,11 +248,8 @@ describe('task-list.helper', () => {
         pageMap: buildPageMap(mockModel.page.def.pages),
         def: { metadata: {} },
         conditions: {
-          cond1: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => true
-        })
+          cond1: { fn: () => true }
+        }
       }
       const state = { q1: 'val1', q2: 'val2' }
 
@@ -383,11 +380,8 @@ describe('task-list.helper', () => {
         pageMap: buildPageMap(mockModel.page.def.pages),
         def: { metadata: {}, pages: mockModel.page.def.pages },
         conditions: {
-          cond1: { items: [] }
-        },
-        makeCondition: () => ({
-          fn: () => false
-        })
+          cond1: { fn: () => false }
+        }
       }
       const state = { q1: 'val1' }
 

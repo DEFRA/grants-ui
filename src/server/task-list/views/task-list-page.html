@@ -3,6 +3,34 @@
 {% from "govuk/components/task-list/macro.njk" import govukTaskList %}
 {% from "partials/components.html" import componentList %}
 
+{% macro renderTaskLists(lists, groupId, showHeadings) %}
+  {% for task in lists %}
+    {% set listId = groupId ~ '-' ~ loop.index %}
+    {% set showHeading = task.title and (showHeadings or task.pageAnyOrderHint) %}
+    {% if showHeading %}
+      <h2 id="{{ listId }}-heading" class="govuk-heading-m{{ ' govuk-!-margin-bottom-1' if task.pageAnyOrderHint }}">
+        {{ task.title }}
+      </h2>
+    {% endif %}
+    {% if task.pageAnyOrderHint %}
+      <p id="{{ listId }}-order-hint" class="govuk-hint app-task-list__order-hint govuk-!-margin-top-0">
+        {{ task.pageAnyOrderHint }}
+      </p>
+    {% endif %}
+
+    {{
+      govukTaskList({
+        idPrefix: listId,
+        items: task.items,
+        attributes: {
+          'aria-labelledby': { value: listId ~ '-heading' if showHeading else false, optional: true },
+          'aria-describedby': { value: listId ~ '-order-hint' if task.pageAnyOrderHint else false, optional: true }
+        }
+      })
+    }}
+  {% endfor %}
+{% endmacro %}
+
 {% block content %}
   <div class="govuk-grid-row">
     <div class="{{ gridColumnClass(page) }}">
@@ -20,16 +48,18 @@
       {% endif %}
 
       {# Render task list #}
-      {% for task in tasks %}
-        {% if tasks | length > 1 %}
-          <h2 class="govuk-heading-m">{{ task.title }}</h2>
+      {% for group in taskGroups %}
+        {% set groupId = 'task-list-' ~ loop.index %}
+        {% if group.hint %}
+          <div class="app-task-list__group" role="group" aria-labelledby="{{ groupId }}-order-hint">
+            <p id="{{ groupId }}-order-hint" class="govuk-body-s app-task-list__order-hint govuk-!-margin-bottom-3">
+              {{ group.hint }}
+            </p>
+            {{ renderTaskLists(group.lists, groupId, tasks | length > 1) }}
+          </div>
+        {% else %}
+          {{ renderTaskLists(group.lists, groupId, tasks | length > 1) }}
         {% endif %}
-
-        {{
-          govukTaskList({
-            items: task.items
-          })
-        }}
       {% endfor %}
 
       {# Render any components defined on the page (e.g., Html guidance) #}

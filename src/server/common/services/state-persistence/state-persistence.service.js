@@ -11,6 +11,7 @@ import { persistStateToApi } from '../../helpers/state/persist-state-helper.js'
 import { ADDITIONAL_IDENTIFIER, CacheService } from '@defra/forms-engine-plugin/cache-service.js'
 import { debug, LogCodes } from '../../helpers/logging/log.js'
 import { mintLockToken } from '../../helpers/lock/lock-token.js'
+import { preserveDeferredRepeatDraft } from '~/src/server/task-list/task-list-repeat-resume.js'
 
 /**
  * Service responsible for persisting form/session state to the backend API.
@@ -106,9 +107,10 @@ export class StatePersistenceService extends CacheService {
     const key = this._Key(request)
     const grantVersion = await this._resolveActiveGrantVersion(request)
     const lockToken = this._buildLockToken(request, grantVersion)
-    const persisted = await persistStateToApi(state, key, { lockToken, grantVersion, ...options })
+    const stateToPersist = preserveDeferredRepeatDraft(request, state)
+    const persisted = await persistStateToApi(stateToPersist, key, { lockToken, grantVersion, ...options })
     if (persisted) {
-      await this._refreshStashedState(request, state)
+      await this._refreshStashedState(request, stateToPersist)
     }
 
     // A brand-new application of a multi-application grant: scope the creating request to the

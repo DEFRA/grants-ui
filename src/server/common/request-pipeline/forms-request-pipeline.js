@@ -5,8 +5,10 @@ import { resolveApplicationWindowClosedPath } from './redirects/application-wind
 import { applyLocationHints } from '../map/location-hints.js'
 import { persistFormatting } from '../helpers/state/persist-formatting.js'
 import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
+import { getBlockedTaskPageRedirect } from '~/src/server/task-list/task-list-engine.js'
 import { enableRepeatPageItemNames } from '../helpers/repeat-page-item-names.js'
 import { enableRepeatNumberFormatting } from '../helpers/repeat-page-number-formatting.js'
+import { statusCodes } from '../constants/status-codes.js'
 
 /**
  * Pipeline handler that delegates to forms status redirect, then enforces page permissions.
@@ -43,6 +45,11 @@ export async function formsRequestPipeline(request, h, context) {
   const permissionResult = await enforcePagePermission(request, h, context)
 
   if (permissionResult === h.continue) {
+    const taskListRedirect = getBlockedTaskPageRedirect(context)
+    if (taskListRedirect) {
+      const status = request.method === 'post' ? statusCodes.seeOther : statusCodes.redirect
+      return h.redirect(taskListRedirect).code(status).takeover()
+    }
     applyLocationHints(request, context)
     persistFormatting(request, context)
     enableRepeatPageItemNames(request)

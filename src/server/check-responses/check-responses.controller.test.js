@@ -547,6 +547,40 @@ describe('CheckResponsesPageController', () => {
       })
     })
 
+    it('omits the calculated value from a hidden task from Check answers', () => {
+      mockModel.def.metadata = { tasklist: { taskRules: { costs: { condition: 'show-costs' } } } }
+      mockModel.pages = [
+        {
+          path: '/costs',
+          pageDef: { section: 'costs' },
+          condition: { fn: () => false },
+          derivedState: { stateKeys: ['estimate'] }
+        }
+      ]
+      mockModel.def.metadata.pageConfig = {
+        [mockPageDef.path]: {
+          additionalSections: [
+            {
+              title: 'Costs',
+              items: [
+                { title: 'Estimated cost', stateValue: 'additionalAnswers.estimate' },
+                { title: 'Total cost', stateValue: 'additionalAnswers.total' }
+              ]
+            }
+          ]
+        }
+      }
+      controller = new CheckResponsesPageController(mockModel, mockPageDef)
+      const state = { additionalAnswers: { estimate: 500, total: 1200 } }
+      const result = controller.getSummaryViewModel(mockRequest, mockContext({ state }))
+
+      expect(result.checkAnswers[1].summaryList.rows).toEqual([
+        { key: { text: 'Estimated cost' }, value: { text: 'Not provided' } },
+        { key: { text: 'Total cost' }, value: { text: 1200 } }
+      ])
+      expect(state.additionalAnswers.estimate).toBe(500)
+    })
+
     it.each([
       ['a calculated cost', { additionalAnswers: { totalEstimatedCost: 800 } }, 800],
       ['a zero cost', { additionalAnswers: { totalEstimatedCost: 0 } }, 0],

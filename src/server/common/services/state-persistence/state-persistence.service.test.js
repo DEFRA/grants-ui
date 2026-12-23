@@ -6,6 +6,10 @@ import * as contextModule from '../../helpers/state/state-with-definition-contex
 import { getCacheKey } from '~/src/server/common/helpers/state/get-cache-key-helper.js'
 import { debug, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import * as lockModule from '../../helpers/lock/lock-token.js'
+import { CURRENT_PAGE_PATH_KEY, STATE_NOT_YET_VALIDATED } from '@defra/forms-engine-plugin'
+import { deferRepeatTaskResume } from '../../../task-list/task-list-repeat-resume.js'
+
+vi.unmock('@defra/forms-engine-plugin')
 
 vi.mock('../../helpers/lock/lock-token.js', () => ({
   mintLockToken: vi.fn(() => 'MOCK-LOCK-TOKEN')
@@ -132,6 +136,21 @@ describe('StatePersistenceService', () => {
     await service.setState(request, { foo: 'bar' })
 
     expect(envelope.state).toBeNull()
+  })
+
+  test('setState preserves a deferred repeat draft in the backend and the request stash', async () => {
+    const draft = { [CURRENT_PAGE_PATH_KEY]: '/grant-a/repeat/draft-item', answer: 'Draft answer' }
+    const original = { $$__referenceNumber: 'REF-DRAFT', [STATE_NOT_YET_VALIDATED]: draft }
+    const envelope = { state: { state: original } }
+    const request = { ...fakeRequest, app: { grantVersion: 1, stateWithDefinition: Promise.resolve(envelope) } }
+    const updated = { ...deferRepeatTaskResume(request, original), otherAnswer: 'Saved answer' }
+
+    expect(await service.setState(request, updated, { allowMultipleApplications: false })).toBe(updated)
+
+    const expected = { ...original, otherAnswer: 'Saved answer' }
+    expect(persistModule.persistStateToApi).toHaveBeenCalledWith(expected, SESSION_KEY, persistOptions(1))
+    expect(envelope.state.state).toEqual(expected)
+    expect(updated[STATE_NOT_YET_VALIDATED]).toBeUndefined()
   })
 
   test('setState preserves saved answers and the reference scope when persistence reports failure', async () => {

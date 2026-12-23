@@ -3,25 +3,21 @@ export default class TaskListPage {
     this.page = page
   }
 
-  async applicationStatus() {
-    const statusText = await this.page
-      .locator("//h2[contains(text(),'Application status')]/following-sibling::p[1]")
-      .textContent()
-    const [completedTasks, totalTasks] = statusText.match(/\d+/g).map(Number)
-    return { completedTasks, totalTasks }
-  }
-
   async groupsOfQuestions() {
-    const groupHeadings = this.page.locator("//h2[@class='govuk-heading-m']")
+    const groupHeadings = this.page.locator('h2[id^="task-list-"]')
     const count = await groupHeadings.count()
     const groups = []
     for (let i = 0; i < count; i++) {
       const heading = groupHeadings.nth(i)
       const groupName = (await heading.textContent()).trim()
-      const tasks = await this.#getQuestionsForGroup(heading)
+      const tasks = await this.#getQuestionsForGroup(groupName)
       groups.push({ groupName, tasks })
     }
     return groups
+  }
+
+  sectionList(groupName) {
+    return this.page.getByRole('list', { name: groupName, exact: true })
   }
 
   async selectTask(taskName) {
@@ -34,20 +30,20 @@ export default class TaskListPage {
     const tasks = []
     for (let i = 0; i < count; i++) {
       const li = liElements.nth(i)
-      const taskName = (await li.locator('div.govuk-task-list__name-and-hint').textContent()).trim()
+      const taskName = (await li.locator('.govuk-task-list__name-and-hint > :first-child').textContent()).trim()
       const status = (await li.locator('div.govuk-task-list__status').textContent()).trim()
       tasks.push({ taskName, status })
     }
     return tasks
   }
 
-  async #getQuestionsForGroup(groupHeading) {
-    const liElements = groupHeading.locator('xpath=following-sibling::*[1]//li')
+  async #getQuestionsForGroup(groupName) {
+    const liElements = this.sectionList(groupName).getByRole('listitem')
     const count = await liElements.count()
     const tasks = []
     for (let i = 0; i < count; i++) {
       const li = liElements.nth(i)
-      const taskName = (await li.locator('div.govuk-task-list__name-and-hint').textContent()).trim()
+      const taskName = (await li.locator('.govuk-task-list__name-and-hint > :first-child').textContent()).trim()
       const status = (await li.locator('div.govuk-task-list__status').textContent()).trim()
       tasks.push({ taskName, status })
     }
