@@ -73,40 +73,26 @@
   "author": "Defra DDTS",
   "license": "OGL-UK-3.0",
   "overrides": {
-    "cheerio": {
-      "undici": "7.30.5"
-    },
-    "terser@5": "5.51.3",
-    "open@>=10 <11": "11.0.4",
-    "serialize-javascript": "7.1.3",
-    "sirv": "3.0.2",
     "qs": "6.16.2",
-    "uuid": "14.0.0",
     "ioredis": "6.0.0",
     "joi@>=17 <18": "17.13.9",
     "joi@>=18 <19": "18.3.1",
     "basic-ftp": "6.2.6",
     "minimatch@>=7 <11": "11.0.10",
-    "glob@>=10 <14.0.2": "14.0.3",
-    "tinypool": "2.2.0",
     "@hapi/joi": "npm:joi@17.13.9",
-    "@hapi/content": "6.0.3",
-    "body-parser@1": "1.20.9",
     "parse5": "8.1.1",
-    "http-proxy-middleware@2": "2.0.12",
-    "websocket-driver": "0.8.3",
     "css-what": "8.1.0",
-    "ws@7": "7.5.14",
-    "ws@8": "8.23.0",
-    "websocket-extensions": "0.2.0"
+    "polygon-splitter": {
+      "glob": "14.0.6"
+    }
   },
   "dependencies": {
     "@aws-sdk/client-sns": "3.1189.0",
     "@babel/runtime": "8.1.7",
     "@defra/cdp-metrics": "0.6.1",
     "@defra/fcp-audit-publisher": "1.0.18",
-    "@defra/forms-engine-plugin": "5.0.3",
-    "@defra/forms-model": "4.0.11",
+    "@defra/forms-engine-plugin": "5.1.0",
+    "@defra/forms-model": "4.0.17",
     "@defra/hapi-auth-oidc": "0.6.1",
     "@defra/hapi-tracing": "1.30.2",
     "@defra/interactive-map": "0.0.58-alpha",
