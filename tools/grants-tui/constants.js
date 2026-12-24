@@ -154,6 +154,12 @@ export const ADDONS = [
     composeFile: 'compose.scoring.yml'
   },
   {
+    key: 'sfd',
+    label: 'SFD document upload',
+    description: 'Single Front Door object processor and CDP Uploader',
+    composeFile: 'compose.sfd.yml'
+  },
+  {
     key: 'tailscale',
     label: 'Tailscale',
     description: 'HTTPS phone testing through Tailscale Serve (without HA)',

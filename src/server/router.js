@@ -15,6 +15,7 @@ import { applicationDeleted } from './application-deleted/index.js'
 import { applicationWindowClosed } from './application-window-closed/index.js'
 import { mapPlugin } from '~/src/server/common/map/map.plugin.js'
 import { landGrantsActionsPlugin } from '~/src/server/land-grants/land-grants-actions.plugin.js'
+import { sfdUploadProxy } from '~/src/server/documents/sfd-upload-proxy.js'
 
 const cdpEnvironment = config.get('cdpEnvironment')
 
@@ -37,6 +38,11 @@ export const router = {
       await server.register([home, agreements, cookies, applicationDeleted, applicationWindowClosed, listApplications])
 
       await server.register([mapPlugin, landGrantsActionsPlugin])
+
+      // SFD document upload proof of concept: local stand-in for CDP's /upload-and-scan routing
+      if (config.get('sfdDocuments.uploadProxy.enabled') && cdpEnvironment === 'local') {
+        await server.register([sfdUploadProxy])
+      }
 
       // Development tools (only available in development mode)
       if (isDevToolsEnabled()) {

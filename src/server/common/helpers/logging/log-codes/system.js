@@ -242,5 +242,34 @@ export const SYSTEM = {
     level: 'warn',
     messageFunc: (messageOptions) =>
       `Outbound call metrics: failed to handle ${messageOptions.channel} event; metric not recorded | error=${messageOptions.errorMessage}`
+  },
+  SFD_DOCUMENT_UPLOAD_INITIATED: {
+    level: 'info',
+    messageFunc: (messageOptions) =>
+      `SFD document upload initiated | uploadId=${messageOptions.uploadId} | documentType=${messageOptions.documentType} | path=${messageOptions.path}`
+  },
+  SFD_DOCUMENT_UPLOAD_ACCEPTED: {
+    level: 'info',
+    messageFunc: (messageOptions) =>
+      `SFD document upload accepted | uploadId=${messageOptions.uploadId} | files=${messageOptions.fileCount}`
+  },
+  SFD_DOCUMENT_UPLOAD_REJECTED: {
+    level: 'warn',
+    messageFunc: (messageOptions) =>
+      `SFD document upload rejected | uploadId=${messageOptions.uploadId} | stage=${messageOptions.stage} | reason=${messageOptions.errorMessage}`
+  },
+  SFD_DOCUMENT_UPLOAD_TIMEOUT: {
+    level: 'warn',
+    messageFunc: (messageOptions) =>
+      `SFD document upload still processing after polling | uploadId=${messageOptions.uploadId} | stage=${messageOptions.stage} | attempts=${messageOptions.attempts}`
+  },
+  SFD_DOCUMENT_DOWNLOAD_ISSUED: {
+    level: 'info',
+    messageFunc: (messageOptions) => `SFD document pre-signed URL issued | fileId=${messageOptions.fileId}`
+  },
+  SFD_DOCUMENT_DOWNLOAD_DENIED: {
+    level: 'warn',
+    messageFunc: (messageOptions) =>
+      `SFD document download denied, file is not part of this application | fileId=${messageOptions.fileId} | path=${messageOptions.path}`
   }
 }

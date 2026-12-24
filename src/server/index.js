@@ -80,6 +80,7 @@ import TotalEstimatedCostController from '~/src/server/non-land-grants/water-man
 import TotalEstimatedCostTaskPageController from '~/src/server/non-land-grants/water-management/controllers/total-estimated-cost-task-page.controller.js'
 import ApiInvocationController from '~/src/server/common/controllers/api-invocation/api-invocation.controller.js'
 import ApiInvocationTaskPageController from '~/src/server/common/controllers/api-invocation/api-invocation-task-page.controller.js'
+import SfdFileUploadPageController from '~/src/server/documents/sfd-file-upload-page.controller.js'
 import permissions from '../plugins/permissions.js'
 import { formsRequestPipeline } from './common/request-pipeline/forms-request-pipeline.js'
 import { serviceRootRedirect } from './common/request-pipeline/redirects/service-root-redirect.js'
@@ -202,7 +203,8 @@ const registerFormsPlugin = async (server, prefix = '') => {
         TotalEstimatedCostController,
         TotalEstimatedCostTaskPageController,
         ApiInvocationController,
-        ApiInvocationTaskPageController
+        ApiInvocationTaskPageController,
+        SfdFileUploadPageController
       }
     }
   })
