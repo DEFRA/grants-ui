@@ -16,10 +16,10 @@ describe('parcel map cooperative touch gestures', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    ml = makeMlMap({ _getUIString: (key) => key, fire: vi.fn() })
-    ml.cooperativeGestures = new CooperativeGesturesHandler(ml, true)
+    ml = makeMlMap()
+    ml.cooperativeGestures = new CooperativeGesturesHandler(ml.getCanvasContainer(), {}, true)
     ml.cooperativeGestures.enable()
-    pan = new TouchPanHandler({ clickTolerance: 1 }, ml)
+    pan = new TouchPanHandler({ clickTolerance: 1 }, ml.cooperativeGestures)
     pan.enable()
     zoom = new TwoFingersTouchZoomHandler()
     zoom.enable()
