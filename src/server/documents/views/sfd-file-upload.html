@@ -11,20 +11,13 @@
   redirects back to this page, where the controller polls the SFD object processor.
 #}
 
-{% block head %}
-  {{ super() }}
-  {% if sfdUploadProcessing %}
-    <meta http-equiv="refresh" content="{{ sfdProcessingRefreshSeconds }}" />
-  {% endif %}
-{% endblock %}
-
 {% block form %}
   {{ componentList(componentsBefore) }}
 
   {% if sfdUploadProcessing %}
     {{
       govukInsetText({
-        html: '<p class="govuk-body" role="status">We are checking your file for viruses. This page will refresh in ' + sfdProcessingRefreshSeconds + ' seconds.</p><p class="govuk-body"><a class="govuk-link" href="">Refresh now</a></p>'
+        html: '<p class="govuk-body"><output id="sfd-upload-processing" data-refresh-ms="' + sfdProcessingRefreshSeconds * 1000 + '">We are checking your file for viruses. This page will refresh in ' + sfdProcessingRefreshSeconds + ' seconds.</output></p><p class="govuk-body"><a class="govuk-link" href="">Refresh now</a></p>'
       })
     }}
   {% else %}
@@ -56,4 +49,14 @@
   {% endif %}
 
   {{ super() }}
+{% endblock %}
+
+{% block bodyEnd %}
+  {{ super() }}
+  {% if sfdUploadProcessing %}
+    <script nonce="{{ cspNonce }}">
+      const refreshMs = Number(document.getElementById('sfd-upload-processing').dataset.refreshMs)
+      setTimeout(() => window.location.reload(), refreshMs)
+    </script>
+  {% endif %}
 {% endblock %}

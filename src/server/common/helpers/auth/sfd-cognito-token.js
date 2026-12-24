@@ -3,6 +3,7 @@ import { retry } from '~/src/server/common/helpers/retry.js'
 import { SfdDocumentsServiceError } from '~/src/server/common/utils/errors/SfdDocumentsServiceError.js'
 
 const EARLY_REFRESH_MS = 60_000
+const DEFAULT_TOKEN_LIFETIME_SECONDS = 3600
 
 /** @type {{ token: string | null, expiresAt: number, inFlight: Promise<string> | null }} */
 let tokenState = { token: null, expiresAt: 0, inFlight: null }
@@ -37,13 +38,14 @@ async function requestToken() {
       body.set('scope', scope)
     }
 
+    const credentials = Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
     const response = await retry(
       () =>
         fetch(tokenUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
-            Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`
+            Authorization: `Basic ${credentials}`
           },
           body
         }),
@@ -65,11 +67,11 @@ async function requestToken() {
 
     const data = await response.json()
     if (typeof data.access_token !== 'string') {
-      throw new Error('Invalid Cognito token response: missing access_token')
+      throw new TypeError('Invalid Cognito token response: missing access_token')
     }
 
     tokenState.token = data.access_token
-    tokenState.expiresAt = Date.now() + Number(data.expires_in ?? 3600) * 1000
+    tokenState.expiresAt = Date.now() + Number(data.expires_in ?? DEFAULT_TOKEN_LIFETIME_SECONDS) * 1000
     return data.access_token
   } catch (error) {
     throw new SfdDocumentsServiceError({

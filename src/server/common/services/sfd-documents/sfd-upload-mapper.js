@@ -19,6 +19,9 @@ export const PROCESSOR_REJECTED_MESSAGE = 'The selected file could not be proces
 export const UNKNOWN_REJECTED_MESSAGE = 'The selected file could not be uploaded - try again'
 
 const DIGITS = /^\d+$/
+const SBI_LENGTH = 9
+const CRN_LENGTH = 10
+const FRN_LENGTH = 10
 
 /**
  * Converts a digit-only identifier into the integer the object processor schema requires.
@@ -58,9 +61,9 @@ function toIdentifier(name, value, length) {
  * @returns {import('./sfd-documents.service.js').SfdUploadMetadata}
  */
 export function buildSfdUploadMetadata({ sbi, crn, frn, submissionId, documentType, reference, serviceName }) {
-  const sbiNumber = toIdentifier('sbi', sbi, 9)
-  const crnNumber = toIdentifier('crn', crn, 10)
-  const frnNumber = toIdentifier('frn', frn, 10)
+  const sbiNumber = toIdentifier('sbi', sbi, SBI_LENGTH)
+  const crnNumber = toIdentifier('crn', crn, CRN_LENGTH)
+  const frnNumber = toIdentifier('frn', frn, FRN_LENGTH)
 
   if (!submissionId || !documentType) {
     throw new SfdDocumentsServiceError({
@@ -95,7 +98,7 @@ export function buildSfdUploadMetadata({ sbi, crn, frn, submissionId, documentTy
  * @returns {string}
  */
 export function toRelativeUploadUrl(uploadUrl) {
-  const { pathname, search } = new URL(uploadUrl, 'http://placeholder.invalid')
+  const { pathname, search } = new URL(uploadUrl, 'https://placeholder.invalid')
   return `${pathname}${search}`
 }
 

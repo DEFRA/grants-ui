@@ -19,9 +19,14 @@ import {
 } from '~/src/server/common/services/sfd-documents/sfd-upload-mapper.js'
 import { SfdDocumentAccessError } from '~/src/server/common/utils/errors/SfdDocumentAccessError.js'
 
-/** Server-side polling delays while a file is scanned, before handing back to the browser. */
-export const SFD_POLL_DELAYS_MS = [1000, 2000, 3000, 4000]
-/** Seconds before the "still checking" page refreshes itself (no-JS polling). */
+const SFD_POLL_ATTEMPTS = 4
+const SFD_POLL_STEP_MS = 1000
+/** Server-side polling delays (1s, 2s, 3s, 4s) while a file is scanned, before handing back to the browser. */
+export const SFD_POLL_DELAYS_MS = Array.from(
+  { length: SFD_POLL_ATTEMPTS },
+  (_, index) => (index + 1) * SFD_POLL_STEP_MS
+)
+/** Seconds before the "still checking" page reloads itself. */
 export const SFD_PROCESSING_REFRESH_SECONDS = 5
 const MAX_UPLOADS = 25
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -101,7 +106,7 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
    */
   getRequestedFileId(request) {
     const view = /** @type {Record<string, unknown>} */ (request.query ?? {}).view
-    return typeof view === 'string' && view.length ? view : undefined
+    return typeof view === 'string' && view !== '' ? view : undefined
   }
 
   makeGetRouteHandler() {
@@ -357,7 +362,9 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
     return {
       ...viewModel,
       documentTypeLabel: this.documentTypeLabel,
-      sfdUploadProcessing: Boolean(/** @type {Record<string, unknown>} */ (request.app ?? {}).sfdUploadProcessing),
+      sfdUploadProcessing: Boolean(
+        /** @type {Record<string, unknown> | undefined} */ (request.app)?.sfdUploadProcessing
+      ),
       sfdProcessingRefreshSeconds: SFD_PROCESSING_REFRESH_SECONDS
     }
   }

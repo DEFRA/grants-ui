@@ -51,10 +51,9 @@ async function sfdRequest(method, path, { body, attempts = 3 } = {}) {
 
     if (!response.ok) {
       const errorBody = await response.json().catch(() => ({}))
+      const detail = errorBody?.message ? ` - ${errorBody.message}` : ''
       /** @type {Error & { upstreamStatus?: number }} */
-      const error = new Error(
-        `${response.status} ${response.statusText}${errorBody?.message ? ` - ${errorBody.message}` : ''}`
-      )
+      const error = new Error(`${response.status} ${response.statusText}${detail}`)
       error.upstreamStatus = response.status
       throw error
     }
