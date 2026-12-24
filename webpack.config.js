@@ -106,7 +106,10 @@ export default {
         type: ruleTypeAssetResource,
         generator: {
           binary: false,
-          filename: NODE_ENV === 'production' ? 'stylesheets/[name].[contenthash:7].min.css' : 'stylesheets/[name].css'
+          filename:
+            NODE_ENV === 'production'
+              ? 'stylesheets/[name].[contenthash:7].min.css'
+              : 'stylesheets/[name].[contenthash:7].css'
         },
         use: [
           'postcss-loader',

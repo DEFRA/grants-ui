@@ -138,7 +138,7 @@
   },
   {
     "section": "check-your-eligibility",
-    "slug": "eligibility-score-results",
+    "slug": "project-score-results",
     "name": "Score results — confirm want to continue",
     "type": "checkboxes",
     "fieldName": "confirmWantToContinueOnScorePage"

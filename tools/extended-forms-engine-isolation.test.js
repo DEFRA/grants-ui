@@ -20,6 +20,8 @@ const eslint = new ESLint({ cwd: projectRoot, cache: false })
 const subdirectoryEslint = new ESLint({ cwd: path.join(projectRoot, 'src'), cache: false })
 const boundaryRule = 'grants-ui/extended-forms-engine-boundaries'
 const boundaryRules = [boundaryRule, 'no-restricted-syntax']
+/** @typedef {nunjucks.nodes.Include | nunjucks.nodes.Import | nunjucks.nodes.FromImport | nunjucks.nodes.Extends} TemplateNode */
+/** @type {(new (...args: any[]) => TemplateNode)[]} */
 const templateTypes = [nunjucks.nodes.Include, nunjucks.nodes.Import, nunjucks.nodes.FromImport, nunjucks.nodes.Extends]
 const templateFile = path.join(componentRoot, 'heading/macro.njk')
 const applicationFile = path.join(projectRoot, 'src/config/nunjucks/view-paths.js')
@@ -254,7 +256,8 @@ async function resolveTemplateDependencies(source, importer) {
     for (const node of ast.findAll(Type)) {
       const template = node.template
       if (!(template instanceof nunjucks.nodes.Literal) || typeof template.value !== 'string') {
-        throw new Error(`Non-literal template dependency: ${template?.value ?? template?.typename}`)
+        const name = template instanceof nunjucks.nodes.Value ? template.value : null
+        throw new Error(`Non-literal template dependency: ${name ?? template?.typename}`)
       }
       dependencies.push(await resolveTemplate(template.value, importer))
     }

@@ -23,9 +23,11 @@
 
 Run `npm link` in the checkout that owns your local stack. From any directory inside one of its Git worktrees, `gt up` builds `grants-ui` from that worktree, mounts its `src` for live edits, and prepares and mounts its `compose/config-broker-local` for the config broker. The linked checkout still supplies the Compose project, addons and saved settings. From outside the repository, the linked checkout is also the build target. Use `gt up --dry-run` to see the target path.
 
-To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. The switch publishes that worktree’s grant configs, including changed local allowlists, and reapplies the saved form-definition selection without deleting applications. If publication fails, rerun the same command; a running broker alone does not mean the switch finished. `gt refresh-examples` still publishes only examples. In the TUI, choose **worktree**, then **up** or **restart → grants-ui**. The picker applies for that TUI session.
+To switch a running stack, change directory to another worktree and run `gt restart grants-ui`. The switch publishes that worktree’s grant configs, including changed local allowlists, and reapplies the saved form-definition selection without deleting applications. If publication fails, rerun the same command; a running broker alone does not mean the switch finished. `gt refresh-examples` still publishes only examples. In the TUI, choose **worktree**: while `grants-ui` is running, the TUI restarts it from the picked worktree, as `restart → grants-ui` would, unless the UI and broker have already switched to it. If the switch fails, pick the same worktree again to retry; this also restarts a `grants-ui` the failed switch left stopped, as long as the rest of the stack is running. While the stack is down, picking changes nothing until the next **up**, which uses the picked worktree. With HA on, the restart keeps the saved `grants-ui` replica count. The picker applies for that TUI session.
 
-The runtime status line shows `Worktree: <directory>` for the running `grants-ui` container. Picking another worktree does not change that label until the UI runs from it.
+The runtime status line shows `Worktree: <directory>` for the running `grants-ui` container, so it changes as soon as the UI is recreated, before broker publication finishes. Pick the worktree again if the switch reports a failure.
+
+Compose always reads the linked checkout's `.env`, whichever worktree `grants-ui` builds from, so a switch keeps the stack's project name and shared credentials. Put Compose variables such as `LAND_MAPS_API_KEY` there. When you pick a worktree without a `.env` and the linked checkout has one, the TUI offers to copy it for tools run inside the worktree: **yes**, **no**, or **always**, which copies it into every worktree picked later without asking. **esc** cancels the pick and keeps the current worktree. The copy never overwrites an existing `.env`.
 
 **Checks** (including **format**) use the selected worktree immediately; restarting the UI is not necessary. **Journey** uses the worktree behind the running UI for its journey list, sign-in options, steps and Playwright driver. To run a journey added in another worktree, restart `grants-ui` from that worktree first.
 
@@ -181,6 +183,16 @@ gt --version
 In the interactive **local** menu, services without a local image can also be selected when a sibling checkout named after the service contains a root `Dockerfile` (for example, `../grants-ui-backend/Dockerfile`). These rows show **build from ../<repo-name> on apply**. Applying the selection runs `docker build -t <repo-name>:local .` in each selected checkout before saving and enabling the overrides. Existing images are reused. If a build fails or is cancelled, selections are not saved; press `l` to inspect the build output.
 
 With local images or form-definition overrides enabled, **refresh overrides** appears in the main menu and is available while the stack is running. It rebuilds every enabled local service image from its sibling checkout, recreates the matching running services, then re-applies the enabled form-definition overrides. Every enabled image needs a sibling checkout with a root `Dockerfile` to rebuild. A failed or cancelled build stops the refresh before any services are restarted; press `l` for output.
+
+For local image overrides, `gt` reads the image's platform from the active Docker engine and passes it to Compose. An image built for a different CPU architecture requires emulation. For Linux containers on macOS, Linux, Windows, or WSL, prefer images built for the Docker engine's native architecture. To replace an imported image, check the engine and image platforms, then rebuild the `:local` tag from its sibling checkout.
+
+```sh
+docker info --format '{{.OSType}}/{{.Architecture}}'
+docker image inspect --format '{{.Os}}/{{.Architecture}}' fcp-defra-id-stub:local
+docker build --platform linux/arm64 -t fcp-defra-id-stub:local ../fcp-defra-id-stub
+```
+
+The build example targets an ARM64 Docker engine (`arm64` or `aarch64`). For an x86-64 engine (`amd64` or `x86_64`), use `linux/amd64`.
 
 ### Adding new addon services
 

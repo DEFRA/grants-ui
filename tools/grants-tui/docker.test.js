@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { beforeEach, expect, test, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { parse } from 'yaml'
 import {
@@ -26,6 +28,18 @@ const composePsArgs = ['compose', '-f', 'compose.infra.yml', '-f', 'compose.gran
 const result = (stdout = '', status = 0) => ({ stdout, status, stderr: '', pid: 1, signal: null, output: [] })
 
 beforeEach(() => vi.mocked(spawnSync).mockReset())
+
+test("keeps the linked checkout's .env when building from a worktree with its own", () => {
+  const worktree = mkdtempSync(join(tmpdir(), 'gt env-'))
+  try {
+    writeFileSync(join(worktree, '.env'), 'COMPOSE_PROJECT_NAME=other\nGRANTS_UI_BACKEND_AUTH_TOKEN=other\n')
+    vi.mocked(spawnSync).mockReturnValue(result())
+    runCompose(['up'], false, worktree)
+    expect(spawnSync).toHaveBeenCalledWith('docker', ['compose', 'up'], expect.objectContaining({ cwd: ROOT }))
+  } finally {
+    rmSync(worktree, { recursive: true, force: true })
+  }
+})
 
 test('passes the selected source directory to Compose while keeping the same project directory', () => {
   const worktree = '/checkouts/feature branch'
@@ -210,6 +224,33 @@ test('Tailscale has its own runtime section instead of a duplicate core addon la
   )
 })
 
+test('local overrides use each image platform, including for services with a published platform pin', () => {
+  vi.mocked(spawnSync).mockReturnValueOnce(result('linux/amd64\n')).mockReturnValueOnce(result('linux/arm64/v8\r\n'))
+
+  const args = composeFileArgs(['land-grants'], ['fcp-defra-id-stub', 'land-grants-api'])
+  expect(spawnSync).toHaveBeenCalledTimes(2)
+  expect(spawnSync).toHaveBeenNthCalledWith(
+    1,
+    'docker',
+    ['image', 'inspect', '--format', expect.any(String), 'fcp-defra-id-stub:local'],
+    { cwd: ROOT, encoding: 'utf8' }
+  )
+  expect(parse(readFileSync(args[args.length - 1], 'utf8')).services).toEqual({
+    'fcp-defra-id-stub': { image: 'fcp-defra-id-stub:local', pull_policy: 'never', platform: 'linux/amd64' },
+    'land-grants-backend': { image: 'land-grants-api:local', pull_policy: 'never', platform: 'linux/arm64/v8' }
+  })
+})
+
+test('a missing local image keeps the local tag without guessing its platform', () => {
+  vi.mocked(spawnSync).mockReturnValueOnce(result('', 1))
+
+  const args = composeFileArgs([], ['fcp-defra-id-stub'])
+  expect(parse(readFileSync(args[args.length - 1], 'utf8')).services['fcp-defra-id-stub']).toEqual({
+    image: 'fcp-defra-id-stub:local',
+    pull_policy: 'never'
+  })
+})
+
 test('scoring is optional even when its local image override is saved', () => {
   expect(composeFileArgs([], ['grants-scoring-api'])).toEqual([
     '-f',
@@ -228,14 +269,17 @@ test('scoring is optional even when its local image override is saved', () => {
   expect(stripVTControlCharacters(buildStatusLine(['compose.grants-ui.yml', 'compose.scoring.yml']))).toBe(
     'Running: Core, Scoring'
   )
+  expect(spawnSync).not.toHaveBeenCalled()
 })
 
 test('scoring local images survive live Tailscale switching', () => {
+  vi.mocked(spawnSync).mockReturnValue(result('linux/arm64\n'))
   const args = composeFileArgs(['scoring'], ['grants-scoring-api'])
   const override = parse(readFileSync(args[args.length - 1], 'utf8'))
-  expect(override.services['grants-scoring-api']).toMatchObject({
+  expect(override.services['grants-scoring-api']).toEqual({
     image: 'grants-scoring-api:local',
-    pull_policy: 'never'
+    pull_policy: 'never',
+    platform: 'linux/arm64'
   })
   const files = args.filter((arg) => arg !== '-f')
   const switched = tailscaleComposeArgs(files, true, ['grants-scoring-api'])

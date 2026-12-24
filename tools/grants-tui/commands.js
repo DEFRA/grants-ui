@@ -36,7 +36,14 @@ import {
 } from './docker.js'
 import { getSelectedFormDefIds, publishWorktreeGrants, runApplyFormDefs } from './form-defs.js'
 import { cmdSonar } from './sonar.js'
-import { getTailscaleShareIds, loadState, saveState, savePublishedBrokerRoot, clearState } from './cli-state.js'
+import {
+  getTailscaleShareIds,
+  loadState,
+  saveState,
+  savePendingSwitchRoot,
+  savePublishedBrokerRoot,
+  clearState
+} from './cli-state.js'
 import { cmdTest, testLogPath } from './tests.js'
 import { disableTailscaleServe, enableTailscaleServe, getTailscaleHostname } from './tailscale-serve.js'
 import { revokeAllTailscaleSharesSync } from './tailscale-share.js'
@@ -287,6 +294,7 @@ export function cmdUp(selectedAddons, scale, dryRun, localServices = [], buildRo
       return { status: refreshStatus, elapsedSeconds }
     }
     saveState(selectedAddons, scale, localServices, selectedFormDefIds)
+    if (loadState()?.pendingSwitchRoot) savePendingSwitchRoot(null)
     console.log(
       `  ${GREEN}✔${RESET_COLOR}  Containers started — run ${CYAN}gt down${RESET_COLOR} to stop. ${DIM}Started in ${elapsedSeconds}s${RESET_COLOR}\n`
     )
@@ -324,6 +332,7 @@ export function cmdDown(dryRun) {
     return 1
   }
   let status = runCompose([...fileArgs, 'down', '--remove-orphans', '--rmi', 'local'], dryRun)
+  if (status === 0 && !dryRun && state?.pendingSwitchRoot) savePendingSwitchRoot(null)
   if (status === 0 && tailscaleOn) status = disableTailscaleServe(dryRun)
   if (status === 0 && !dryRun) {
     // Keep state so next `up` can pre-select the same addons
@@ -536,6 +545,12 @@ export function cmdRestart(services, dryRun, buildRoot = ROOT) {
     services.includes(broker) ||
     (buildUi && (buildRoot !== getBrokerBuildRoot() || savedState?.publishedBrokerRoot !== buildRoot))
   const targets = restartBroker && !services.includes(broker) ? [...services, broker] : services
+  const scale = savedState?.scale
+  const scaleArgs = []
+  if (addonKeys.includes('ha') && typeof scale === 'number' && scale > 1) {
+    if (buildUi) scaleArgs.push('--scale', `grants-ui=${scale}`)
+    if (services.includes('grants-ui-backend')) scaleArgs.push('--scale', `grants-ui-backend=${scale}`)
+  }
   console.log(`\n  ${DIM}Restarting ${targets.length} container(s): ${targets.join(', ')}…${RESET_COLOR}\n`)
 
   if (restartBroker) {
@@ -553,6 +568,7 @@ export function cmdRestart(services, dryRun, buildRoot = ROOT) {
       '--force-recreate',
       ...(restartBroker ? ['--wait'] : []),
       ...(buildUi ? ['--build'] : []),
+      ...scaleArgs,
       ...targets
     ],
     dryRun,
@@ -563,6 +579,7 @@ export function cmdRestart(services, dryRun, buildRoot = ROOT) {
       const publishStatus = publishBrokerConfig(buildRoot, getSelectedFormDefIds(savedState, buildRoot))
       if (publishStatus !== 0) return publishStatus
     }
+    if (buildUi && loadState()?.pendingSwitchRoot) savePendingSwitchRoot(null)
     console.log(`  ${GREEN}✔${RESET_COLOR}  Restarted: ${targets.join(', ')}.\n`)
   }
   return status
