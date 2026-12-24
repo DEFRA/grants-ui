@@ -105,7 +105,7 @@ export default class SfdFileUploadPageController extends EngineFileUploadPageCon
    * @returns {string | undefined}
    */
   getRequestedFileId(request) {
-    const view = /** @type {Record<string, unknown>} */ (request.query ?? {}).view
+    const view = /** @type {Record<string, unknown> | undefined} */ (request.query)?.view
     return typeof view === 'string' && view !== '' ? view : undefined
   }
 
