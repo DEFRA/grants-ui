@@ -44,7 +44,7 @@ jobs:
 
       - name: Create GitHub App token
         id: project-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.GRANTS_PROJECTS_APP_CLIENT_ID }}
           private-key: ${{ secrets.GRANTS_PROJECTS_APP_PRIVATE_KEY }}
