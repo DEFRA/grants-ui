@@ -91,7 +91,7 @@
     "@defra/forms-model": "4.0.17",
     "@defra/hapi-auth-oidc": "0.6.1",
     "@defra/hapi-tracing": "1.30.2",
-    "@defra/interactive-map": "0.0.58-alpha",
+    "@defra/interactive-map": "1.0.3",
     "@elastic/ecs-pino-format": "1.5.0",
     "@hapi/bell": "13.2.1",
     "@hapi/boom": "10.0.1",
