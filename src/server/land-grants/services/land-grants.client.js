@@ -5,8 +5,17 @@ import { retry } from '~/src/server/common/helpers/retry.js'
 import { statusCodes } from '~/src/server/common/constants/status-codes.js'
 import { getConsentTypes } from '~/src/server/land-grants/utils/consent-types.js'
 import { validateLandGrantsUserContext } from './land-grants-user-context.js'
+import { checkLandGrantsRequest, checkLandGrantsResponse } from './land-grants-contract.js'
 
 const LAND_GRANTS_SERVICE = 'grants-ui-backend'
+
+/**
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+function isResponseContractMismatch(error) {
+  return /** @type {{ reason?: string }} */ (error)?.reason === 'response-contract-mismatch'
+}
 
 export const LAND_GRANTS_ACTION_SIZE = 'size'
 export const LAND_GRANTS_ACTIONS = 'actions'
@@ -26,6 +35,7 @@ export const LAND_GRANTS_ACTIONS = 'actions'
 export async function postToLandGrantsApiRaw(endpoint, body, baseUrl, userContext) {
   const { defraIdToken } = validateLandGrantsUserContext(userContext)
   const url = `${baseUrl}${endpoint}`
+  checkLandGrantsRequest(endpoint, body)
   log(LogCodes.LAND_GRANTS.API_REQUEST, { endpoint, url })
 
   let attempts = 0
@@ -46,11 +56,18 @@ export async function postToLandGrantsApiRaw(endpoint, body, baseUrl, userContex
     if (!response.ok) {
       lastUpstreamStatus = response.status
       let message = response.statusText
+      /** @type {unknown} */
+      let responseBody
+      let hasJsonBody = false
       try {
-        const responseBody = await response.json()
-        message = responseBody?.message ?? message
+        responseBody = await response.json()
+        hasJsonBody = true
+        message = /** @type {{ message?: string }} */ (responseBody)?.message ?? message
       } catch {
         // no json found
+      }
+      if (hasJsonBody) {
+        checkLandGrantsResponse(endpoint, response.status, responseBody)
       }
       logUpstreamError({
         endpoint,
@@ -74,19 +91,24 @@ export async function postToLandGrantsApiRaw(endpoint, body, baseUrl, userContex
     timeout: 30000,
     serviceName: `LandGrantsApi.postTo ${endpoint}`,
     shouldRetry: (error) => {
+      if (isResponseContractMismatch(error)) {
+        return false
+      }
       const status =
         /** @type {{ code?: number, status?: number }} */ (error)?.code ??
         /** @type {{ code?: number, status?: number }} */ (error)?.status
       return typeof status !== 'number' || status >= statusCodes.internalServerError
     }
   }).catch((error) => {
-    logUpstreamError({
-      endpoint,
-      service: LAND_GRANTS_SERVICE,
-      upstreamStatus: error.status ?? error.code ?? lastUpstreamStatus,
-      errorMessage: error.message,
-      attempts
-    })
+    if (!isResponseContractMismatch(error)) {
+      logUpstreamError({
+        endpoint,
+        service: LAND_GRANTS_SERVICE,
+        upstreamStatus: error.status ?? error.code ?? lastUpstreamStatus,
+        errorMessage: error.message,
+        attempts
+      })
+    }
     throw error
   })
 }
@@ -103,7 +125,9 @@ export async function postToLandGrantsApiRaw(endpoint, body, baseUrl, userContex
  */
 export async function postToLandGrantsApi(endpoint, body, baseUrl, userContext) {
   const response = await postToLandGrantsApiRaw(endpoint, body, baseUrl, userContext)
-  return response.json()
+  const json = await response.json()
+  checkLandGrantsResponse(endpoint, response.status, json)
+  return json
 }
 
 /**

@@ -12,6 +12,9 @@ workflows:
         - 'actions/setup-node@v7.1.0'
         - 'actions/upload-artifact@v7.0.2'
         - 'sonarsource/sonarqube-scan-action@v8.5.0'
+    '.github/workflows/land-grants-contract.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-node@v7.1.0'
     '.github/workflows/notify-slack-on-failure.yml':
         - 'actions/github-script@v9.0.0'
         - 'ravsamhq/notify-slack-action@2.5.0'
