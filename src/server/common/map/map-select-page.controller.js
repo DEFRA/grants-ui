@@ -58,6 +58,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
     this.singleParcelSubmission = metadata.singleParcelSubmission === true
     this.multiSelect = !this.singleParcelSubmission && Boolean(config.multiSelect)
     this.showParcelDetails = config.showParcelDetails !== false
+    this.requireAvailableActions = config.requireAvailableActions !== false
     if (this.multiSelect) {
       // The controller reads the submitted IDs from the raw payload. Keep them
       // out of component state, where landParcels stores saved land and actions.
@@ -247,7 +248,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @returns {Promise<string[]>}
    */
   async findParcelsWithNoActions(request, selectedParcelIds) {
-    if (this.enabledLandActions.length === 0) {
+    if (!this.requireAvailableActions || this.enabledLandActions.length === 0) {
       return []
     }
 

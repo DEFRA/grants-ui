@@ -503,6 +503,32 @@ describe('MapSelectPageController', () => {
       expect(controller.setState).not.toHaveBeenCalled()
     })
 
+    it.each([
+      [true, ['SD7148-9160', 'SD7148-9161']],
+      [false, ['SD7148-9160']]
+    ])('checks parcel authorisation when available actions are optional (authorised: %s)', async (authorised, ids) => {
+      fetchAuthorisedParcelIds.mockResolvedValue(ids)
+      const controller = makeController({ multiSelect: true, requireAvailableActions: false }, withActions)
+      const h = makeH()
+      const selectedIds = ['SD7148-9160', 'SD7148-9161']
+      const request = makeRequest({ landParcels: selectedIds })
+
+      await controller.handlePost(request, makeContext(), h)
+
+      expect(fetchAuthorisedParcelIds).toHaveBeenCalledWith(request)
+      expect(fetchActionsForParcel).not.toHaveBeenCalled()
+      if (authorised) {
+        expect(controller.setState).toHaveBeenCalledWith(
+          request,
+          expect.objectContaining({ selectedParcelIds: selectedIds })
+        )
+        expect(controller.proceed).toHaveBeenCalledWith(request, h, '/next-path')
+      } else {
+        expect(controller.setState).not.toHaveBeenCalled()
+        expect(controller.proceed).not.toHaveBeenCalled()
+      }
+    })
+
     it('still rejects a parcel with no actions when a different parcel fetch fails', async () => {
       fetchActionsForParcel
         .mockRejectedValueOnce(new Error('Land Grants API unavailable'))

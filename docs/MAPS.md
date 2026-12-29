@@ -166,11 +166,12 @@ pages:
 
 #### Page `config` flags
 
-| Flag                | Type             | Default | Effect                                                                                   |
-| ------------------- | ---------------- | ------- | ---------------------------------------------------------------------------------------- |
-| `multiSelect`       | `boolean`        | `false` | Allow selecting more than one parcel.                                                    |
-| `showParcelDetails` | `boolean`        | `true`  | Show expandable action and consent details when one parcel is selected in the text list. |
-| `parcelPageSize`    | Positive integer | `20`    | Parcels per text-list page. Missing and invalid values fall back to 20.                  |
+| Flag                      | Type             | Default | Effect                                                                                              |
+| ------------------------- | ---------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `multiSelect`             | `boolean`        | `false` | Allow selecting more than one parcel.                                                               |
+| `showParcelDetails`       | `boolean`        | `true`  | Show expandable action and consent details when one parcel is selected in the text list.            |
+| `requireAvailableActions` | `boolean`        | `true`  | Require an eligible action for each selected parcel when the grant configures `enabledLandActions`. |
+| `parcelPageSize`          | Positive integer | `20`    | Parcels per text-list page. Missing and invalid values fall back to 20.                             |
 
 With `multiSelect`, the text list renders checkboxes. On the map, clicking an unadded parcel opens its details card and highlights it yellow. **Add parcel** adds it to the selection and turns it blue. Opening an added parcel offers **Remove parcel**. Closing the card leaves the selection as it was.
 
@@ -186,7 +187,7 @@ Extends `QuestionPageController` (wrapped in `withTaskContext`). Renders `map-se
 
 **GET** loads the user's parcels with `fetchParcels` and passes the parcel list, total area and page settings to the view. It restores the saved selection when a user revisits a multi-select page. A failed lookup renders an error summary and logs the upstream detail. If the account has no parcels, the page shows an error and disables Continue.
 
-**Continue (POST)** reads the submitted `landParcels` IDs. The JavaScript multi-select flow submits the full selection through hidden inputs in either view. The text-list fallback submits native form controls. The controller requires at least one parcel and, in multi-select mode, checks that every submitted ID is available to the signed-in business. When the grant configures `enabledLandActions`, it checks that each selected parcel has an eligible action. If any parcel has none, it re-renders the page with an error and preserves the previously saved selection. On success:
+**Continue (POST)** reads the submitted `landParcels` IDs. The JavaScript multi-select flow submits the full selection through hidden inputs in either view. The text-list fallback submits native form controls. The controller requires at least one parcel and, in multi-select mode, checks that every submitted ID is available to the signed-in business. When the grant configures `enabledLandActions` and the page requires available actions, it checks that each selected parcel has an eligible action. If any parcel has none, it re-renders the page with an error and preserves the previously saved selection. On success:
 
 - Saves `selectedParcelIds` and `selectedParcelsDisplay` through Grants UI Backend. Multi-select also saves a copy keyed by page path for restoration on return.
 - In single-select mode, appends `?parcelId=<id>` to the redirect URL so downstream controllers (e.g. `SelectLandActionsPageController`) receive the parcel ID via query string.
