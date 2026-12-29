@@ -14,6 +14,7 @@ import AuthPlugin, {
   mapPayloadToProfile
 } from '~/src/plugins/auth.js'
 import { getOidcConfig } from '~/src/server/auth/get-oidc-config.js'
+import { auth } from '~/src/server/auth/index.js'
 import { refreshTokens } from '~/src/server/auth/refresh-tokens.js'
 import { log, debug, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import { AuthError } from '~/src/server/common/utils/errors/AuthError.js'
@@ -1066,27 +1067,42 @@ describe('Auth Plugin', () => {
       }
     }
 
-    test('only a safe return URL is preserved by Bell across the Defra ID round trip', async () => {
-      server.route({
-        method: 'GET',
-        path: '/auth/sign-in',
-        options: { auth: { strategy: 'defra-id', mode: 'try' } },
-        handler: () => 'unreachable'
-      })
+    test.each([
+      ['/auth/sign-in?redirect=%2F%2Fevil.test', { redirect: '/home' }, null, null],
+      [
+        '/auth/organisation?redirect=%2Fapply%3Fsection%3Dbusiness%2520details%26item%3D1%26item%3D2',
+        { redirect: '/apply?section=business%20details&item=1&item=2', switchOrganisation: 'true' },
+        'true',
+        null
+      ],
+      [
+        '/auth/organisation?organisationId=rel-1&redirect=%2Ftest-grant',
+        { organisationId: 'rel-1', redirect: '/test-grant', switchOrganisation: 'true' },
+        null,
+        'rel-1'
+      ]
+    ])(
+      'starts the Defra ID flow at %s and preserves the query in Bell state',
+      async (url, query, forceReselection, organisationId) => {
+        await server.register(auth)
 
-      const response = await server.inject({ method: 'GET', url: '/auth/sign-in?redirect=%2F%2Fevil.test' })
+        const response = await server.inject({ method: 'GET', url })
 
-      expect(response.statusCode).toBe(302)
-      expect(response.headers.location).toContain(OIDC_CONFIG_VALUES.full.authorization_endpoint)
+        expect(response.statusCode).toBe(302)
+        const destination = new URL(response.headers.location)
+        expect(`${destination.origin}${destination.pathname}`).toBe(OIDC_CONFIG_VALUES.full.authorization_endpoint)
+        expect(destination.searchParams.get('forceReselection')).toBe(forceReselection)
+        expect(destination.searchParams.get('organisationId')).toBe(organisationId)
 
-      const bellCookie = response.headers['set-cookie']
-        .find((cookie) => cookie.startsWith('bell-defra-id='))
-        .split(';')[0]
-        .replace('bell-defra-id=', '')
-      const state = await Iron.unseal(bellCookie, config.get('session.cookie.password'), Iron.defaults)
+        const bellCookie = response.headers['set-cookie']
+          .find((cookie) => cookie.startsWith('bell-defra-id='))
+          .split(';')[0]
+          .replace('bell-defra-id=', '')
+        const state = await Iron.unseal(bellCookie, config.get('session.cookie.password'), Iron.defaults)
 
-      expect(state.query).toEqual({ redirect: '/home' })
-    })
+        expect(state.query).toEqual(query)
+      }
+    )
 
     test('should transform credentials through manual mapPayloadToProfile call', async () => {
       const relationships = ['123456:987654:Farm 1:1234567890:relationship:relationshipLoa']
