@@ -1,4 +1,4 @@
-Feature: Defra ID
+Feature: Authentication
 
     Scenario: Sign out of Defra ID, sign in as another user and handle a Defra ID error
         Given there is no application data for SBI "800000023" and grant "example-grant-with-auth"
@@ -88,3 +88,11 @@ Feature: Defra ID
         Then the user should be at URL "auth/sign-in-oidc"
         And should see heading "Service unavailable"
         And should see "You cannot access this service at the moment because of a technical problem."
+
+    Scenario: Sign in with an organisation that has no SBI, e.g. a firm of agents
+        Given the user navigates to "/example-grant-with-auth"
+        And logs in as CRN "9000000045"
+        And selects organisation "Test Willow Beck Agency"
+        And continues
+        Then the user should see heading "You cannot use this service for this organisation"
+        And should see "The organisation you selected does not have a Single Business Identifier (SBI)."

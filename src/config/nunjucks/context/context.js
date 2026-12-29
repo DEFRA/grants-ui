@@ -8,6 +8,7 @@ import { buildEnvironmentBannerConfig } from '~/src/config/nunjucks/context/buil
 import { buildNotificationBannerConfig } from '~/src/config/nunjucks/context/build-notification-banner-config.js'
 import { buildServiceBranding } from '~/src/config/nunjucks/context/build-service-branding.js'
 import { pageSubmitButtonText } from '~/src/config/nunjucks/page-config.js'
+import { isSbiMissing } from '~/src/server/common/helpers/auth/is-sbi-missing.js'
 import { buildFeedbackSurveyUrl } from '~/src/server/common/helpers/feedback-survey.js'
 import { debug, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import { getAccountBarNames } from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
@@ -209,7 +210,7 @@ export async function context(request) {
     loadWebpackManifest(request)
     const auth = usersDetails(request)
     const accountBar =
-      request && auth.isAuthenticated && auth.sbi && request.path !== '/auth/sign-out'
+      request && auth.isAuthenticated && !isSbiMissing(auth.sbi) && request.path !== '/auth/sign-out'
         ? { sbi: auth.sbi, ...(await getAccountBarNames(request)) }
         : undefined
 
