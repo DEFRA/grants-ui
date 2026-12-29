@@ -110,7 +110,7 @@ Grants UI checks its Land Grants API integration against the Joi schemas the Lan
 - a request built by Grants UI (payloads and path parameters for every endpoint it calls) does not match the contract
 - a Land Grants API response in `mockserver/expectations.json` (used locally and by the acceptance tests) does not match the contract
 
-They run as part of `npm test` against the pinned version. To run them on their own, or against another published version:
+They run as part of `npm test`, so every PR is checked against the pinned version. To run them on their own, or against another published version:
 
 ```bash
 npm run test:contract               # pinned version
@@ -118,7 +118,7 @@ npm run test:contract:latest        # latest published version
 npm run test:contract -- 1.2.0      # any version or dist-tag
 ```
 
-The **Land Grants Contract Check** workflow runs them against the latest published version on every PR, every night, and on demand from the Actions tab on any branch. Only failures or timeouts of scheduled runs alert `#grants-ui-support`; PR and manually triggered runs do not. When it fails, either Grants UI or its mocks need updating for the upstream change, or the change needs raising with the Land Grants API team. Bump the pinned version once Grants UI is compatible.
+The **Land Grants Contract Check** workflow runs them against the latest published version every night, and on demand from the Actions tab on any branch. It does not run on PRs, so an upstream release cannot fail an unrelated PR. Only failures or timeouts of scheduled runs alert `#grants-ui-support`; manually triggered runs do not. When it fails, either Grants UI or its mocks need updating for the upstream change, or the change needs raising with the Land Grants API team. Bump the pinned version once Grants UI is compatible.
 
 **At run time**, `src/server/land-grants/services/land-grants-contract.js` checks every Land Grants API request and JSON response. `LAND_GRANTS_CONTRACT_VALIDATION` controls what happens on a mismatch:
 

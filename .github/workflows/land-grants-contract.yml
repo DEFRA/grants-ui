@@ -6,12 +6,12 @@ name: Land Grants Contract Check
 # src/server/land-grants/contract-tests: the outgoing request payloads and the
 # mockserver responses used locally and by the acceptance tests.
 #
-# The pinned version is already checked on every PR by `npm test`.
+# PRs are checked against the pinned version instead, by `npm test` in
+# check-pull-request.yml, so an upstream release cannot fail an unrelated PR.
 #
 # Runs:
 #   - nightly; failures alert #grants-ui-support (notify-slack-on-failure.yml)
 #   - on demand from the Actions tab, on any branch
-#   - on pull requests
 #
 # Locally: `npm run test:contract:latest` (or `npm run test:contract -- <version>`).
 
@@ -20,12 +20,6 @@ on:
     # 06:00 UTC every day
     - cron: '0 6 * * *'
   workflow_dispatch:
-  pull_request:
-    types:
-      - opened
-      - reopened
-      - synchronize
-      - ready_for_review
 
 permissions:
   contents: read
