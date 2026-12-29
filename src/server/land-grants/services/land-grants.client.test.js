@@ -152,6 +152,45 @@ describe('Land Grants client', () => {
       expect(message).toBe('Resource not found')
     })
 
+    it('checks parsed error responses against the contract in log mode', async () => {
+      const responseBody = { message: 'Invalid request' }
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 422,
+        statusText: 'Unprocessable Entity',
+        json: vi.fn().mockResolvedValue(responseBody)
+      })
+
+      await expect(postToLandGrantsApi('/api/v2/parcels', {}, mockApiEndpoint, mockUserContext)).rejects.toMatchObject({
+        status: 422
+      })
+
+      expect(checkLandGrantsResponse).toHaveBeenCalledWith('/api/v2/parcels', 422, responseBody)
+    })
+
+    it('rejects parsed error responses that fail a strict contract check', async () => {
+      const responseBody = { message: 'Invalid request' }
+      const contractError = Object.assign(new Error('contract mismatch'), {
+        reason: 'response-contract-mismatch',
+        status: 500
+      })
+      mockFetch.mockResolvedValueOnce({
+        ok: false,
+        status: 422,
+        statusText: 'Unprocessable Entity',
+        json: vi.fn().mockResolvedValue(responseBody)
+      })
+      checkLandGrantsResponse.mockImplementationOnce(() => {
+        throw contractError
+      })
+
+      await expect(postToLandGrantsApi('/api/v2/parcels', {}, mockApiEndpoint, mockUserContext)).rejects.toBe(
+        contractError
+      )
+
+      expect(checkLandGrantsResponse).toHaveBeenCalledWith('/api/v2/parcels', 422, responseBody)
+    })
+
     it('should handle empty endpoint', async () => {
       const mockResponse = { success: true }
       mockFetch.mockResolvedValueOnce({
