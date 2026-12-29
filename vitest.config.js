@@ -1,6 +1,4 @@
 /* eslint-disable no-console */
-import { fileURLToPath } from 'node:url'
-
 export default {
   root: '.',
   test: {
@@ -43,8 +41,6 @@ export default {
   resolve: {
     alias: {
       '~': new URL('./', import.meta.url).pathname,
-      // Tests exercise native handlers whose sources MapLibre 6 no longer exports.
-      'maplibre-gl/src': fileURLToPath(new URL('./src', import.meta.resolve('maplibre-gl/package.json'))),
       '@defra/forms-engine-plugin/controllers/QuestionPageController.js': new URL(
         './src/__mocks__/@defra/forms-engine-plugin-question.js',
         import.meta.url

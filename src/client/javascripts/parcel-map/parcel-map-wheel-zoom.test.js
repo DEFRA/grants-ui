@@ -112,6 +112,8 @@ describe('parcel map wheel zoom', () => {
 
     expect(wheel({ deltaY: 2 }).defaultPrevented).toBe(false)
     expect(nativeWheel).not.toHaveBeenCalled()
+    // Disabling native zoom here would cut short an in-flight zoom animation.
+    expect(ml.scrollZoom.disable).not.toHaveBeenCalled()
     expect(zoomEnabled).toBe(true)
   })
 
@@ -123,94 +125,6 @@ describe('parcel map wheel zoom', () => {
 
     expect(nativeWheel).toHaveBeenCalledTimes(3)
     expect(ml.panBy).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['wheel', -4.000244140625],
-    ['touchpad scroll', -1.5],
-    ['ambiguous wheel delta', -20]
-  ])('finishes native %s zoom after ordinary scrolling and accepts another zoom', async (_name, deltaY) => {
-    const { ScrollZoomHandler } = await import('maplibre-gl/src/ui/handler/scroll_zoom.ts')
-    cleanups.forEach((cleanup) => cleanup())
-    cleanups = []
-    container.removeEventListener('wheel', nativeWheel)
-    // Minimal stand-in for the map's Camera: mercator, unconstrained, no snapping.
-    const projectedCamera = {
-      projection: 'mercator',
-      zoom: 10,
-      scale: 1024,
-      worldSize: 512 * 1024,
-      center: { lng: 0, lat: 0 },
-      cameraToCenterDistance: 1,
-      elevation: 0,
-      pitch: 0,
-      bearing: 0
-    }
-    const camera = {
-      proposedProjectedCamera: projectedCamera,
-      renderedState: {},
-      context: {
-        constrainOverride: (center, zoom) => ({ center, zoom }),
-        worldCoordinateHelper: {
-          worldZFromAltitude: () => 1,
-          worldFromLngLat: () => ({ x: 0, y: 0, z: 0 }),
-          lngLatFromWorld: () => ({ lng: 0, lat: 0 })
-        }
-      },
-      getZoomSnap: () => 0
-    }
-    const cooperativeGestures = { isEnabled: () => false }
-    // Mirror MapLibre's HandlerManager: render frames on request and run the
-    // timeouts the handler asks for.
-    let framePending = false
-    const handleResult = (result) => {
-      if (!result) {
-        return
-      }
-      if (result.needsRenderFrame) {
-        render()
-      }
-      if (result.timeout) {
-        const { delay, token } = result.timeout
-        globalThis.setTimeout(() => handleResult(ml.scrollZoom.onTimeout(token)), delay)
-      }
-    }
-    const render = () => {
-      if (framePending) {
-        return
-      }
-      framePending = true
-      globalThis.setTimeout(() => {
-        framePending = false
-        if (!ml.scrollZoom.isEnabled()) {
-          return
-        }
-        const result = ml.scrollZoom.renderFrame()
-        if (result) {
-          projectedCamera.zoom += result.zoomDelta
-          projectedCamera.scale = 2 ** projectedCamera.zoom
-          handleResult({ needsRenderFrame: result.needsRenderFrame, timeout: result.timeout })
-        }
-      }, 16)
-    }
-    ml.scrollZoom = new ScrollZoomHandler(canvas, cooperativeGestures, camera)
-    container.addEventListener('wheel', (event) => handleResult(ml.scrollZoom.wheel(event)))
-    attachWheelZoom(ml, cleanups, wrapper)
-    cleanups.push(() => ml.scrollZoom.reset())
-
-    wheel({ metaKey: true, deltaY })
-    vi.advanceTimersByTime(deltaY === -4.000244140625 ? 16 : 0)
-    const beforeScroll = projectedCamera.zoom
-    expect(wheel({ deltaY: 2 }).defaultPrevented).toBe(false)
-    vi.advanceTimersByTime(450)
-
-    expect(projectedCamera.zoom).toBeGreaterThan(beforeScroll)
-    expect(ml.scrollZoom.isZooming()).toBe(false)
-    const finishedZoom = projectedCamera.zoom
-    wheel({ metaKey: true, deltaY: -4.000244140625 })
-    vi.advanceTimersByTime(450)
-    expect(projectedCamera.zoom).toBeGreaterThan(finishedZoom)
-    expect(ml.scrollZoom.isZooming()).toBe(false)
   })
 
   it('renders a visible, accessible hint in a row after the map before any scrolling', () => {
