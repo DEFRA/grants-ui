@@ -28,6 +28,18 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
   .govuk-checkboxes--small > .parcel-list-item {
     padding-bottom: govuk-spacing(2);
     border-bottom: 1px solid $govuk-border-colour;
+
+    // GOV.UK shows the hover ring over the entire checkbox item.
+    > .govuk-checkboxes__item {
+      flex-wrap: nowrap;
+      width: fit-content;
+      max-width: 100%;
+    }
+
+    .parcel-list-label {
+      min-width: 0;
+      max-width: none;
+    }
   }
 
   .parcel-list-item:has(.parcel-list-details:not([hidden])) {
