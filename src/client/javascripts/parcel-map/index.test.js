@@ -374,6 +374,7 @@ describe('parcel-map web component', () => {
       const [, options] = InteractiveMap.mock.calls.at(-1)
       expect(options.mapStyle.url).toBe('/api/map/os-basemap')
       expect(options.minZoom).toBe(7)
+      expect(options.scrollZoom).toBe(false)
       expect(options.cooperativeGestures).toBe(true)
       expect(options.urlPosition).toBe('none')
       expect(options.mapLabel).toEqual(expect.stringContaining('land parcels'))

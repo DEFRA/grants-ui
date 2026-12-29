@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
-import { StyleLayer } from 'maplibre-gl/src/style/style_layer.ts'
 import {
   COMPOUND_ID_EXPR,
   buildParcelLayers,
@@ -58,10 +57,8 @@ describe('buildParcelLayers', () => {
 describe('parcel boundaries at overview zoom', () => {
   it('hides polygon layers below detail zoom without needing tiles to build badges', () => {
     const { fill, outline } = buildParcelLayers(['match', ['get', 'id'], 'a', '#1d70b8', '#1d70b8'])
-    for (const zoom of [7, 10, 10.99, 11, 14]) {
-      expect(StyleLayer.prototype.isHidden.call(fill, zoom)).toBe(zoom < 11)
-      expect(StyleLayer.prototype.isHidden.call(outline, zoom)).toBe(zoom < 11)
-    }
+    expect(fill.minzoom).toBe(11)
+    expect(outline.minzoom).toBe(11)
   })
 })
 

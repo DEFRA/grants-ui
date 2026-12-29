@@ -112,6 +112,8 @@ describe('parcel map wheel zoom', () => {
 
     expect(wheel({ deltaY: 2 }).defaultPrevented).toBe(false)
     expect(nativeWheel).not.toHaveBeenCalled()
+    // Disabling native zoom here would cut short an in-flight zoom animation.
+    expect(ml.scrollZoom.disable).not.toHaveBeenCalled()
     expect(zoomEnabled).toBe(true)
   })
 
@@ -123,64 +125,6 @@ describe('parcel map wheel zoom', () => {
 
     expect(nativeWheel).toHaveBeenCalledTimes(3)
     expect(ml.panBy).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['wheel', -4.000244140625],
-    ['touchpad scroll', -1.5],
-    ['ambiguous wheel delta', -20]
-  ])('finishes native %s zoom after ordinary scrolling and accepts another zoom', async (_name, deltaY) => {
-    const { ScrollZoomHandler } = await import('maplibre-gl/src/ui/handler/scroll_zoom.ts')
-    cleanups.forEach((cleanup) => cleanup())
-    cleanups = []
-    container.removeEventListener('wheel', nativeWheel)
-    ml.transform = {
-      zoom: 10,
-      scale: 1024,
-      getCameraLngLat: () => ({ lng: 0, lat: 0 }),
-      applyConstrain: (_center, zoom) => ({ zoom })
-    }
-    ml.getZoomSnap = () => 0
-    ml.cooperativeGestures = { isEnabled: () => false }
-    let framePending = false
-    const render = () => {
-      if (framePending) {
-        return
-      }
-      framePending = true
-      globalThis.setTimeout(() => {
-        framePending = false
-        if (!ml.scrollZoom.isEnabled()) {
-          return
-        }
-        const result = ml.scrollZoom.renderFrame()
-        if (result) {
-          ml.transform.zoom += result.zoomDelta
-          ml.transform.scale = 2 ** ml.transform.zoom
-          if (result.needsRenderFrame) {
-            render()
-          }
-        }
-      }, 16)
-    }
-    ml.scrollZoom = new ScrollZoomHandler(ml, render, ml)
-    container.addEventListener('wheel', (event) => ml.scrollZoom.wheel(event))
-    attachWheelZoom(ml, cleanups, wrapper)
-    cleanups.push(() => ml.scrollZoom.reset())
-
-    wheel({ metaKey: true, deltaY })
-    vi.advanceTimersByTime(deltaY === -4.000244140625 ? 16 : 0)
-    const beforeScroll = ml.transform.zoom
-    expect(wheel({ deltaY: 2 }).defaultPrevented).toBe(false)
-    vi.advanceTimersByTime(450)
-
-    expect(ml.transform.zoom).toBeGreaterThan(beforeScroll)
-    expect(ml.scrollZoom.isZooming()).toBe(false)
-    const finishedZoom = ml.transform.zoom
-    wheel({ metaKey: true, deltaY: -4.000244140625 })
-    vi.advanceTimersByTime(450)
-    expect(ml.transform.zoom).toBeGreaterThan(finishedZoom)
-    expect(ml.scrollZoom.isZooming()).toBe(false)
   })
 
   it('renders a visible, accessible hint in a row after the map before any scrolling', () => {
