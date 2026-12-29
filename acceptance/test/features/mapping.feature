@@ -226,8 +226,7 @@ Feature: Mapping
         And should see the following land parcels as a list
             | PARCEL      | TOTAL AREA  | STATUS               |
             | NY1215 1016 | 308.6793 ha |                      |
-            # TODO: status should probably be reset on the multi-select page
-            | SD5349 3815 | 6.3614 ha   | Added to application |
+            | SD5349 3815 | 6.3614 ha   |                      |
             | SD5851 3232 | 42.2833 ha  |                      |
             | SD5949 6060 | 681.6199 ha |                      |
             | SD6049 5684 | 4.6830 ha   |                      |
