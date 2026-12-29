@@ -277,7 +277,7 @@ ignore:
   'SNYK-JS-HIGHLIGHTJS-22744612':
     - '@defra/forms-engine-plugin > highlight.js':
         reason: 'Checked 2026-11-23 on forms-engine-plugin@4.23.1 > highlight.js@11.12.0. The sole application caller is .server/server/plugins/engine/views/components/debug/template.njk:7, a local-only debug template that passes inspected form state to synchronous hljs.highlight(..., { language: ''js'' }); ''js'' aliases to JavaScript and does not auto-detect. Upstream #4529 identifies affected grammars as bash, livescript, scilab, stan, csharp, perl (measured), plus dart, fsharp, json, markdown, r, rust, powershell, xquery and zephir (flagged); JavaScript is not affected. ReDoS requires tens-of-KB crafted text sent to an affected grammar, and this debug output is not rendered in CDP environments. No fixed highlight.js release exists. Remove when a fixed version is available; reassess if callers, language selection or debug exposure changes.'
-        expires: '2026-12-23'
+        expires: '2027-01-23'
   'SNYK-JS-DOMUTILS-23745880':
     - '@defra/forms-engine-plugin > @defra/interactive-map > *':
         reason: 'Reviewed 2026-12-11. The Forms Engine 4.23.1 map dependency installs Docusaurus, whose error rendering, SVGO and Cheerio callers use domutils 2.8.0 or 3.2.2. Grants UI does not run Docusaurus or pass applicant HTML or XML to these callers. The first map release without Docusaurus lacks the interaction stylesheet required by this Forms Engine version. Fixed domutils 4.1.2 removes the isTag export used by legacy selectors, so a direct override breaks callers. Recheck by 2027-01-11 and remove when the affected path is dropped or its caller supports a fixed release.'

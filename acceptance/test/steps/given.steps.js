@@ -25,6 +25,10 @@ Given('(the user )selects SBI {string}', async function (sbi) {
   await this.page.locator(`//label[contains(text(),'SBI ${sbi}')]/preceding-sibling::input[@type='radio']`).click()
 })
 
+Given('(the user )selects organisation {string}', async function (name) {
+  await this.page.getByRole('radio', { name, exact: true }).click()
+})
+
 Given('(the user )starts a new browser session', async function () {
   await this.context.close()
   this.context = await this.browser.newContext({

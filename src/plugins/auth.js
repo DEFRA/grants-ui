@@ -353,6 +353,10 @@ function getBellOptions(oidcConfig) {
     location: function (/** @type {Request} */ request) {
       try {
         keepOnlySafeRedirect(request)
+        if (request.path === '/auth/organisation') {
+          // Bell preserves the query across the redirect to the shared sign-in callback.
+          request.query.switchOrganisation = 'true'
+        }
         return config.get('defraId.redirectUrl')
       } catch (error) {
         const authError = new AuthError({
@@ -374,7 +378,8 @@ function getBellOptions(oidcConfig) {
 
       return {
         serviceId: config.get('defraId.serviceId'),
-        ...(organisationId && { organisationId })
+        ...(organisationId && { organisationId }),
+        ...(request?.path === '/auth/organisation' && !organisationId && { forceReselection: true })
       }
     }
   }
