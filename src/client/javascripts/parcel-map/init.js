@@ -7,11 +7,9 @@ import maplibreProvider from '@defra/interactive-map/providers/maplibre'
 import createInteractPlugin from '@defra/interactive-map/plugins/interact'
 import { getMapStyle, withParcelMapProvider } from './helpers.js'
 import { attachWheelZoom } from './parcel-map-wheel-zoom.js'
-import { createParcelSearchPlugin } from './search.js'
 import {
   CLASS_CANVAS,
   CLASS_WRAPPER,
-  CSS_VAR_MAP_HEIGHT,
   MAP_LABEL,
   PARCEL_ID_PROPERTY,
   LAYER_ID_FILL,
@@ -35,7 +33,6 @@ function createMapContainer(host, skeleton) {
   const containerHeight = host.style.height || MAP_DEFAULT_HEIGHT
   const wrapper = document.createElement('div')
   wrapper.className = CLASS_WRAPPER
-  wrapper.style.setProperty(CSS_VAR_MAP_HEIGHT, containerHeight)
 
   const mapEl = /** @type {HTMLDivElement} */ (document.createElement('div'))
   mapEl.id = `parcel-map-${crypto.randomUUID()}`
@@ -52,8 +49,7 @@ function createMapContainer(host, skeleton) {
 }
 
 /**
- * Builds the map DOM, boots InteractiveMap with the interact and search
- * plugins, and resolves the raw MapLibre instance once the style is ready — or
+ * Builds the map DOM, boots InteractiveMap with the interact plugin, and resolves the raw MapLibre instance once the style is ready — or
  * null on load failure or the load timeout.
  * @param {HTMLElement} host  the <parcel-map> element (DOM parent)
  * @param {{
@@ -99,7 +95,7 @@ export function initMap(host, { multiSelect, skeleton, isLoading, cleanups }) {
     containerHeight,
     mapProvider: withParcelMapProvider(maplibreProvider()),
     mapStyle: getMapStyle(),
-    plugins: [interactPlugin, createParcelSearchPlugin()],
+    plugins: [interactPlugin],
     center: MAP_DEFAULT_CENTER,
     zoom: MAP_DEFAULT_ZOOM,
     minZoom: MAP_MIN_ZOOM,

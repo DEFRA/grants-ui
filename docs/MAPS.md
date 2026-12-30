@@ -194,6 +194,16 @@ Extends `QuestionPageController` (wrapped in `withTaskContext`). Renders `map-se
 
 The server renders the full text list once. When the list exceeds `parcelPageSize`, JavaScript uses the GOV.UK pagination controls to show one page of parcels at a time and updates `parcelPage` in the URL. Page turns keep selections in the same form without a request. A bookmark restores the page number. Unsaved choices are held in the open form. The full list remains usable when JavaScript is disabled or the page module fails to load. Continue submits the complete selection and keeps the active view if validation fails.
 
+##### Land parcel search
+
+A single search above the map and the text list filters both views by parcel reference. Matching is partial, ignores case, spaces and hyphens, and starts at 3 characters; shorter input shows every parcel. The query lives in the URL as `parcelSearch`, so it survives the view toggle, a reload, a bookmark and a rejected Continue.
+
+- **Without JavaScript**, the search is a GET form. The controller flags the parcels the query excludes and counts only the matches in the list range.
+- **With JavaScript**, `parcel-search.js` filters the server-rendered list as the user types, after a 300 ms pause (using the shared `debounce` helper in `src/shared/debounce.js`), and the page passes the matches to the map's `filterParcels()`. Pagination pages only the matches.
+- When nothing matches, both views are replaced by "No matching land parcels" and a link to clear the search. Errors from a rejected Continue then link to the search input.
+
+A selected parcel that the search excludes stays selected and is still submitted. "Selected but not shown" lists these parcels above both views, and in the list view also the selected parcels on other pages. A multi-select page lists every selected parcel in its selection summary instead.
+
 ##### Session state written by `MapSelectPageController`
 
 | Key                          | Type                       | Description                                                  |
@@ -242,7 +252,8 @@ A complete working example is [`example-grant-with-map.yaml`](../compose/config-
 | `clearSelection()`        | Deselect every parcel                                                                                        |
 | `highlightSelection(ids)` | Draw the blue overlay for parcels added by the page. Pass an empty array to clear it.                        |
 | `highlightInspection(id)` | Draw the yellow overlay for the unadded parcel in the open card. Omit the ID to clear it.                    |
-| `focusParcels()`          | Re-fit the viewport to every selectable parcel                                                               |
+| `filterParcels(ids)`      | Draw, label and frame only the given parcel IDs, or every parcel for `null`; selections are left alone       |
+| `focusParcels()`          | Re-fit the viewport to the parcels shown                                                                     |
 | `resize()`                | Resize the map to its container and re-fit the parcels; call after showing a map that was initialised hidden |
 | `getLastEvent(type)`      | The last `parcel-map:ready`/`parcel-map:error` event, for listeners attached after it fired                  |
 

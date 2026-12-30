@@ -21,21 +21,26 @@ import {
  * Polygon tiles can omit small parcels when zoomed out, so they must not
  * determine which parcels contribute to badge counts.
  * @param {Pick<MapContext, 'ml' | 'cleanups'> & Partial<Pick<MapContext, 'store'>>} context
+ * @returns {{ show: (ids: string[] | null) => void }} labels only `ids`, or every parcel for null
  */
 export function attachParcelLabels({ ml, cleanups, store }) {
   let initialViewPending = Boolean(store?.parcelIds.length)
   let labelsAdded = false
+  /** @type {string[] | null} */
+  let shownIds = null
+  const getSource = () => /** @type {GeoJSONSource | undefined} */ (ml.getSource(SOURCE_ID_PARCEL_LABELS))
   const recompute = () => {
-    const source = /** @type {GeoJSONSource | undefined} */ (ml.getSource(SOURCE_ID_PARCEL_LABELS))
+    const source = getSource()
     if (!source) {
       return
     }
     if (!labelsAdded) {
-      source.setData(buildLabelFeatures(store))
+      source.setData(buildLabelFeatures(store, shownIds))
       labelsAdded = true
       return
     }
-    if (!initialViewPending || !ml.isSourceLoaded(SOURCE_ID_PARCEL_LABELS)) {
+    // The single-group check compares against the whole holding.
+    if (!initialViewPending || shownIds !== null || !ml.isSourceLoaded(SOURCE_ID_PARCEL_LABELS)) {
       return
     }
     const groups = new Map(
@@ -57,6 +62,17 @@ export function attachParcelLabels({ ml, cleanups, store }) {
   cleanups.push(() => ml.off('idle', recompute))
 
   attachClusters(ml, cleanups)
+
+  return {
+    show(ids) {
+      shownIds = ids
+      const source = getSource()
+      if (source) {
+        source.setData(buildLabelFeatures(store, ids))
+        labelsAdded = true
+      }
+    }
+  }
 }
 
 /**
@@ -176,10 +192,11 @@ function boundsOfPoints(points) {
 
 /**
  * @param {MapContext['store'] | undefined} store
+ * @param {string[] | null} ids - the parcels to label, or null for all of them
  * @returns {GeoJSON.FeatureCollection<GeoJSON.Point>}
  */
-function buildLabelFeatures(store) {
-  const features = (store?.parcelIds ?? []).flatMap((id) => {
+function buildLabelFeatures(store, ids) {
+  const features = (ids ?? store?.parcelIds ?? []).flatMap((id) => {
     const bounds = store?.metaIndex[id]?.bounds
     if (!bounds) {
       return []

@@ -1,4 +1,4 @@
-import { buildParcelList } from './parcel-list.view-model.js'
+import { applyParcelSearch, buildParcelList } from './parcel-list.view-model.js'
 
 describe('buildParcelList', () => {
   const parcel = (sheetId, parcelId, value = 1.5, actions = []) => ({ sheetId, parcelId, area: { value }, actions })
@@ -49,5 +49,28 @@ describe('buildParcelList', () => {
       '1.2500'
     )
     expect(buildParcelList([], {})).toEqual({ parcels: [], totalArea: '0.0000' })
+  })
+})
+
+describe('applyParcelSearch', () => {
+  const parcels = ['SO3757-3184', 'SO3757-3185', 'SD6351-8781'].map((id) => ({ id }))
+
+  it('keeps every parcel and flags the ones the search excludes', () => {
+    expect(applyParcelSearch(parcels, 'so 3757')).toEqual({
+      parcels: [
+        { id: 'SO3757-3184', excluded: false },
+        { id: 'SO3757-3185', excluded: false },
+        { id: 'SD6351-8781', excluded: true }
+      ],
+      matchCount: 2
+    })
+  })
+
+  it.each([
+    ['', 3],
+    ['so', 3],
+    ['INVALID999', 0]
+  ])('counts the matches for "%s"', (query, matchCount) => {
+    expect(applyParcelSearch(parcels, query).matchCount).toBe(matchCount)
   })
 })

@@ -8,7 +8,7 @@ $parcel-map-error: #d4351c;
 $parcel-map-focus: #ffdd00;
 $parcel-map-gutter: 12px;
 $parcel-map-hint-height: 42px;
-// Matches the vendor's own map buttons (search, map controls).
+// Matches the vendor's own map buttons.
 $parcel-map-button-shadow:
   0 -2px 20px rgb(0, 0, 0, 0.1),
   0 0 12px rgb(0, 0, 0, 0.1);
@@ -73,37 +73,7 @@ $parcel-map-button-shadow:
   white-space: nowrap;
 }
 
-// Our "Search is unavailable" panel reuses the vendor's status class. Once
-// cleared it would still draw over the vendor's own status panel.
-.parcel-map__wrapper .im-c-search__status:empty {
-  display: none;
-}
-
-// The vendor sizes the results list to the viewport, but this inline map clips
-// at its edge. 130px covers the gutter and search input above the list and
-// the "View all land parcels" button below it.
-.parcel-map__wrapper .im-c-search-suggestions {
-  max-height: calc(var(--parcel-map-height) - 130px);
-}
-
-// The vendor search box toggles display, so give it a fade-in of our own.
-@keyframes parcel-map-fade-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-.parcel-map__wrapper .im-c-search-form {
-  @media (prefers-reduced-motion: no-preference) {
-    animation: parcel-map-fade-in 200ms ease-out;
-  }
-}
-
-// Bottom-left, clear of the search box the vendor map places top-left.
+// Bottom-left, clear of the vendor's top-left controls.
 .map-reset-view-button {
   position: absolute;
   bottom: $parcel-map-gutter + $parcel-map-hint-height;

@@ -3,6 +3,8 @@ import {
   compareParcelReferences,
   formatParcelReference,
   isValidCompoundParcelId,
+  matchesParcelSearch,
+  parcelSearchTerm,
   parseLandParcel,
   stringifyParcel
 } from './format-parcel.js'
@@ -120,5 +122,33 @@ describe('compactParcelReference', () => {
     [undefined, '']
   ])('normalises %s to %s', (input, expected) => {
     expect(compactParcelReference(input)).toBe(expected)
+  })
+})
+
+describe('land parcel search', () => {
+  it.each(['so3757', 'sO3757', 'sO 3757', 'SO3757 3184', 'so3757-3184', '3184', '757 31'])(
+    'finds SO3757 3184 for "%s"',
+    (query) => {
+      expect(matchesParcelSearch('SO3757-3184', parcelSearchTerm(query))).toBe(true)
+    }
+  )
+
+  it('excludes parcels that do not contain the term', () => {
+    expect(matchesParcelSearch('SO3757-3184', parcelSearchTerm('INVALID999'))).toBe(false)
+    expect(matchesParcelSearch('SO3757-3184', parcelSearchTerm('3185'))).toBe(false)
+  })
+
+  it.each([
+    ['', ''],
+    ['so', ''],
+    ['s o-3', 'SO3'],
+    [' - - ', ''],
+    [null, '']
+  ])('starts searching at 3 characters, ignoring separators: %j gives %j', (query, term) => {
+    expect(parcelSearchTerm(query)).toBe(term)
+  })
+
+  it('matches every parcel when the term is empty', () => {
+    expect(matchesParcelSearch('SO3757-3184', parcelSearchTerm('so'))).toBe(true)
   })
 })

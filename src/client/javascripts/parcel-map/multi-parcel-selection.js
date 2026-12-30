@@ -1,11 +1,7 @@
 import { formatParcelReference } from '../../../shared/format-parcel.js'
-import {
-  DEFER_LOADING_ATTRIBUTE,
-  EVENT_SELECTION,
-  SELECTION_SOURCE_SEARCH,
-  TOTAL_AREA_DECIMAL_PLACES
-} from './config.js'
+import { DEFER_LOADING_ATTRIBUTE, EVENT_SELECTION, TOTAL_AREA_DECIMAL_PLACES } from './config.js'
 import { initParcelViewToggle } from './parcel-view-toggle.js'
+import { createMapSearchFilter, initParcelSearch } from './parcel-search.js'
 import { bindMapErrorLinks, bindMapStatusEvents } from './map-page-events.js'
 
 /** @param {number} hectares */
@@ -147,8 +143,8 @@ function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
     syncSelection,
     zoomOutToParcelArea,
     isOpen: () => !card.hidden,
-    /** @param {string} id @param {number | undefined} hectares @param {boolean} focusParcel */
-    show(id, hectares, focusParcel) {
+    /** @param {string} id @param {number | undefined} hectares */
+    show(id, hectares) {
       focusRequest?.abort()
       inspected = id
       reference.textContent = formatParcelReference(id)
@@ -157,7 +153,7 @@ function initParcelCard(map, toggleParcel, isAdded, hasSingleSelection) {
       syncSelection()
       map.clearSelection?.()
       heading.focus({ preventScroll: true })
-      if (focusParcel && map.focusParcel) {
+      if (map.focusParcel) {
         focusRequest = new AbortController()
         void map.focusParcel(id, card, focusRequest.signal)
       }
@@ -178,13 +174,13 @@ function availableParcelArea(area) {
 /**
  * @param {import('./parcel-select-page.js').ParcelMapElement} map
  * @param {string[]} ids
- * @param {boolean} fitParcels
+ * @param {() => void} resizeAndFilter - Sizes the map and narrows it to the parcels the search matches.
  * @param {(ids: string[]) => void} [updateListDetails]
  */
-function showParcelMap(map, ids, fitParcels, updateListDetails) {
+function showParcelMap(map, ids, resizeAndFilter, updateListDetails) {
   updateListDetails?.([])
   map.removeAttribute(DEFER_LOADING_ATTRIBUTE)
-  map.resize?.({ fitParcels })
+  resizeAndFilter()
   map.highlightSelection?.(ids)
 }
 
@@ -201,6 +197,8 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
   let selected = new Set(initialIds)
   /** @type {import('./helpers.js').MetaIndex} */
   let mapMetadata = {}
+  /** @type {string[]} */
+  let mapParcelIds = []
   /** @type {Map<string, number | null>} */
   const parcelAreas = new Map(JSON.parse(map.dataset.parcelAreas ?? '[]'))
   /** @param {string} id */
@@ -238,6 +236,22 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
     return false
   }
 
+  // An open card keeps the viewport on its parcel.
+  const showSearchOnMap = createMapSearchFilter(
+    map,
+    () => ({ search, mapParcelIds }),
+    () => map.resize?.({ fitParcels: !card.isOpen() })
+  )
+  // Started before the view toggle, so the list's first page already reflects the search.
+  const search = initParcelSearch({
+    onSearch: (_term, options) => {
+      viewToggle?.refreshList(options)
+      if (!viewToggle?.isList()) {
+        showSearchOnMap({ resize: false })
+      }
+    }
+  })
+
   let initialising = true
   const viewToggle = initParcelViewToggle({
     multiSelect: true,
@@ -249,7 +263,7 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
       }
     },
     onListView: () => updateListDetails?.([...selected]),
-    onMapView: () => showParcelMap(map, [...selected], !card.isOpen(), updateListDetails)
+    onMapView: () => showParcelMap(map, [...selected], () => showSearchOnMap({ resize: true }), updateListDetails)
   })
 
   const render = () => {
@@ -266,6 +280,10 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
   bindParcelInspection(map, card, areaFor, () => viewToggle?.isList() ?? false)
   bindMapEvents(map, viewToggle, (detail) => {
     mapMetadata = readMapMetadata(detail)
+    mapParcelIds = detail.parcelIds ?? []
+    if (!viewToggle?.isList()) {
+      showSearchOnMap({ resize: true })
+    }
     render()
   })
   render()
@@ -280,19 +298,18 @@ export function initMultiParcelSelection(map, initialIds, writeInputs, readMapMe
  */
 function bindParcelInspection(map, card, areaFor, isList) {
   map.addEventListener(EVENT_SELECTION, (event) => {
-    const { selectedParcels, source } = /** @type {CustomEvent<import('./parcel-select-page.js').SelectionDetail>} */ (
-      event
-    ).detail
+    const { selectedParcels } = /** @type {CustomEvent<import('./parcel-select-page.js').SelectionDetail>} */ (event)
+      .detail
     const parcel = selectedParcels.at(-1)
     if (parcel && !isList()) {
-      card.show(parcel.id, areaFor(parcel.id), source !== SELECTION_SOURCE_SEARCH)
+      card.show(parcel.id, areaFor(parcel.id))
     }
   })
 }
 
 /**
  * @param {import('./parcel-select-page.js').ParcelMapElement} map
- * @param {{ errorLinks: Element[], isList: () => boolean, showList: () => void } | null} viewToggle
+ * @param {{ errorLinks: Element[], showList: () => void } | null} viewToggle
  * @param {(detail: import('./parcel-select-page.js').ReadyDetail) => void} onReady
  */
 function bindMapEvents(map, viewToggle, onReady) {

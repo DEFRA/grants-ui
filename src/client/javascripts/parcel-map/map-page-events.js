@@ -25,13 +25,13 @@ export function bindMapStatusEvents(mapEl, handleReady, handleError) {
 
 /**
  * @param {HTMLElement & { focusParcels?: () => void }} mapEl
- * @param {{ errorLinks: Element[], isList: () => boolean } | null} viewToggle
+ * @param {{ errorLinks: Element[] } | null} viewToggle
  */
 export function bindMapErrorLinks(mapEl, viewToggle) {
   // The toggle retargets these links at the active view, so bind them all once.
   viewToggle?.errorLinks.forEach((link) => {
     link.addEventListener('click', () => {
-      if (!viewToggle.isList()) {
+      if (link.getAttribute('href') === '#parcel-map') {
         mapEl.focusParcels?.()
       }
     })

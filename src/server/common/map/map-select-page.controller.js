@@ -4,7 +4,7 @@ import { withTaskContext } from '~/src/server/task-list/task-list.helper.js'
 import { getParcelIdsFromPayload } from '~/src/server/land-grants/utils/parcel-request.utils.js'
 import { fetchActionsForParcel, fetchParcels } from '~/src/server/land-grants/services/land-grants.service.js'
 import { fetchAuthorisedParcelIds } from '~/src/server/land-grants/services/parcel-cache.js'
-import { buildParcelList } from './parcel-list.view-model.js'
+import { applyParcelSearch, buildParcelList } from './parcel-list.view-model.js'
 import { attempt } from '~/src/server/common/helpers/attempt.js'
 import { logUpstreamError } from '~/src/server/common/helpers/logging/upstream-error.js'
 import { readUpstreamStatus } from '~/src/server/common/helpers/errors.js'
@@ -23,8 +23,64 @@ import {
 // fetchParcels combines the DAL parcel lookup with the land-grants parcel sizes.
 const PARCELS_UPSTREAM_ENDPOINT = 'Land parcels lookup'
 const SERVICE_LAND_GRANTS = 'land-grants-api'
-const PARCEL_SELECTION_ERROR_HREF = '#land-parcels'
 const DEFAULT_PARCEL_PAGE_SIZE = 20
+// Far longer than any parcel reference; anything beyond it cannot match.
+const PARCEL_SEARCH_MAX_LENGTH = 100
+const PARCEL_ERROR_HREF = '#land-parcels'
+const PARCEL_SEARCH_INPUT_HREF = '#parcel-search-input'
+
+/**
+ * The land parcel search carried in the page URL, so it survives the view
+ * toggle, a reload and a rejected Continue.
+ * @param {FormRequest | FormRequestPayload} request
+ * @returns {string}
+ */
+const readParcelSearch = (request) => {
+  const value = request.query?.parcelSearch
+  return typeof value === 'string' ? value.trim().slice(0, PARCEL_SEARCH_MAX_LENGTH) : ''
+}
+
+/**
+ * This page's URL with the given search and any return-to-confirm origin.
+ * @param {FormRequest | FormRequestPayload} request
+ * @param {string} parcelSearch
+ */
+const parcelPageHref = (request, parcelSearch) => {
+  const href = parcelSearch ? `${request.path}?${new URLSearchParams({ parcelSearch })}` : request.path
+  return isFromConfirmLandAndActions(request) ? withConfirmLandAndActionsOrigin(href) : href
+}
+
+/**
+ * A rejected Continue from the list, or a link to a page of the list.
+ * @param {FormRequest | FormRequestPayload} request
+ */
+const isListViewRequested = (request) => {
+  const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
+  return payload?.parcelView === 'list' || (request.method === 'get' && request.query?.parcelPage !== undefined)
+}
+
+/**
+ * The search form's view model.
+ * @param {FormRequest | FormRequestPayload} request
+ * @param {string} query
+ * @param {boolean} noMatches
+ */
+const parcelSearchViewModel = (request, query, noMatches) => ({
+  query,
+  action: request.path,
+  origin: isFromConfirmLandAndActions(request) ? request.query.origin : undefined,
+  clearHref: parcelPageHref(request, ''),
+  noMatches
+})
+
+/**
+ * No matches hides the list and map, so parcel errors lead to the search instead.
+ * @param {Array<Record<string, unknown>>} errors
+ */
+const errorsLeadingToSearch = (errors) =>
+  errors.map((parcelError) =>
+    parcelError.href === PARCEL_ERROR_HREF ? { ...parcelError, href: PARCEL_SEARCH_INPUT_HREF } : parcelError
+  )
 
 /** @param {string} selectedParcelId */
 const noEligibleActionsError = (selectedParcelId) =>
@@ -121,7 +177,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       multiSelect: this.multiSelect,
       showParcelDetails: this.showParcelDetails,
       enabledLandActions: this.enabledLandActions,
-      formAction: fromConfirmLandAndActions ? withConfirmLandAndActionsOrigin(request.path) : request.path,
+      formAction: parcelPageHref(request, readParcelSearch(request)),
       cancelHref: fromConfirmLandAndActions ? this.getHref(CONFIRM_LAND_AND_ACTIONS_PATH) : undefined,
       ...extra
     }
@@ -181,23 +237,27 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
    * @param {Record<string, unknown> & {errors: Array<Record<string, unknown>>}} extra
    */
   buildParcelPage(request, context, parcels, totalArea, { errors, requestedParcelId, ...extra }) {
-    const total = parcels.length
-    const paginated = total > this.parcelPageSize
-    const payload = /** @type {Record<string, unknown> | undefined} */ (request.payload)
+    // Pagination depends on the whole list, so its controls exist once a search is cleared.
+    const paginated = parcels.length > this.parcelPageSize
     const requestedParcel = parcels.find(({ id }) => id === requestedParcelId)
+    const query = readParcelSearch(request)
+    const searched = applyParcelSearch(parcels, query)
+    const matches = searched.matchCount
+    const noMatches = parcels.length > 0 && matches === 0
+    const shownErrors = noMatches ? errorsLeadingToSearch(errors) : errors
     return this.buildViewModel(request, context, {
       ...extra,
       ...(!this.multiSelect && requestedParcel && { selectedParcelIds: [requestedParcel.id] }),
-      parcels,
+      parcels: searched.parcels,
       totalArea,
       ...(this.multiSelect && { parcelAreas: JSON.stringify(parcels.map(({ id, areaHa }) => [id, areaHa])) }),
-      parcelRange: { first: total ? 1 : 0, last: total, total },
+      parcelRange: { first: matches ? 1 : 0, last: matches, total: matches },
+      parcelSearch: parcelSearchViewModel(request, query, noMatches),
       ...(paginated && {
         parcelPagination: { pageSize: this.parcelPageSize },
-        showParcelList:
-          payload?.parcelView === 'list' || (request.method === 'get' && request.query?.parcelPage !== undefined)
+        showParcelList: isListViewRequested(request)
       }),
-      ...(errors.length ? { errors } : {})
+      ...(shownErrors.length ? { errors: shownErrors } : {})
     })
   }
 
@@ -303,7 +363,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
         ? 'Select at least one land parcel before you continue.'
         : 'Select a land parcel before you continue.'
       return this.renderSelection(request, context, h, {
-        errors: [{ text: errorText, href: PARCEL_SELECTION_ERROR_HREF }]
+        errors: [{ text: errorText, href: PARCEL_ERROR_HREF }]
       })
     }
 
@@ -319,7 +379,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       return this.renderSelection(request, context, h, {
         errors: parcelsWithNoActions.map((selectedParcelId) => ({
           html: noEligibleActionsError(selectedParcelId),
-          href: PARCEL_SELECTION_ERROR_HREF
+          href: PARCEL_ERROR_HREF
         })),
         selectedParcelIds
       })
@@ -368,9 +428,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
         request
       )
       return {
-        errors: [
-          { text: 'Unable to check your selected land parcels. Try again later.', href: PARCEL_SELECTION_ERROR_HREF }
-        ],
+        errors: [{ text: 'Unable to check your selected land parcels. Try again later.', href: PARCEL_ERROR_HREF }],
         selectedParcelIds
       }
     }
@@ -387,7 +445,7 @@ export default class MapSelectPageController extends withTaskContext(QuestionPag
       request
     )
     return {
-      errors: [{ text: 'Select land parcels available to your business.', href: PARCEL_SELECTION_ERROR_HREF }],
+      errors: [{ text: 'Select land parcels available to your business.', href: PARCEL_ERROR_HREF }],
       selectedParcelIds: selectedParcelIds.filter((id) => authorisedIdSet.has(id))
     }
   }

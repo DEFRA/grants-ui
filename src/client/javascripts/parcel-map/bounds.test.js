@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  boundsCentre,
-  boundsOfPolygon,
-  boundsOfPositions,
-  boundsToArray,
-  boundsToLngLatPairs,
-  unionBounds
-} from './bounds.js'
+import { boundsCentre, boundsOfPolygon, boundsOfPositions, boundsToLngLatPairs, unionBounds } from './bounds.js'
 
 const box = (minLng, minLat, maxLng, maxLat) => ({ minLng, minLat, maxLng, maxLat })
 
@@ -60,10 +53,9 @@ describe('bounds', () => {
     expect(boundsOfPolygon(/** @type {GeoJSON.Polygon} */ ({ type: 'Polygon', coordinates: [] }))).toBeNull()
   })
 
-  it('converts to the array, lng/lat pair and centre forms', () => {
+  it('converts to the lng/lat pair and centre forms', () => {
     const bounds = box(-2.5, 51.4, -2.3, 51.6)
 
-    expect(boundsToArray(bounds)).toEqual([-2.5, 51.4, -2.3, 51.6])
     expect(boundsToLngLatPairs(bounds)).toEqual([
       [-2.5, 51.4],
       [-2.3, 51.6]

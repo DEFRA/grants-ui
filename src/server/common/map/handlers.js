@@ -11,13 +11,12 @@ import {
   LAND_GRANTS_ACTION_SIZE,
   LAND_GRANTS_ACTIONS
 } from '~/src/server/land-grants/services/land-grants.client.js'
-import { compactParcelReference, stringifyParcel } from '~/src/shared/format-parcel.js'
+import { stringifyParcel } from '~/src/shared/format-parcel.js'
 import { ROUTES } from './map-routes.js'
 import { toParcelData, toGeoJsonFeatures } from './parcel-features.js'
 import { withCompoundParcelIds } from './mvt-compound-id.js'
 import { buildOsBasemapStyle } from './os-maps.js'
 import { getLandGrantsUserContext } from '~/src/server/land-grants/services/land-grants-user-context.js'
-import { fetchAuthorisedParcelIds } from '~/src/server/land-grants/services/parcel-cache.js'
 import { getAuthorisedParcel } from '~/src/server/land-grants/services/parcel-authorisation.js'
 
 const LAND_GRANTS_API_URL = config.get('landGrants.grantsServiceApiEndpoint')
@@ -27,7 +26,6 @@ const CACHE_CONTROL_HEADER = 'Cache-Control'
 // Generic, so the upstream land-grants response body never reaches the browser;
 // the real message is preserved in the structured error log.
 const PARCELS_ERROR_MESSAGE = 'Unable to load your land parcels'
-const SEARCH_ERROR_MESSAGE = 'Unable to search your land parcels'
 const BBOX_ERROR_MESSAGE = 'Unable to locate the land parcel'
 
 /**
@@ -110,32 +108,8 @@ export async function parcelsHandler(request, h) {
 }
 
 /**
- * Parcel IDs from the user's holding matching the typed query, ignoring case
- * and the space or hyphen. Served from the consolidated view, so typing never
- * reaches the land-grants API.
- * @param {Request} request
- * @param {ResponseToolkit} h
- */
-export async function parcelSearchHandler(request, h) {
-  const formRequest = /** @type {AnyFormRequest} */ (/** @type {unknown} */ (request))
-  const parcelIds = await fetchAuthorisedParcelIds(formRequest)
-  if (!parcelIds) {
-    // The parcel cache logs the lookup failure before returning null.
-    return h.response({ error: SEARCH_ERROR_MESSAGE }).code(statusCodes.serviceUnavailable)
-  }
-
-  // A query of only separators compacts to nothing, which would match every parcel.
-  const query = compactParcelReference(/** @type {{ q: string }} */ (request.query).q)
-  const matches = query
-    ? parcelIds.filter((id) => compactParcelReference(id).includes(query)).sort((a, b) => a.localeCompare(b))
-    : []
-
-  return h.response({ parcelIds: matches }).code(statusCodes.ok).header(CACHE_CONTROL_HEADER, 'no-store')
-}
-
-/**
  * The WGS84 bounding box of one of the signed-in user's parcels, for the map
- * to frame a search result whose geometry it has not drawn yet.
+ * to frame the parcel a multi-select card is inspecting.
  * @param {Request} request
  * @param {ResponseToolkit} h
  */

@@ -3,15 +3,15 @@ import { error, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 import { ROUTES } from './map-routes.js'
 import { approximateLocationRoute } from './approximate-location.js'
 import { osTileParams, parcelTileParams } from './tile-params.js'
-import { parcelsQuery, parcelSearchQuery, parcelBboxParams } from './parcels-query.js'
-import { parcelsHandler, parcelSearchHandler, parcelBboxHandler, tilesHandler, osBasemapHandler } from './handlers.js'
+import { parcelsQuery, parcelBboxParams } from './parcels-query.js'
+import { parcelsHandler, parcelBboxHandler, tilesHandler, osBasemapHandler } from './handlers.js'
 import { osTileProxyHandler } from './os-tile-proxy.js'
 
 const sessionAuth = { auth: { mode: 'required', strategy: 'session' } }
 
 /**
- * Map routes: parcels metadata, parcel search and bounding boxes, per-user
- * vector tiles, the OS raster basemap, and approximate labels for form locations.
+ * Map routes: parcels metadata, parcel bounding boxes, per-user vector tiles, the OS raster basemap, and approximate
+ * labels for form locations.
  */
 export const mapPlugin = {
   plugin: {
@@ -27,12 +27,6 @@ export const mapPlugin = {
         path: ROUTES.parcels,
         options: { ...sessionAuth, validate: parcelsQuery },
         handler: parcelsHandler
-      })
-      server.route({
-        method: 'GET',
-        path: ROUTES.parcelSearch,
-        options: { ...sessionAuth, validate: parcelSearchQuery },
-        handler: parcelSearchHandler
       })
       server.route({
         method: 'GET',
