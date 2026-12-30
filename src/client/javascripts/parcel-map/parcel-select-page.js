@@ -128,7 +128,8 @@ const writeHiddenInputs = (selectedIds, multiSelect = false) => {
     input.type = 'hidden'
     input.name = 'landParcels'
     input.value = id
-    input.disabled = !multiSelect && document.getElementById('land-parcels')?.hidden === false
+    const listIsVisible = document.getElementById('land-parcels')?.hidden === false
+    input.disabled = listIsVisible && !multiSelect
     container.appendChild(input)
   })
 }
