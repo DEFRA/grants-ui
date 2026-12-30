@@ -16,25 +16,27 @@ import {
  */
 
 /**
+ * @param {string | undefined} inspectedId
+ * @param {string} inspectedColour
+ * @param {string | import('maplibre-gl').ExpressionSpecification} defaultColour
+ * @returns {string | import('maplibre-gl').ExpressionSpecification}
+ */
+function highlightInspectedParcel(inspectedId, inspectedColour, defaultColour) {
+  return inspectedId ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], inspectedColour, defaultColour] : defaultColour
+}
+
+/**
  * @param {MapContext['ml']} ml
  * @param {string[]} addedIds
  * @param {string | undefined} inspectedId
  */
 function styleMultiSelectParcels(ml, addedIds, inspectedId) {
-  /** @type {string | import('maplibre-gl').ExpressionSpecification} */
-  const colour = inspectedId
-    ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], '#ffdd00', COLOR_GOV_UK_BLUE]
-    : COLOR_GOV_UK_BLUE
-  ml.setPaintProperty(LAYER_ID_FILL, 'fill-color', colour)
+  ml.setPaintProperty(LAYER_ID_FILL, 'fill-color', highlightInspectedParcel(inspectedId, '#ffdd00', COLOR_GOV_UK_BLUE))
   /** @type {string | import('maplibre-gl').ExpressionSpecification} */
   const addedOutline = addedIds.length
     ? ['match', COMPOUND_ID_EXPR, addedIds, COLOR_SELECTED_PARCEL_OUTLINE, COLOR_GOV_UK_BLUE]
     : COLOR_GOV_UK_BLUE
-  ml.setPaintProperty(
-    LAYER_ID_OUTLINE,
-    'line-color',
-    inspectedId ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], '#000000', addedOutline] : addedOutline
-  )
+  ml.setPaintProperty(LAYER_ID_OUTLINE, 'line-color', highlightInspectedParcel(inspectedId, '#000000', addedOutline))
   // Draw the inspected outline last so neighbouring borders cannot cover shared edges.
   ml.setLayoutProperty(
     LAYER_ID_OUTLINE,
