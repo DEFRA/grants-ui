@@ -147,3 +147,31 @@ export function initParcelSearch({ onSearch }) {
     hasMatches: () => hasMatches
   }
 }
+
+/**
+ * Narrow the map to the parcels the search matches. A hidden map cannot be
+ * sized or framed, so it catches up once it is shown: after the list view, or
+ * after a search that matched nothing.
+ * @param {import('./parcel-select-page.js').ParcelMapElement} mapEl
+ * @param {() => { search: { hasMatches: () => boolean, term: () => string } | null, mapParcelIds: string[] }} read
+ * @param {() => void} [resizeMap] - Sizes a map that has just been shown.
+ */
+export function createMapSearchFilter(mapEl, read, resizeMap = () => mapEl.resize?.()) {
+  let resizePending = false
+  /** @param {{ resize: boolean }} options */
+  return ({ resize }) => {
+    const { search, mapParcelIds } = read()
+    if (search && !search.hasMatches()) {
+      resizePending = true
+      return
+    }
+    const shown = resize || resizePending
+    if (shown) {
+      resizePending = false
+      resizeMap()
+    }
+    const term = search?.term()
+    const ids = term ? mapParcelIds.filter((id) => matchesParcelSearch(id, term)) : null
+    mapEl.filterParcels?.(ids, { animate: !shown })
+  }
+}

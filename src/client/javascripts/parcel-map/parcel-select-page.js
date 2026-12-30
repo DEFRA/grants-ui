@@ -4,17 +4,17 @@
 import {
   DEFER_LOADING_ATTRIBUTE,
   ENABLED_LAND_ACTIONS_ATTRIBUTE,
-  EVENT_ERROR,
-  EVENT_READY,
   EVENT_SELECTION,
   PARCEL_DETAILS_DEBOUNCE_MS,
   PARCEL_DETAILS_REQUEST_TIMEOUT_MS,
   TOTAL_AREA_DECIMAL_PLACES
 } from './config.js'
-import { formatParcelReference, matchesParcelSearch } from '../../../shared/format-parcel.js'
+import { formatParcelReference } from '../../../shared/format-parcel.js'
 import { initParcelViewToggle, restoreParcelViewSelection } from './parcel-view-toggle.js'
-import { initParcelSearch } from './parcel-search.js'
+import { createMapSearchFilter, initParcelSearch } from './parcel-search.js'
 import { createParcelListDetailsRenderer, renderRequirementItems, requirementsText } from './parcel-list-details.js'
+import { initMultiParcelSelection } from './multi-parcel-selection.js'
+import { bindMapErrorLinks, bindMapStatusEvents } from './map-page-events.js'
 
 // DOM ids this script expects map-select-parcel.html to provide.
 const DOM_ID_PARCEL_MAP = 'parcel-map'
@@ -116,8 +116,8 @@ const renderSelectedParcelDetails = (selectedParcels, metaIndex = {}) => {
   details.hidden = false
 }
 
-/** @param {string[]} selectedIds */
-const writeHiddenInputs = (selectedIds) => {
+/** @param {string[]} selectedIds @param {boolean} [multiSelect] */
+const writeHiddenInputs = (selectedIds, multiSelect = false) => {
   const container = document.getElementById(DOM_ID_SELECTED_PARCELS_INPUTS)
   if (!container) {
     return
@@ -128,7 +128,7 @@ const writeHiddenInputs = (selectedIds) => {
     input.type = 'hidden'
     input.name = 'landParcels'
     input.value = id
-    input.disabled = document.getElementById('land-parcels')?.hidden === false
+    input.disabled = !multiSelect && document.getElementById('land-parcels')?.hidden === false
     container.appendChild(input)
   })
 }
@@ -330,45 +330,24 @@ function createSelectedParcelDetailsUpdater(mapEl) {
   }
 }
 
-/**
- * Attach terminal-event listeners and replay an event emitted before this
- * script loaded, when customElements.define() upgraded the map element.
- * @param {HTMLElement} mapEl
- * @param {(detail: ReadyDetail) => void} handleReady
- * @param {() => void} handleError
- */
-function bindMapStatusEvents(mapEl, handleReady, handleError) {
-  mapEl.addEventListener(EVENT_READY, (event) => {
-    handleReady(/** @type {CustomEvent<ReadyDetail>} */ (event).detail ?? {})
-  })
-  mapEl.addEventListener(EVENT_ERROR, handleError)
-
-  const mapWithHistory = /** @type {HTMLElement & { getLastEvent?: (type: string) => CustomEvent | null }} */ (mapEl)
-  const lastReady = mapWithHistory.getLastEvent?.(EVENT_READY)
-  if (lastReady) {
-    handleReady(/** @type {ReadyDetail} */ (lastReady.detail ?? {}))
+/** @param {HTMLElement} mapEl */
+function createListDetailsUpdater(mapEl) {
+  if (!document.querySelector('#land-parcels [data-parcel-details]')) {
+    return undefined
   }
-  if (mapWithHistory.getLastEvent?.(EVENT_ERROR)) {
-    handleError()
-  }
+  const updateDetails = createSelectedParcelDetailsUpdater(mapEl)
+  return (/** @type {string[]} */ ids) =>
+    updateDetails(
+      ids.map((id) => ({ id })),
+      {}
+    )
 }
 
-/**
- * @param {HTMLElement & { clearSelection?: () => void, focusParcels?: () => void }} mapEl
- * @param {{ errorLinks: Element[] } | null} viewToggle
- */
-function bindParcelNavigation(mapEl, viewToggle) {
+/** @param {ParcelMapElement} mapEl */
+function bindChangeParcelLink(mapEl) {
   document.getElementById(DOM_ID_SELECTED_PARCEL_CHANGE)?.addEventListener('click', (event) => {
     event.preventDefault()
     mapEl.clearSelection?.()
-  })
-  // The toggle retargets these links at the active view, so bind them all once.
-  viewToggle?.errorLinks.forEach((link) => {
-    link.addEventListener('click', () => {
-      if (link.getAttribute('href') === '#parcel-map') {
-        mapEl.focusParcels?.()
-      }
-    })
   })
 }
 
@@ -417,33 +396,6 @@ function createMapSelectionSync(mapEl) {
 const parcelsFromIds = (ids) => ids.map((id) => ({ id }))
 
 /**
- * Narrow the map to the parcels the search matches. A hidden map cannot be
- * sized or framed, so it catches up once it is shown: after the list view, or
- * after a search that matched nothing.
- * @param {ParcelMapElement} mapEl
- * @param {() => { search: { hasMatches: () => boolean, term: () => string } | null, mapParcelIds: string[] }} read
- */
-function createMapSearchFilter(mapEl, read) {
-  let resizePending = false
-  /** @param {{ resize: boolean }} options */
-  return ({ resize }) => {
-    const { search, mapParcelIds } = read()
-    if (search && !search.hasMatches()) {
-      resizePending = true
-      return
-    }
-    const shown = resize || resizePending
-    if (shown) {
-      resizePending = false
-      mapEl.resize?.()
-    }
-    const term = search?.term()
-    const ids = term ? mapParcelIds.filter((id) => matchesParcelSearch(id, term)) : null
-    mapEl.filterParcels?.(ids, { animate: !shown })
-  }
-}
-
-/**
  * Wire the page's form DOM to a <parcel-map> element's events.
  * @param {HTMLElement | null} mapEl
  */
@@ -452,24 +404,45 @@ export function initParcelSelectPage(mapEl) {
     return
   }
 
+  restoreParcelViewSelection(mapEl)
+  const serverSelectedIds = (mapEl.dataset[DATASET_SELECTED_PARCELS] ?? '').split(',').filter(Boolean)
+  const mapWithSelection = /** @type {ParcelMapElement} */ (mapEl)
+  if (
+    mapEl.getAttribute('multi-select') === 'true' &&
+    initMultiParcelSelection(
+      mapWithSelection,
+      serverSelectedIds,
+      (ids) => writeHiddenInputs(ids, true),
+      updateMapFromReadyDetail,
+      createListDetailsUpdater(mapEl)
+    )
+  ) {
+    return
+  }
+  initDirectParcelSelection(mapWithSelection, serverSelectedIds)
+}
+
+/**
+ * @param {ParcelMapElement} mapEl
+ * @param {string[]} serverSelectedIds
+ */
+function initDirectParcelSelection(mapEl, serverSelectedIds) {
   /** @type {import('./helpers.js').MetaIndex} */
   let metaIndex = {}
   /** @type {string[]} */
   let mapParcelIds = []
-
-  restoreParcelViewSelection(mapEl)
-  const serverSelectedIds = (mapEl.dataset[DATASET_SELECTED_PARCELS] ?? '').split(',').filter(Boolean)
   writeHiddenInputs(serverSelectedIds)
   let selectedIds = serverSelectedIds
   /** @type {string | undefined} */
   let selectedParcelId = serverSelectedIds[0]
 
-  const mapWithSelection = /** @type {ParcelMapElement} */ (mapEl)
-  const mapSelection = createMapSelectionSync(mapWithSelection)
+  const mapSelection = createMapSelectionSync(mapEl)
   const updateSelectedParcelDetails = createSelectedParcelDetailsUpdater(mapEl)
-  /** @param {string[]} ids - The list has no parcel details, so the panel shows references only. */
-  const showListSelectionDetails = (ids) => updateSelectedParcelDetails(parcelsFromIds(ids), {})
-  const showSearchOnMap = createMapSearchFilter(mapWithSelection, () => ({ search, mapParcelIds }))
+  const listDetailsEnabled = Boolean(document.querySelector('#land-parcels [data-parcel-details]'))
+  /** @param {string[]} ids - Without list details, the panel has nothing to show for a list selection. */
+  const showListSelectionDetails = (ids) =>
+    updateSelectedParcelDetails(listDetailsEnabled ? parcelsFromIds(ids) : [], {})
+  const showSearchOnMap = createMapSearchFilter(mapEl, () => ({ search, mapParcelIds }))
   // Started first, so the list's first page already reflects the search.
   const search = initParcelSearch({
     onSearch: (_term, options) => {
@@ -497,7 +470,7 @@ export function initParcelSelectPage(mapEl) {
     onMapView: syncMapSelection,
     getSelectedIds: () => selectedIds
   })
-  if (viewToggle?.isList() && selectedIds.length) {
+  if (listDetailsEnabled && viewToggle?.isList() && selectedIds.length) {
     showListSelectionDetails(selectedIds)
   }
 
@@ -528,7 +501,8 @@ export function initParcelSelectPage(mapEl) {
     // server renders the no-parcels and parcel-load errors, so none is shown here.
     () => viewToggle?.showList()
   )
-  bindParcelNavigation(mapWithSelection, viewToggle)
+  bindChangeParcelLink(mapEl)
+  bindMapErrorLinks(mapEl, viewToggle)
 }
 
 initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))
@@ -537,9 +511,14 @@ initParcelSelectPage(document.getElementById(DOM_ID_PARCEL_MAP))
  * @typedef {HTMLElement & {
  *   clearSelection?: () => void,
  *   selectParcels?: (ids: string[]) => void,
- *   focusParcels?: () => void,
- *   resize?: () => void,
- *   filterParcels?: (ids: string[] | null, options?: { animate?: boolean }) => void
+ *   focusParcel?: (id: string, card: HTMLElement, signal: AbortSignal) => Promise<void>,
+ *   focusParcels?: (animate?: boolean) => void,
+ *   zoomOutToParcelArea?: () => void,
+ *   resize?: (options?: {fitParcels?: boolean}) => void,
+ *   filterParcels?: (ids: string[] | null, options?: { animate?: boolean }) => void,
+ *   highlightSelection?: (ids: string[]) => void,
+ *   highlightInspection?: (id?: string) => void,
+ *   getLastEvent?: (type: string) => CustomEvent | null
  * }} ParcelMapElement
  */
 

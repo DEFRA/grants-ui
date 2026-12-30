@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // @ts-nocheck
 import { vi, describe, it, expect, afterEach } from 'vitest'
-import { parseParcelResponse, fetchParcelData } from './loader.js'
+import { parseParcelResponse, fetchParcelData, fetchParcelBbox } from './loader.js'
 import { FETCH_MAX_ATTEMPTS, FETCH_RETRY_DELAY_MS } from './config.js'
 
 const resp = (body) => ({ ok: true, json: () => Promise.resolve(body) })
@@ -104,5 +104,35 @@ describe('fetchParcelData', () => {
     await fetchParcelData(['CLIG3', 'CSAM3'])
 
     expect(global.fetch).toHaveBeenCalledWith('/api/map/parcels?enabledLandActions=CLIG3&enabledLandActions=CSAM3')
+  })
+})
+
+describe('fetchParcelBbox', () => {
+  const bbox = { minLng: -2.5, minLat: 51.4, maxLng: -2.3, maxLat: 51.6 }
+
+  it('looks the parcel up by its encoded id and returns its bounds', async () => {
+    global.fetch = vi.fn().mockResolvedValue(resp({ bbox }))
+
+    await expect(fetchParcelBbox('SD7148-9160')).resolves.toEqual(bbox)
+    expect(global.fetch).toHaveBeenCalledExactlyOnceWith('/api/map/parcels/SD7148-9160/bbox')
+  })
+
+  it('passes the signal on, so the caller can abandon the lookup', async () => {
+    global.fetch = vi.fn().mockResolvedValue(resp({ bbox }))
+    const { signal } = new AbortController()
+
+    await fetchParcelBbox('SD7148-9160', signal)
+
+    expect(global.fetch).toHaveBeenCalledExactlyOnceWith('/api/map/parcels/SD7148-9160/bbox', { signal })
+  })
+
+  it.each([
+    ['the response is not ok', () => Promise.resolve({ ok: false })],
+    ['the response has no bounds', () => Promise.resolve(resp({}))],
+    ['the request fails or is aborted', () => Promise.reject(new Error('aborted'))]
+  ])('returns null when %s', async (_name, respond) => {
+    global.fetch = vi.fn(respond)
+
+    await expect(fetchParcelBbox('SD7148-9160')).resolves.toBeNull()
   })
 })

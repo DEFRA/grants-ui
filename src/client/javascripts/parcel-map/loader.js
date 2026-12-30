@@ -1,4 +1,4 @@
-import { PARCELS_API_URL, FETCH_MAX_ATTEMPTS, FETCH_RETRY_DELAY_MS } from './config.js'
+import { PARCELS_API_URL, PARCEL_BBOX_URL, FETCH_MAX_ATTEMPTS, FETCH_RETRY_DELAY_MS } from './config.js'
 
 /**
  * @import { MetaIndex } from './helpers.js'
@@ -22,6 +22,26 @@ export async function fetchParcelData(enabledLandActions = []) {
   const query = params.toString()
   const url = query ? `${PARCELS_API_URL}?${query}` : PARCELS_API_URL
   return attemptFetch(url, FETCH_MAX_ATTEMPTS)
+}
+
+/**
+ * The bounds of one of the user's parcels, or null when the lookup fails or is aborted.
+ * @param {string} id
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<BBox | null>}
+ */
+export async function fetchParcelBbox(id, signal) {
+  try {
+    const url = PARCEL_BBOX_URL.replace('{parcelId}', encodeURIComponent(id))
+    const response = await (signal ? fetch(url, { signal }) : fetch(url))
+    if (!response.ok) {
+      return null
+    }
+    const { bbox } = await response.json()
+    return bbox ?? null
+  } catch {
+    return null
+  }
 }
 
 /**

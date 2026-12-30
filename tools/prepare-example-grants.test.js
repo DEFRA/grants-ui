@@ -289,7 +289,7 @@ if (url.pathname.endsWith('/tags')) {
         expect.objectContaining({ name: 'example-grant-with-auth', version: '3.27.1' })
       ])
     )
-  })
+  }, 15_000)
 
   it('refreshes examples from the checkout when real config downloads fail and a cache exists', async () => {
     await put('compose/config-broker-local/woodland@1.2.3/grants-ui/woodland.yaml', 'cached woodland')

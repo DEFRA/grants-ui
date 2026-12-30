@@ -415,6 +415,19 @@ describe('map-select-parcel.html', () => {
     expect($('#selected-parcels-inputs input').attr('disabled')).toBeDefined()
   })
 
+  it('omits the saved-action tag when parcel details are disabled for multi-select', () => {
+    const $ = renderPage({
+      multiSelect: true,
+      showParcelDetails: false,
+      parcels: [{ id: 'SO3757-3184', reference: 'SO3757 3184', area: '38.7654 ha', added: true }],
+      selectedParcelIds: []
+    })
+
+    expect($('#land-parcel-1').attr('type')).toBe('checkbox')
+    expect($('#land-parcel-1').attr('checked')).toBeUndefined()
+    expect($('#land-parcels').text()).not.toContain('Added to application')
+  })
+
   it('describes parcels only by their hints before JavaScript reveals their details', () => {
     const $ = renderPage({
       parcels: ['SO3757-3184', 'SO3757-3185'].map((id) => ({ id, reference: id.replace('-', ' '), area: '1.0000 ha' })),

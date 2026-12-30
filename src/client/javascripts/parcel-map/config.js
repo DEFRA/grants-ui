@@ -1,4 +1,5 @@
 export const PARCELS_API_URL = '/api/map/parcels'
+export const PARCEL_BBOX_URL = '/api/map/parcels/{parcelId}/bbox'
 export const PARCEL_TILES_URL = '/api/map/parcel-tiles/{z}/{x}/{y}'
 
 export const MAP_STYLE_URL = '/api/map/os-basemap'
@@ -13,7 +14,8 @@ export const MULTI_SELECT_ATTRIBUTE = 'multi-select'
 export const ENABLED_LAND_ACTIONS_ATTRIBUTE = 'data-enabled-land-actions'
 export const DEFER_LOADING_ATTRIBUTE = 'defer-loading'
 
-const COLOR_GOV_UK_BLUE = '#1d70b8'
+export const COLOR_GOV_UK_BLUE = '#1d70b8'
+export const COLOR_SELECTED_PARCEL_OUTLINE = '#003078'
 export const PARCEL_COLORS = [
   COLOR_GOV_UK_BLUE, // govuk-blue
   '#d4351c', // govuk-red

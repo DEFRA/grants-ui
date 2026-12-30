@@ -159,7 +159,9 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
     details.forEach((detail, di) => {
       const parcelIndex =
         detail.items?.findIndex(
-          (/** @type {any} */ item) => item.name === 'landParcels' || mapSelectPaths.has(item.page?.path)
+          (/** @type {any} */ item) =>
+            !this.#isMultiSelectPage(item.page?.path) &&
+            (item.name === 'landParcels' || mapSelectPaths.has(item.page?.path))
         ) ?? -1
       const checkAnswer = checkAnswers[di]
 
@@ -179,6 +181,19 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
       }
       applied = true
     })
+
+    // Some journeys collect land and actions on pages without an engine answer row.
+    if (!applied) {
+      const sectionIndex = details.findIndex((detail) =>
+        detail.items?.some(
+          (/** @type {any} */ item) => mapSelectPaths.has(item.page?.path) && this.#isMultiSelectPage(item.page?.path)
+        )
+      )
+      if (checkAnswers[sectionIndex]) {
+        checkAnswers[sectionIndex].landAndActionsSummary = landAndActionsSummary
+        return true
+      }
+    }
 
     return applied
   }
@@ -325,6 +340,12 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
     viewModel.checkAnswers = keptCheckAnswers
   }
 
+  /** @param {string | undefined} path */
+  #isMultiSelectPage(path) {
+    const { pageConfig, singleParcelSubmission } = this.model?.def?.metadata ?? {}
+    return Boolean(path && singleParcelSubmission !== true && pageConfig?.[path]?.multiSelect)
+  }
+
   /**
    * Capture row identities while engine details and rows are aligned. Preserve the
    * underlying details and fields used by other summary transformations and submission.
@@ -337,6 +358,9 @@ export default class CheckResponsesPageController extends GrantsSummaryPageContr
       detail.items?.forEach((item, itemIndex) => {
         const fields = item.field ? [item.field] : item.page?.collection?.fields
         const row = viewModel.checkAnswers?.[sectionIndex]?.summaryList?.rows[itemIndex]
+        if (item.name === 'selectedParcelsDisplay' && this.#isMultiSelectPage(item.page?.path)) {
+          return
+        }
         if (row && fields?.length && fields.every((field) => !shouldDisplayAnswer(field))) {
           excludedRows.add(row)
         }

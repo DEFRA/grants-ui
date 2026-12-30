@@ -437,58 +437,55 @@ describe('CheckResponsesPageController', () => {
       expect(summary.agreementTotalPayment).toBe('£300')
     })
 
-    it('should replace the hidden display field used by a configured map-select page', () => {
-      mockModel.def.pages = [{ path: '/select-land-parcel', controller: 'MapSelectPageController' }]
-      vi.spyOn(SummaryPageController.prototype, 'getSummaryViewModel').mockReturnValue(
-        buildViewModel({
-          details: [
-            {
-              items: [
-                {
-                  name: 'selectedParcelsDisplay',
-                  field: { type: 'HiddenField' },
-                  page: { path: '/select-land-parcel' },
-                  value: 'SD1234-5678'
+    it.each([true, false])(
+      'keeps the multi-select answer and land and actions summary (single-select row: %s)',
+      (hasSingleRow) => {
+        const singlePath = '/select-land-parcel'
+        const multiPath = '/select-multiple-land-parcels'
+        mockModel.def.metadata = { pageConfig: { [multiPath]: { multiSelect: true } } }
+        mockModel.def.pages = [singlePath, multiPath].map((path) => ({ path, controller: 'MapSelectPageController' }))
+        const multiItem = { name: 'selectedParcelsDisplay', field: { type: 'HiddenField' }, page: { path: multiPath } }
+        const multiRow = {
+          key: { text: 'Land parcels' },
+          value: { text: 'SD1234-5678, SD1234-5679' },
+          actions: { items: [{ href: `/test-form${multiPath}?returnUrl=%2Ftest-form%2Fsummary`, text: 'Change' }] }
+        }
+        const singleItem = { name: 'selectedParcelsDisplay', page: { path: singlePath } }
+        const singleRow = { key: { text: 'Select the land and actions' }, value: { text: 'SD1234-5678' } }
+        vi.spyOn(SummaryPageController.prototype, 'getSummaryViewModel').mockReturnValue(
+          buildViewModel({
+            details: [{ items: hasSingleRow ? [singleItem, multiItem] : [multiItem] }],
+            checkAnswers: [{ summaryList: { rows: hasSingleRow ? [singleRow, multiRow] : [multiRow] } }]
+          })
+        )
+        const context = mockContext({
+          state: {
+            landParcels: { 'SD1234-5678': { actionsObj: { CLIG3: {} } } },
+            payment: {
+              annualTotalPence: 10000,
+              parcelItems: {
+                1: {
+                  code: 'CLIG3',
+                  description: 'Action description',
+                  sheetId: 'SD1234',
+                  parcelId: '5678',
+                  quantity: 2,
+                  unit: 'ha',
+                  annualPaymentPence: 10000
                 }
-              ]
-            }
-          ],
-          checkAnswers: [
-            {
-              summaryList: {
-                rows: [{ key: { text: 'Select the land and actions' }, value: { text: 'SD1234-5678' } }]
-              }
-            }
-          ]
-        })
-      )
-      const context = mockContext({
-        state: {
-          landParcels: { 'SD1234-5678': { actionsObj: { CLIG3: {} } } },
-          payment: {
-            annualTotalPence: 10000,
-            parcelItems: {
-              1: {
-                code: 'CLIG3',
-                description: 'Action description',
-                sheetId: 'SD1234',
-                parcelId: '5678',
-                quantity: 2,
-                unit: 'ha',
-                annualPaymentPence: 10000
               }
             }
           }
-        }
-      })
+        })
 
-      const result = controller.getSummaryViewModel(mockRequest, context)
+        const result = controller.getSummaryViewModel(mockRequest, context)
 
-      expect(result.details[0].items).toEqual([])
-      expect(result.checkAnswers[0].summaryList.rows).toEqual([])
-      expect(result.checkAnswers[0].landAndActionsSummary.parcels[0].reference).toBe('SD1234 5678')
-      expect(result.checkAnswers[0].landAndActionsSummary.applicationYearlyPayment).toBe('£100')
-    })
+        expect(result.details[0].items).toEqual([multiItem])
+        expect(result.checkAnswers[0].summaryList.rows).toEqual([multiRow])
+        expect(result.checkAnswers[0].landAndActionsSummary.parcels[0].reference).toBe('SD1234 5678')
+        expect(result.checkAnswers[0].landAndActionsSummary.applicationYearlyPayment).toBe('£100')
+      }
+    )
 
     it('should retain the engine answer when structured land parcels have no saved payment', () => {
       const context = mockContext({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parcelsQuery } from './parcels-query.js'
+import { parcelsQuery, parcelBboxParams } from './parcels-query.js'
 
 describe('parcelsQuery', () => {
   it.each([
@@ -17,5 +17,15 @@ describe('parcelsQuery', () => {
     const { error } = parcelsQuery.query.validate({ enabledLandActions: '' })
 
     expect(error).toBeDefined()
+  })
+})
+
+describe('parcelBboxParams', () => {
+  it('accepts a compound parcel id', () => {
+    expect(parcelBboxParams.params.validate({ parcelId: 'SD7946-0155' }).error).toBeUndefined()
+  })
+
+  it.each(['SD7946', 'SD7946 0155', '../etc'])('rejects %s', (parcelId) => {
+    expect(parcelBboxParams.params.validate({ parcelId }).error).toBeDefined()
   })
 })

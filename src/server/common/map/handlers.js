@@ -17,6 +17,7 @@ import { toParcelData, toGeoJsonFeatures } from './parcel-features.js'
 import { withCompoundParcelIds } from './mvt-compound-id.js'
 import { buildOsBasemapStyle } from './os-maps.js'
 import { getLandGrantsUserContext } from '~/src/server/land-grants/services/land-grants-user-context.js'
+import { getAuthorisedParcel } from '~/src/server/land-grants/services/parcel-authorisation.js'
 
 const LAND_GRANTS_API_URL = config.get('landGrants.grantsServiceApiEndpoint')
 const TILE_CACHE_MAX_AGE_SECONDS = config.get('maps.land.tileCacheMaxAgeSeconds')
@@ -25,6 +26,7 @@ const CACHE_CONTROL_HEADER = 'Cache-Control'
 // Generic, so the upstream land-grants response body never reaches the browser;
 // the real message is preserved in the structured error log.
 const PARCELS_ERROR_MESSAGE = 'Unable to load your land parcels'
+const BBOX_ERROR_MESSAGE = 'Unable to locate the land parcel'
 
 /**
  * The signed-in user's parcels, or the status to answer with when the
@@ -103,6 +105,34 @@ export async function parcelsHandler(request, h) {
   // User-specific: never let the browser replay this for a different signed-in
   // user against the same URL after a logout/login.
   return h.response({ features, bbox }).code(statusCodes.ok).header(CACHE_CONTROL_HEADER, 'no-store')
+}
+
+/**
+ * The WGS84 bounding box of one of the signed-in user's parcels, for the map
+ * to frame the parcel a multi-select card is inspecting.
+ * @param {Request} request
+ * @param {ResponseToolkit} h
+ */
+export async function parcelBboxHandler(request, h) {
+  const parcel = await getAuthorisedParcel(request)
+  if (!parcel) {
+    return h.response().code(statusCodes.forbidden)
+  }
+
+  const userContext = getLandGrantsUserContext(parcel.formRequest)
+  // locateParcelTiles logs its own upstream failures and throws with the
+  // upstream status on `.code`/`.status`, so an outage is not reported as 404.
+  const located = await attempt(() => locateParcelTiles([request.params.parcelId], LAND_GRANTS_API_URL, userContext))
+  if (!located.ok) {
+    const status = readUpstreamStatus(/** @type {Error & { code?: unknown, status?: unknown }} */ (located.error))
+    return h.response({ error: BBOX_ERROR_MESSAGE }).code(status ?? statusCodes.serviceUnavailable)
+  }
+  const bbox = located.value?.bbox
+  if (!bbox) {
+    return h.response({ error: BBOX_ERROR_MESSAGE }).code(statusCodes.notFound)
+  }
+
+  return h.response({ bbox }).code(statusCodes.ok).header(CACHE_CONTROL_HEADER, 'no-store')
 }
 
 /**

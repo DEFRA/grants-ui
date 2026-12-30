@@ -1,4 +1,5 @@
 import Joi from 'joi'
+import { COMPOUND_PARCEL_ID_PATTERN } from '~/src/shared/format-parcel.js'
 
 const ACTION_CODE_MAX_LENGTH = 50
 
@@ -9,5 +10,11 @@ export const parcelsQuery = {
       .single()
       .max(100)
       .default([])
+  })
+}
+
+export const parcelBboxParams = {
+  params: Joi.object({
+    parcelId: Joi.string().pattern(COMPOUND_PARCEL_ID_PATTERN).required()
   })
 }
