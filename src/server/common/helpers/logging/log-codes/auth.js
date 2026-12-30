@@ -21,7 +21,8 @@ export const AUTH = {
   SIGN_IN_FAILURE: {
     level: 'error',
     messageFunc: (messageOptions) =>
-      `User sign-in failed for CRN=${maskCrn(messageOptions.userId)}. Error: ${messageOptions.errorMessage}`
+      `User sign-in failed for CRN=${maskCrn(messageOptions.userId)}. Error: ${messageOptions.errorMessage}` +
+      (messageOptions.correlationId ? ` | correlationId=${messageOptions.correlationId}` : '')
   },
   SIGN_OUT: {
     level: 'info',

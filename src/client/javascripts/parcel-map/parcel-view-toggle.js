@@ -160,6 +160,33 @@ function clearParcelPageSelectionOnSubmit(list) {
   })
 }
 
+/** @param {string[]} ids @param {HTMLElement} list @param {HTMLAnchorElement} toggle */
+function updateParcelChangeUrl(ids, list, toggle) {
+  const url = new URL(window.location.href)
+  const [id] = ids
+  if (!id || !url.searchParams.has('parcelId') || url.searchParams.get('parcelId') === id) {
+    return
+  }
+
+  url.searchParams.set('parcelId', id)
+  window.history.replaceState(window.history.state, '', url)
+  toggle.search = url.search
+  const pageLinks = /** @type {NodeListOf<HTMLAnchorElement>} */ (list.querySelectorAll('#parcel-pagination-links a'))
+  for (const anchor of pageLinks) {
+    const pageUrl = new URL(anchor.href)
+    pageUrl.searchParams.set('parcelId', id)
+    anchor.href = pageUrl.href
+  }
+  const form = list.closest('form')
+  if (form) {
+    const action = new URL(form.action)
+    if (action.searchParams.has('parcelId')) {
+      action.searchParams.set('parcelId', id)
+      form.action = action.href
+    }
+  }
+}
+
 /**
  * @param {HTMLElement} list
  * @param {HTMLInputElement | undefined} focusedInput
@@ -274,6 +301,7 @@ export function initParcelViewToggle({ onListSelection, onMapView, getSelectedId
   /** @param {string[]} ids */
   const syncAndSaveSelection = (ids) => {
     syncSelection(ids)
+    updateParcelChangeUrl(ids, list, /** @type {HTMLAnchorElement} */ (link))
     if (pagination) {
       saveParcelPageSelection(ids)
     }

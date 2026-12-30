@@ -70,6 +70,15 @@ describe('LogCodes', () => {
         `Unauthorized access attempt to path=${TEST_PATHS.ADMIN} from CRN=unknown`
       ],
       [
+        'SIGN_IN_FAILURE with correlationId',
+        'error',
+        {
+          errorMessage: 'Defra ID returned server_error',
+          correlationId: '0b5c6f1e-2d3a-4b8c-9e7f-1a2b3c4d5e6f'
+        },
+        'User sign-in failed for CRN=unknown. Error: Defra ID returned server_error | correlationId=0b5c6f1e-2d3a-4b8c-9e7f-1a2b3c4d5e6f'
+      ],
+      [
         'SIGN_IN_FAILURE with missing userId',
         'error',
         { errorMessage: TEST_ERRORS.INVALID_CREDENTIALS },

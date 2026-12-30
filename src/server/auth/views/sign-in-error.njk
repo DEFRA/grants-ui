@@ -1,0 +1,15 @@
+{% extends 'layouts/page.njk' %}
+{% from "two-thirds-column/macro.njk" import appTwoThirdsColumn %}
+
+{% block pageTitle %}
+  Service unavailable
+{% endblock %}
+
+{% block content %}
+  {% call appTwoThirdsColumn() %}
+    <h1 class="govuk-heading-l">Service unavailable</h1>
+    <p class="govuk-body">You cannot access this service at the moment because of a technical problem.</p>
+    <p class="govuk-body">We are working to fix the problem.</p>
+    <p class="govuk-body">Please try again later.</p>
+  {% endcall %}
+{% endblock %}

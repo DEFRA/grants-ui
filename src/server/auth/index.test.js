@@ -10,6 +10,7 @@ import { contentSecurityPolicy } from '~/src/plugins/content-security-policy.js'
 import { YarKeys } from '~/src/server/common/constants/session-keys.js'
 import permissionsPlugin from '~/src/plugins/permissions.js'
 import { fetchBusinessPermissions } from '~/src/server/common/services/consolidated-view/consolidated-view.service.js'
+import { log, LogCodes } from '~/src/server/common/helpers/logging/log.js'
 
 vi.mock('~/src/server/common/services/consolidated-view/consolidated-view.service.js', () => ({
   fetchBusinessPermissions: vi.fn()
@@ -122,7 +123,10 @@ async function buildServer({ authenticated = true, securityHeaders = false, cred
   // `session` strategy from src/plugins/auth.js.
   server.auth.strategy('session', 'cookie', {
     cookie: { name: 'sid', password: COOKIE_PASSWORD, isSecure: false },
-    validate: () => ({ isValid: false })
+    validate: async (_request, { sessionId }) => {
+      const credentials = await server.app.cache.get(sessionId)
+      return { isValid: Boolean(credentials), credentials }
+    }
   })
 
   // Stub `defra-id`: `/auth/organisation` is registered with `auth: 'defra-id'`,
@@ -217,7 +221,7 @@ async function contextAfter(server, url) {
     url: '/test/read',
     headers: { cookie: nextCookie }
   })
-  return { status: res.statusCode, cookie: nextCookie, ...JSON.parse(read.payload) }
+  return { status: res.statusCode, location: res.headers.location, cookie: nextCookie, ...JSON.parse(read.payload) }
 }
 
 describe('auth router - permissions cache clearing', () => {
@@ -507,6 +511,53 @@ describe('auth router - /auth/sign-in-oidc', () => {
     }
   })
 
+  it.each([
+    ['organisation switch', { switchOrganisation: 'true' }, null],
+    ['ordinary sign-in', {}, STALE_CONTEXT]
+  ])('handles the stored grant application context after %s', async (_label, query, expectedContext) => {
+    const redirect = '/apply?section=business%20details&item=1&item=2'
+    const server = await buildServer({ credentials: bellCredentials({ ...query, redirect }) })
+    try {
+      const result = await contextAfter(server, '/auth/sign-in-oidc?state=xyz')
+
+      expect(result.status).toBe(302)
+      expect(result.location).toBe(redirect)
+      expect(result.context).toEqual(expectedContext)
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('shows the bespoke 403 after sign-in to an organisation without an SBI', async () => {
+    const server = await buildServer({
+      credentials: {
+        ...bellCredentials({ redirect: '/test/after-sign-in' }),
+        profile: { ...profile, relationships: ['rel-1::Example Organisation:1:Employee:1'] }
+      }
+    })
+    try {
+      const handler = vi.fn(() => 'application')
+      server.route({ method: 'GET', path: '/test/after-sign-in', options: { auth: 'session' }, handler })
+      const signIn = await server.inject({ url: '/auth/sign-in-oidc?state=xyz' })
+
+      expect(signIn.statusCode).toBe(302)
+      const cookie = signIn.headers['set-cookie'].find((value) => value.startsWith('sid=')).split(';')[0]
+      const [[sessionId, credentials]] = vi.mocked(server.app.cache.set).mock.calls
+      expect(sessionId).toBe(profile.sessionId)
+      expect(credentials.sbi).toBe('')
+      vi.mocked(server.app.cache.get).mockResolvedValueOnce(credentials)
+
+      const response = await server.inject({ url: signIn.headers.location, headers: { cookie } })
+
+      expect(response.statusCode).toBe(403)
+      expect(response.payload).toContain('You cannot use this service for this organisation')
+      expect(fetchBusinessPermissions).not.toHaveBeenCalled()
+      expect(handler).not.toHaveBeenCalled()
+    } finally {
+      await server.stop()
+    }
+  })
+
   it('falls back to the safe default when the Bell return URL is external', async () => {
     const server = await buildServer({ credentials: bellCredentials({ redirect: '//evil.test' }) })
     try {
@@ -527,6 +578,63 @@ describe('auth router - /auth/sign-in-oidc', () => {
       const response = await server.inject({ url: '/auth/sign-in-oidc?state=xyz', headers: { cookie } })
 
       expect(response.headers.location).toBe('/legacy-return-path')
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('shows the sign-in error page, without starting a new sign-in, when Defra ID returns a server error', async () => {
+    const server = await buildServer({ credentials: bellCredentials() })
+    try {
+      const response = await server.inject({
+        url: '/auth/sign-in-oidc?error=server_error&error_description=AADB2C%3a+Sorry%2c+an+error+occurred!%0d%0aCorrelation+ID%3a+0b5c6f1e-2d3a-4b8c-9e7f-1a2b3c4d5e6f%0d%0aTimestamp%3a+2026-12-17'
+      })
+
+      expect(response.statusCode).toBe(503)
+      expect(response.headers.location).toBeUndefined()
+      expect(response.payload).toContain('Service unavailable')
+      expect(response.payload).toContain('You cannot access this service at the moment because of a technical problem.')
+      expect(response.payload).not.toContain('Rural Payments Agency')
+      expect(response.payload).not.toContain('AADB2C')
+      expect(log).toHaveBeenCalledWith(
+        LogCodes.AUTH.SIGN_IN_FAILURE,
+        expect.objectContaining({
+          errorMessage: 'Defra ID returned server_error',
+          step: 'defra_id_callback_error',
+          correlationId: '0b5c6f1e-2d3a-4b8c-9e7f-1a2b3c4d5e6f'
+        }),
+        expect.anything()
+      )
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('logs an unrecognised error code and malformed correlation ID as unknown', async () => {
+    const server = await buildServer({ credentials: bellCredentials() })
+    try {
+      const response = await server.inject({
+        url: '/auth/sign-in-oidc?error=%0d%0aforged&error_description=Correlation+ID%3a+%0d%0aforged'
+      })
+
+      expect(response.statusCode).toBe(503)
+      expect(log).toHaveBeenCalledWith(
+        LogCodes.AUTH.SIGN_IN_FAILURE,
+        expect.objectContaining({ errorMessage: 'Defra ID returned unknown', correlationId: undefined }),
+        expect.anything()
+      )
+    } finally {
+      await server.stop()
+    }
+  })
+
+  it('leaves access_denied to the authentication strategy', async () => {
+    const server = await buildServer({ authenticated: false })
+    try {
+      const response = await server.inject({ url: '/auth/sign-in-oidc?error=access_denied' })
+
+      expect(response.statusCode).toBe(401)
+      expect(response.payload).toContain('You are not able to complete this grant application')
     } finally {
       await server.stop()
     }
