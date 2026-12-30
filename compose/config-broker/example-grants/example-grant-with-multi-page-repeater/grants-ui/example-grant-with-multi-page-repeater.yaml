@@ -1,0 +1,271 @@
+engine: V2
+name: Example grant with multi-page repeater
+metadata:
+  id: 60d4eead-7214-4826-9c39-490752b0186b
+  surveyLabel: Example grant with multi-page repeater
+  enabledInProd: false
+  referenceNumberPrefix: EGMT
+  tasklist:
+    returnAfterSection: true
+    showCompletionStatus: true
+    showQuestions: true
+  grantRedirectRules:
+    preSubmission:
+      - toPath: '/tasks'
+    postSubmission:
+      - fromGrantsStatus: SUBMITTED,REOPENED
+        gasStatus: APPLICATION_WITHDRAWN
+        toGrantsStatus: CLEARED
+        toPath: /start
+      - fromGrantsStatus: SUBMITTED
+        gasStatus: APPLICATION_AMEND
+        toGrantsStatus: REOPENED
+        toPath: /tasks
+      - fromGrantsStatus: REOPENED
+        gasStatus: default
+        toGrantsStatus: REOPENED
+        toPath: /tasks
+      - fromGrantsStatus: default
+        gasStatus: default
+        toGrantsStatus: SUBMITTED
+        toPath: /confirmation
+    excludedPaths: ['print-submitted-application']
+  permissions:
+    enforce: false
+sections:
+  - name: project
+    title: Your project
+    id: 3e618955-d864-4c1e-a1a3-ac6be3137ec0
+  - name: other-businesses
+    title: Other businesses
+    id: 1c427b36-ae9d-4528-a04b-d969752da9db
+  - name: check-and-submit
+    title: Check and submit
+    id: 4d2c0020-ef25-4184-9637-31df030fb0c1
+
+pages:
+  - title: Apply for Example Grant with Multi-page Repeater
+    path: /start
+    controller: StartPageController
+    id: 02069511-3092-4575-8a82-f5a22b40e82e
+    components:
+      - name: startInfo
+        id: 2ac65305-dcfc-4975-8e98-569de4187e7e
+        type: Html
+        content: |
+          <p class="govuk-body">This example grant asks about each business you are sharing water with over three pages, within a task list.</p>
+          <p class="govuk-body">The <code>/other-businesses</code> page uses <code>RepeatPageController</code>: it owns the list of businesses, its limits, the list of added businesses and removing a business. The <code>/business-crops</code> and <code>/business-irrigated-land</code> pages use <code>RepeatItemPageController</code> with <code>config.repeatPage: /other-businesses</code>, so their answers are saved into the same business.</p>
+          <p class="govuk-body">A business is saved when its last page is submitted. The Business details task is complete when the list holds a number of businesses within its limits.</p>
+          <p class="govuk-body">The list of added businesses is shown as a table, using <code>config.list</code> on the <code>/other-businesses</code> page. Its limits come from the answer to <code>/number-of-businesses</code>, using <code>config.list.rangeFromState</code>. With the answer "None" the businesses pages are not shown, using a <code>condition</code> on the <code>/other-businesses</code> page.</p>
+
+  - title: Example task list
+    path: /tasks
+    controller: TaskListPageController
+    id: 10ec28ba-0524-492d-91e3-a22cebbb0c7d
+
+  - title: What is the name of your project?
+    path: /project-name
+    section: 3e618955-d864-4c1e-a1a3-ac6be3137ec0
+    controller: TaskPageController
+    id: a557ff72-eaaf-40f6-a3ef-a74c67b61dc3
+    components:
+      - name: projectName
+        id: b1889e81-7616-4811-b01c-572780cb6227
+        title: What is the name of your project?
+        type: TextField
+        options:
+          required: true
+        shortDescription: Project name
+
+  # Its answer sets the limits of the list of businesses: see config.list.rangeFromState below.
+  - title: How many businesses will you share water with?
+    path: /number-of-businesses
+    section: 1c427b36-ae9d-4528-a04b-d969752da9db
+    controller: TaskPageController
+    id: 7b0f1c1e-5a53-4d0c-9a59-0b9d5f6f3a21
+    components:
+      - name: numberOfBusinesses
+        id: 2f4b8f0a-8f0e-4c59-b6f4-3d0a2a1c7e64
+        title: How many businesses will you share water with?
+        type: RadiosField
+        list: 5c0e7d3a-9b1f-4e6a-8d2c-7f4a1b3e9c05
+        options:
+          required: true
+        shortDescription: Number of businesses
+
+  # Owns the list: each business starts here. Its item pages must follow it.
+  # config.list shows the list of added businesses as a table. The limits in
+  # repeat.schema always apply; rangeFromState narrows them for the answer given.
+  # The condition takes the businesses pages out when the answer is "None".
+  - title: Business details
+    path: /other-businesses
+    section: 1c427b36-ae9d-4528-a04b-d969752da9db
+    controller: RepeatPageController
+    id: 512a9374-69e6-4c48-852b-d045d42f3665
+    condition: 9a4d2f6b-3c81-4b7e-a5d0-6e2f8c1b4a37
+    repeat:
+      options:
+        name: otherBusinesses
+        title: Business
+      schema:
+        min: 1
+        max: 3
+    config:
+      list:
+        title: Other businesses you are sharing water with
+        intro: |
+          <p class="govuk-body">Add the details of each business that will use water from your project to irrigate crops.</p>
+          <p class="govuk-body">You'll need to provide:</p>
+          <ul class="govuk-list govuk-list--bullet">
+            <li>the business name and postcode</li>
+            <li>the crops they will irrigate</li>
+            <li>the area of land they will irrigate</li>
+          </ul>
+        addText: Add a business
+        emptyText: You have not added any businesses
+        maxText: You have added the maximum number of businesses
+        rangeFromState:
+          name: numberOfBusinesses
+          ranges:
+            ONE: { min: 1, max: 1 }
+            TWO_TO_THREE: { min: 2, max: 3 }
+        columns:
+          - title: Business name
+            component: businessName
+          - title: Postcode
+            component: businessPostcode
+    components:
+      - name: businessName
+        id: 9e11a0d2-36e7-493d-9aba-8d7fdf63ab92
+        title: Business name
+        type: TextField
+        options:
+          required: true
+        shortDescription: Business name
+      - name: businessPostcode
+        id: 73cb02ea-3209-455c-b9d4-4f0ee73d9dd4
+        title: Postcode
+        type: TextField
+        options:
+          required: true
+          classes: govuk-input--width-10
+        shortDescription: Postcode
+
+  # Item pages: a business is saved when the last of them is submitted.
+  - title: Water use by {{ businessName }}
+    path: /business-crops
+    section: 1c427b36-ae9d-4528-a04b-d969752da9db
+    controller: RepeatItemPageController
+    id: 259d671c-5d6e-4c2a-a07d-ba790aa63826
+    config:
+      repeatPage: /other-businesses
+    components:
+      - name: cropsIrrigated
+        id: b5b6af6e-66fb-490f-9b2d-a78f37303d9c
+        title: What type of crops will {{ businessName }} irrigate?
+        hint: Select all that apply
+        type: CheckboxesField
+        list: 8b5a4f3e-be98-4995-bde5-57dbe4402915
+        options:
+          required: true
+        shortDescription: Crops to be irrigated
+
+  - title: Land {{ businessName }} will irrigate
+    path: /business-irrigated-land
+    section: 1c427b36-ae9d-4528-a04b-d969752da9db
+    controller: RepeatItemPageController
+    id: 18261b55-5867-4a2c-84f2-5744ce02979e
+    config:
+      repeatPage: /other-businesses
+    components:
+      - name: irrigatedArea
+        id: 189a8b26-e9e4-4254-ad84-3264cc58fc03
+        title: Area of land to be irrigated
+        type: NumberField
+        options:
+          required: true
+          suffix: ha
+          format: thousands|suffix
+          classes: govuk-input--width-5
+          customValidationMessages:
+            any.required: Enter the area of land this business will irrigate
+        schema:
+          min: 0.01
+          max: 10000
+          precision: 2
+        shortDescription: Land to be irrigated
+
+  - title: Check your answers
+    path: /summary
+    section: 4d2c0020-ef25-4184-9637-31df030fb0c1
+    controller: CheckResponsesPageController
+    id: 00de1109-28d3-4c12-8f23-6bb1c17e18bd
+
+  - title: Confirm and send
+    path: /declaration
+    section: 4d2c0020-ef25-4184-9637-31df030fb0c1
+    controller: DeclarationPageController
+    id: 481c5001-1bbd-4c55-8efa-86ffb8427a5f
+
+  - title: Confirmation
+    path: /confirmation
+    controller: ConfirmationPageController
+    id: e8d432b9-5033-4f60-9b88-c6f9c9aa48e0
+    config:
+      panelTitle: 'Application submitted'
+      panelText: 'Your reference number'
+    components:
+      - name: confirmationContent
+        id: d830d69b-cf4e-4f4f-b52c-3de4dd72701e
+        type: Html
+        content: |
+          <p class="govuk-body">This is an example grant with no real next steps.</p>
+
+          <p class="govuk-body"><a class="govuk-link" href="/{{SLUG}}/print-submitted-application" target="_blank">View / Print submitted application (opens in new tab)</a></p>
+
+  - title: PrintSubmittedApplication
+    path: /print-submitted-application
+    controller: PrintSubmittedApplicationController
+    id: 8d8a2fbd-b73d-4a78-9c39-f5c56f6fde35
+
+lists:
+  - title: Crops to be irrigated
+    name: cropsIrrigated
+    type: string
+    id: 8b5a4f3e-be98-4995-bde5-57dbe4402915
+    items:
+      - text: Arable crops
+        value: ARABLE
+        id: 1aa601f3-0f8a-4895-af9b-edb0a86334ad
+      - text: Field-scale edible crops
+        value: FIELD_SCALE_EDIBLE
+        id: 6c212958-0b3f-4fb5-b15c-3d1119eb55ae
+      - text: Soft and cane fruit
+        value: SOFT_AND_CANE_FRUIT
+        id: 1ac49557-0388-47d1-acd3-9ccd747ae147
+  - title: Number of businesses
+    name: numberOfBusinesses
+    type: string
+    id: 5c0e7d3a-9b1f-4e6a-8d2c-7f4a1b3e9c05
+    items:
+      - text: None
+        value: NONE
+        id: 1f6b9d2e-4a37-4c58-9e01-3b7d5a8c2f46
+      - text: '1'
+        value: ONE
+        id: 7e3a5c1d-8b29-4f60-a4d7-2c9e6b0f1a83
+      - text: 2 to 3
+        value: TWO_TO_THREE
+        id: c4d8e2a6-0f15-4b93-8a7e-5d1c3f9b6e20
+conditions:
+  - id: 9a4d2f6b-3c81-4b7e-a5d0-6e2f8c1b4a37
+    displayName: sharingWaterWithOtherBusinesses
+    items:
+      - id: 2b7f4e9c-6d13-4a85-b0c2-8e5a1d3f7c64
+        componentId: 2f4b8f0a-8f0e-4c59-b6f4-3d0a2a1c7e64
+        operator: is not
+        type: ListItemRef
+        value:
+          listId: 5c0e7d3a-9b1f-4e6a-8d2c-7f4a1b3e9c05
+          itemId: 1f6b9d2e-4a37-4c58-9e01-3b7d5a8c2f46
+schema: 2

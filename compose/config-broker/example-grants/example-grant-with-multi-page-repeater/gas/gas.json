@@ -1,0 +1,145 @@
+{
+  "code": "example-grant-with-multi-page-repeater",
+  "metadata": {
+    "description": "Example grant with multi-page repeater",
+    "startDate": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    }
+  },
+  "actions": [],
+  "phases": [
+    {
+      "code": "PRE_AWARD",
+      "name": "Pre-award",
+      "description": "Pre-award phase",
+      "questions": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ExampleGrantWithMultiPageRepeaterApplicationPayload",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["referenceNumber", "projectName", "numberOfBusinesses"],
+        "properties": {
+          "referenceNumber": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "numberOfBusinesses": {
+            "type": "string",
+            "enum": ["NONE", "ONE", "TWO_TO_THREE"]
+          },
+          "otherBusinesses": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "description": "Not sent when numberOfBusinesses is NONE. Each business holds the answers from /other-businesses, /business-crops and /business-irrigated-land",
+            "items": {
+              "type": "object",
+              "required": ["itemId", "businessName", "businessPostcode", "cropsIrrigated", "irrigatedArea"],
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "businessName": {
+                  "type": "string"
+                },
+                "businessPostcode": {
+                  "type": "string"
+                },
+                "cropsIrrigated": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": ["ARABLE", "FIELD_SCALE_EDIBLE", "SOFT_AND_CANE_FRUIT"]
+                  }
+                },
+                "irrigatedArea": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "stages": [
+        {
+          "code": "REVIEW_APPLICATION",
+          "name": "Review Application",
+          "description": "Review the application for eligibility",
+          "statuses": [
+            {
+              "code": "APPLICATION_RECEIVED",
+              "validFrom": []
+            },
+            {
+              "code": "IN_REVIEW",
+              "validFrom": [
+                {
+                  "code": "APPLICATION_RECEIVED",
+                  "processes": []
+                }
+              ]
+            },
+            {
+              "code": "APPLICATION_AMEND",
+              "validFrom": [
+                {
+                  "code": "APPLICATION_RECEIVED",
+                  "processes": []
+                },
+                {
+                  "code": "IN_REVIEW",
+                  "processes": []
+                }
+              ]
+            },
+            {
+              "code": "APPLICATION_WITHDRAWN",
+              "validFrom": [
+                {
+                  "code": "APPLICATION_RECEIVED",
+                  "processes": []
+                },
+                {
+                  "code": "IN_REVIEW",
+                  "processes": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "externalStatusMap": {
+    "phases": [
+      {
+        "code": "PRE_AWARD",
+        "stages": [
+          {
+            "code": "REVIEW_APPLICATION",
+            "statuses": [
+              {
+                "code": "PRE_AWARD:REVIEW_APPLICATION:IN_REVIEW",
+                "source": "CW",
+                "mappedTo": "PRE_AWARD:REVIEW_APPLICATION:IN_REVIEW"
+              },
+              {
+                "code": "PRE_AWARD:REVIEW_APPLICATION:APPLICATION_AMEND",
+                "source": "CW",
+                "mappedTo": "PRE_AWARD:REVIEW_APPLICATION:APPLICATION_AMEND"
+              },
+              {
+                "code": "PRE_AWARD:REVIEW_APPLICATION:APPLICATION_WITHDRAWN",
+                "source": "CW",
+                "mappedTo": "PRE_AWARD:REVIEW_APPLICATION:APPLICATION_WITHDRAWN"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "amendablePositions": ["PRE_AWARD:REVIEW_APPLICATION:APPLICATION_AMEND"]
+}

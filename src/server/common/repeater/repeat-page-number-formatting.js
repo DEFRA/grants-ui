@@ -1,8 +1,8 @@
 import { RepeatPageController } from '@defra/forms-engine-plugin/controllers/RepeatPageController.js'
 import { getPage } from '@defra/forms-engine-plugin/engine/helpers.js'
-import { formatNumberAnswer, getNumberFormatter } from './number-formatter.js'
-import { getNumberDisplayValue } from './number-display-value.js'
-import { getNumberFieldInputs } from './state/persist-formatting.js'
+import { formatNumberAnswer, getNumberFormatter } from '../helpers/number-formatter.js'
+import { getNumberDisplayValue } from '../helpers/number-display-value.js'
+import { getNumberFieldInputs } from '../helpers/state/persist-formatting.js'
 
 const decoratedPages = new WeakSet()
 

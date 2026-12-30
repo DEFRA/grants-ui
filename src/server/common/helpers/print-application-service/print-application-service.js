@@ -9,6 +9,7 @@ import { getSavedLocationHint } from '../../map/location-hints.js'
 import { getNumberFieldInputs } from '../state/persist-formatting.js'
 import { getNumberDisplayValue } from '../number-display-value.js'
 import { getNumberFormatter } from '../number-formatter.js'
+import { mergeRepeatItemPageDefs } from '../../repeater/multi-page-repeat.js'
 
 export const COMPOSITE_FIELD_PARTS = {
   [COMPONENT_TYPES.DatePartsField]: ['day', 'month', 'year'],
@@ -416,7 +417,7 @@ function resolveComponentLists(components, listsById) {
  * @param {{ path: string }[]} [params.relevantPages] - Applicable pages resolved by the forms engine
  */
 export function buildPrintViewModel({
-  definition,
+  definition: formDefinition,
   answers,
   savedState,
   referenceNumber,
@@ -429,6 +430,7 @@ export function buildPrintViewModel({
   page,
   relevantPages
 }) {
+  const definition = mergeRepeatItemPageDefs(formDefinition)
   let pageTitle = `${form.name} application`
 
   if (definition.metadata?.printPage?.includeApplicationInTitle === false) {

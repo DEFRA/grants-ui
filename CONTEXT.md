@@ -104,6 +104,18 @@ _Avoid_: Page, Step, Section, Component
 A named grouping of related tasks within a task list, such as applicant details or business information.
 _Avoid_: Category, Chapter, Page group, Tab
 
+**Repeater**
+A set of questions the user answers once for each item they add, such as each business they share water with, with a list of added items to change or remove. A multi-page repeater spreads an item's questions over a repeat page and its item pages.
+_Avoid_: Loop, Collection, Add another
+
+**Repeat page**
+The page that owns a repeater: its list of added items, its minimum and maximum number of items, and the first questions for each item.
+_Avoid_: List page, Summary page, Add another page
+
+**Item page**
+A page that follows a repeat page and asks further questions for one item of its repeater, saving the answers into that item.
+_Avoid_: Sub-page, Step, Task page
+
 **Check answers**
 The review page where users inspect and change entered answers before declaration and submission.
 _Avoid_: Summary when referring to user-facing copy, Confirmation, Declaration

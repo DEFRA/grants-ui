@@ -1,0 +1,102 @@
+{% extends baseLayoutPath %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {% if previewMode %}
+        {% include "partials/preview-banner.html" %}
+      {% endif %}
+
+      {% if errors %}
+        {{
+          govukErrorSummary({
+            titleText: t('errors.title'),
+            errorList: errors
+          })
+        }}
+      {% endif %}
+      {% include "partials/heading.html" %}
+
+      {{ listTable.intro | safe }}
+
+      <form method="post" action="#" novalidate>
+        <input type="hidden" name="crumb" value="{{ crumb }}" />
+
+        {% if listTable.isFull %}
+          {{ govukInsetText({ text: listTable.maxText }) }}
+        {% else %}
+          {{
+            govukButton({
+              text: listTable.addText or t('pages.repeater.addAnother'),
+              name: "action",
+              value: "add-another",
+              classes: "govuk-button--secondary govuk-!-margin-bottom-4",
+              preventDoubleClick: true
+            })
+          }}
+        {% endif %}
+
+        {% if listTable.rows | length %}
+          <table class="govuk-table">
+            {% if listTable.caption %}
+              <caption class="govuk-table__caption govuk-visually-hidden">
+                {{ listTable.caption }}
+              </caption>
+            {% endif %}
+            <thead class="govuk-table__head">
+              <tr class="govuk-table__row">
+                {% for heading in listTable.headings %}
+                  <th scope="col" class="govuk-table__header">{{ heading }}</th>
+                {% endfor %}
+                <th scope="col" class="govuk-table__header govuk-table__header--numeric">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="govuk-table__body">
+              {% for row in listTable.rows %}
+                <tr class="govuk-table__row" id="{{ row.id }}">
+                  {% for cell in row.cells %}
+                    {% if loop.first %}
+                      <th scope="row" class="govuk-table__header">
+                        {{ cell.html | safe if cell.html else cell.text }}
+                      </th>
+                    {% else %}
+                      <td class="govuk-table__cell">{{ cell.html | safe if cell.html else cell.text }}</td>
+                    {% endif %}
+                  {% endfor %}
+                  <td class="govuk-table__cell govuk-table__cell--numeric">
+                    {% for action in row.actions %}
+                      <span class="govuk-summary-list__actions-list-item">
+                        <a class="govuk-link {{ action.classes }}" href="{{ action.href }}">
+                          {{- action.text -}}
+                          <span class="govuk-visually-hidden"> {{ action.visuallyHiddenText }}</span>
+                        </a>
+                      </span>
+                    {% endfor %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <p class="govuk-hint">{{ listTable.emptyText }}</p>
+        {% endif %}
+
+        {{
+          govukButton({
+            text: listTable.continueText or t('pages.repeater.continue'),
+            name: "action",
+            value: "continue",
+            preventDoubleClick: true
+          })
+        }}
+      </form>
+    </div>
+  </div>
+
+  {% if config.cdpEnvironment == 'local' and context | length and not context.isForceAccess %}
+    {% include "partials/debug.html" %}
+  {% endif %}
+{% endblock %}

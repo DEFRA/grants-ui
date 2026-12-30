@@ -4,9 +4,8 @@ import { applicationDeletedRedirect } from './redirects/application-deleted-redi
 import { resolveApplicationWindowClosedPath } from './redirects/application-window-closed-redirect.js'
 import { applyLocationHints } from '../map/location-hints.js'
 import { persistFormatting } from '../helpers/state/persist-formatting.js'
-import { enableRepeatTaskContext } from '~/src/server/task-list/repeat-task-context.js'
-import { enableRepeatPageItemNames } from '../helpers/repeat-page-item-names.js'
-import { enableRepeatNumberFormatting } from '../helpers/repeat-page-number-formatting.js'
+import { enableRepeatPage } from '../repeater/enable-repeat-page.js'
+import { findListOutsideLimits } from '../repeater/repeat-list-limits.js'
 
 /**
  * Pipeline handler that delegates to forms status redirect, then enforces page permissions.
@@ -43,11 +42,13 @@ export async function formsRequestPipeline(request, h, context) {
   const permissionResult = await enforcePagePermission(request, h, context)
 
   if (permissionResult === h.continue) {
+    const listOutsideLimits = findListOutsideLimits(request, context)
+    if (listOutsideLimits) {
+      return h.redirect(listOutsideLimits).takeover()
+    }
     applyLocationHints(request, context)
     persistFormatting(request, context)
-    enableRepeatPageItemNames(request)
-    enableRepeatNumberFormatting(request)
-    enableRepeatTaskContext(request)
+    enableRepeatPage(request)
   }
   return permissionResult
 }

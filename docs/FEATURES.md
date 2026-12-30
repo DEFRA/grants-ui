@@ -368,6 +368,108 @@ configured on multiple Check answers pages appear once, and `totalPayment` is om
 - **Full developer guide**: [docs/MAPS.md](./MAPS.md)
 - **Example**: [Example Grant with Map journey](../compose/config-broker/example-grants/example-grant-with-map/grants-ui/example-grant-with-map.yaml)
 
+### Multi-page Repeaters
+
+- **Purpose**: Ask the questions for each item of a repeater over several pages
+- **Controllers**: `RepeatPageController` followed by one or more `RepeatItemPageController` pages
+- **Full guide**: [docs/MULTI-PAGE-REPEATERS.md](./MULTI-PAGE-REPEATERS.md)
+- **Example**: [Example grant with multi-page repeater](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater/grants-ui/example-grant-with-multi-page-repeater.yaml)
+
+### Repeater List as a Table
+
+- **Purpose**: Show a repeater's list of added items as a table with chosen columns, instead of the standard list
+- **Controllers**: `RepeatPageController`. Optional for a single-page repeater, required for a multi-page repeater
+- **Example**: [Example grant with multi-page repeater](../compose/config-broker/example-grants/example-grant-with-multi-page-repeater/grants-ui/example-grant-with-multi-page-repeater.yaml)
+
+Add `config.list` to the repeat page. A single-page repeat page without it keeps the standard list.
+
+```yaml
+- title: Business details
+  path: /other-businesses
+  controller: RepeatPageController
+  repeat:
+    options:
+      name: otherBusinesses
+      title: Business
+    schema:
+      min: 1
+      max: 4
+  config:
+    list:
+      title: Other businesses you are sharing water with
+      intro: |
+        <p class="govuk-body">Add the details of each business that will use water from your project.</p>
+        <ul class="govuk-list govuk-list--bullet">
+          <li>the business name</li>
+          <li>the business address</li>
+        </ul>
+      addText: Add a business
+      continueText: Save and continue
+      emptyText: You have not added any businesses
+      maxText: You have added the maximum number of businesses
+      rangeFromState:
+        name: numberOfBusinesses
+        ranges:
+          ONE: { min: 1, max: 1 }
+          TWO_TO_THREE: { min: 2, max: 3 }
+      columns:
+        - title: Business name
+          component: businessName
+        - title: Postcode
+          component: businessAddress__postcode
+```
+
+| Key              | Required | What it does                                                                                                                                                                           | When left out                        |
+| ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `columns`        | Yes      | The table columns, in order. `component` is the name of a question on the repeat page or one of its item pages, or one part of a compound question such as `businessAddress__postcode` | The form fails to load               |
+| `title`          | No       | The page heading                                                                                                                                                                       | "You have added 2 businesses"        |
+| `intro`          | No       | HTML under the heading, such as paragraphs and lists with GOV.UK classes. It can use answers from the journey with `{{ }}`, which are escaped                                          | No intro                             |
+| `addText`        | No       | The label of the add button, shown above the table                                                                                                                                     | "Add another"                        |
+| `continueText`   | No       | The label of the Continue button, shown below the table                                                                                                                                | "Continue"                           |
+| `emptyText`      | No       | The message shown in place of the table when no item has been added                                                                                                                    | "You have not added any businesses"  |
+| `maxText`        | No       | The message shown in place of the add button when no more items can be added                                                                                                           | "You cannot add any more businesses" |
+| `rangeFromState` | No       | The fewest and most items for each answer to an earlier question, such as a radio with "1" and "2 to 3"                                                                                | The two keys below apply             |
+| `minFromState`   | No       | The name of a state variable, such as an earlier number question, holding the fewest items the user must add                                                                           | `repeat.schema.min` applies          |
+| `maxFromState`   | No       | The name of a state variable, such as an earlier number question, holding the most items the user can add                                                                              | `repeat.schema.max` applies          |
+
+A heading, label or message set to empty text is treated as left out.
+
+Each row has a Change link and a Remove link. A question's answer is formatted as on Check answers. One part of a
+compound question is shown as the user entered it.
+
+Remove opens a confirmation page named after the item's answer in the first column, for example "Remove East Farm
+Ltd?", with "Remove and continue" and "Cancel". It returns to the list. Repeat pages without `config.list` keep the
+standard remove page.
+
+Unlike the standard list, the table can be empty. The repeat page opens on the list, not on the add form, so Back on
+the add or change form returns to the list. The only item can be removed. Continue on an empty list shows an error, and
+later pages send the user back to the list until it has the minimum number of items.
+
+`repeat.schema.min` and `repeat.schema.max` always apply, and the forms engine allows a `max` of up to 200 and a `min`
+of 1 or more. The other three keys set the limits for one application within that range: a higher or lower number is
+brought to the nearest limit in `repeat.schema`. So the minimum is never below 1; to leave a repeater out for some
+answers, put a `condition` on the repeat page.
+
+- `rangeFromState` is for an earlier answer that is a choice. `name` is the state variable holding the answer, usually
+  the question's name. `ranges` lists, for each saved value of that answer, a `min`, a `max` or both. A limit that is
+  left out comes from `repeat.schema`.
+- `minFromState` and `maxFromState` are for an earlier answer that is a number. A variable that is not set, or is not a
+  number, is ignored.
+- When both are set, the range for the user's answer is used. `minFromState` and `maxFromState` apply only when the
+  answer has no range listed.
+
+When a change to an earlier answer leaves more items than the maximum, none is removed: Continue on the list shows an
+error until the user removes some, later pages send the user back to the list, and in a task list the task is "In
+progress".
+
+The form fails to load with a configuration error if a repeat page's `config.list` has no columns, if it or a column
+has a key not listed here, if `minFromState` or `maxFromState` is not a name, if `rangeFromState` has no `name` or no
+ranges, if a range is not a whole-number `min`, `max` or both with `min` not above `max`, if a column has no `title`
+or `component`, or if a `component` is not a question, or a part of a compound question, on the repeat page or its
+item pages.
+
+For how the table is used by a multi-page repeater, see [docs/MULTI-PAGE-REPEATERS.md](./MULTI-PAGE-REPEATERS.md).
+
 ### Conditional Pages
 
 - **Purpose**: Show content based on previous answers
