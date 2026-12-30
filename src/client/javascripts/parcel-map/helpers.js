@@ -71,7 +71,7 @@ export const COMPOUND_ID_EXPR = ['get', PARCEL_ID_PROPERTY]
  * `source-layer` is always `parcels` — the layer name inside the land-grants
  * vector tiles. Labels are a separate layer (see buildParcelLabelLayer) reading
  * from its own GeoJSON source, not this one.
- * @param {unknown[]} colorExpr  MapLibre `match` expression
+ * @param {string | unknown[]} colorExpr  Solid colour or MapLibre expression
  */
 export function buildParcelLayers(colorExpr) {
   const src = { source: SOURCE_ID_PARCELS, 'source-layer': SOURCE_ID_PARCELS }
@@ -377,7 +377,7 @@ export function fitToParcels(ml, bbox, { animate = false, maxZoom, minZoom } = {
  * vector-tile source streamed from the grants-ui tile proxy.
  * @param {import('maplibre-gl').Map} ml
  * @param {{ bbox: BBox | null }} data
- * @param {unknown[]} colorExpr  MapLibre `match` expression
+ * @param {string | unknown[]} colorExpr  Solid colour or MapLibre expression
  */
 export function addParcelsToMap(ml, { bbox }, colorExpr) {
   fitToParcels(ml, bbox)

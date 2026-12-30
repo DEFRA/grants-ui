@@ -15,7 +15,8 @@ export const MULTI_SELECT_ATTRIBUTE = 'multi-select'
 export const ENABLED_LAND_ACTIONS_ATTRIBUTE = 'data-enabled-land-actions'
 export const DEFER_LOADING_ATTRIBUTE = 'defer-loading'
 
-const COLOR_GOV_UK_BLUE = '#1d70b8'
+export const COLOR_GOV_UK_BLUE = '#1d70b8'
+export const COLOR_SELECTED_PARCEL_OUTLINE = '#003078'
 export const PARCEL_COLORS = [
   COLOR_GOV_UK_BLUE, // govuk-blue
   '#d4351c', // govuk-red

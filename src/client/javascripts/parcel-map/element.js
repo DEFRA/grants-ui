@@ -5,9 +5,14 @@ import { attachTooltip } from './tooltip.js'
 import { attachParcelLabels } from './labels.js'
 import { attachSelectionRelay } from './selection.js'
 import { attachResetButton } from './reset-button.js'
-import { attachParcelSearch } from './search.js'
+import { boundsToLngLatPairs } from './bounds.js'
+import { attachParcelSearch, fetchParcelBbox } from './search.js'
 import { createParcelStore } from './store.js'
 import {
+  COLOR_GOV_UK_BLUE,
+  FIT_BOUNDS_PADDING,
+  PARCEL_DETAIL_ZOOM,
+  SEARCH_FIT_MAX_ZOOM,
   MULTI_SELECT_ATTRIBUTE,
   ENABLED_LAND_ACTIONS_ATTRIBUTE,
   DEFER_LOADING_ATTRIBUTE,
@@ -172,7 +177,8 @@ export class ParcelMap extends HTMLElement {
     } else {
       Object.assign(this.#store, data)
       this.#ml = ml
-      addParcelsToMap(ml, data, buildColorExpr(data.parcelIds))
+      const parcelColours = multiSelect ? COLOR_GOV_UK_BLUE : buildColorExpr(data.parcelIds)
+      addParcelsToMap(ml, data, parcelColours)
       /** @type {MapContext} */
       const context = {
         host: this,
@@ -241,6 +247,47 @@ export class ParcelMap extends HTMLElement {
    */
   getLastEvent(type) {
     return this.#lastEvent?.type === type ? this.#lastEvent : null
+  }
+
+  /** @param {string[]} ids */
+  highlightSelection(ids) {
+    this.#selectionRelay?.highlightSelection(ids)
+  }
+
+  /** @param {string} [id] */
+  highlightInspection(id) {
+    this.#selectionRelay?.highlightInspection(id)
+  }
+
+  /** @param {string} id @param {HTMLElement} card @param {AbortSignal} signal */
+  async focusParcel(id, card, signal) {
+    const ml = this.#ml
+    if (!ml) {
+      return
+    }
+    const bbox = await fetchParcelBbox(id, signal)
+    if (!bbox || signal.aborted || ml !== this.#ml) {
+      return
+    }
+
+    const viewport = ml.getContainer().getBoundingClientRect()
+    const overlay = card.getBoundingClientRect()
+    if (!viewport.width || !overlay.width) {
+      return
+    }
+    const margin = FIT_BOUNDS_PADDING
+    const padding = { left: margin, right: margin, top: margin, bottom: margin }
+    if (viewport.right - overlay.right > margin * 2) {
+      padding.left = overlay.right - viewport.left + margin
+    } else if (viewport.bottom - overlay.bottom > margin * 2) {
+      padding.top = overlay.bottom - viewport.top + margin
+    } else {
+      // Keep even padding when neither side of the card can fit the parcel.
+    }
+    const camera = ml.cameraForBounds(boundsToLngLatPairs(bbox), { padding, maxZoom: SEARCH_FIT_MAX_ZOOM })
+    if (camera) {
+      ml.easeTo(camera)
+    }
   }
 
   // Deselects every selected parcel
@@ -329,13 +376,25 @@ export class ParcelMap extends HTMLElement {
   }
 
   // A map initialised in the hidden view must fit its parcels at its visible size.
-  resize() {
+  /** @param {{fitParcels?: boolean}} [options] */
+  resize({ fitParcels = true } = {}) {
     this.#ml?.resize()
-    fitToParcels(this.#ml, this.#store.bbox)
+    if (fitParcels) {
+      fitToParcels(this.#ml, this.#store.bbox)
+    }
+  }
+
+  // Keep the current area in view and stop before parcel outlines become badges.
+  zoomOutToParcelArea() {
+    const ml = this.#ml
+    if (ml) {
+      ml.easeTo({ zoom: Math.max(PARCEL_DETAIL_ZOOM, ml.getZoom() - 2) })
+    }
   }
 
   // Re-fits the viewport to every selectable parcel, undoing any pan/zoom.
-  focusParcels() {
-    fitToParcels(this.#ml, this.#store.bbox)
+  /** @param {boolean} [animate] */
+  focusParcels(animate = false) {
+    fitToParcels(this.#ml, this.#store.bbox, { animate })
   }
 }

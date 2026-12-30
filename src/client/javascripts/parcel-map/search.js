@@ -127,11 +127,13 @@ export function animateToBounds(ml, bbox) {
 
 /**
  * @param {string} id
+ * @param {AbortSignal} [signal]
  * @returns {Promise<BBox | null>}
  */
-async function fetchParcelBbox(id) {
+export async function fetchParcelBbox(id, signal) {
   try {
-    const response = await fetch(PARCEL_BBOX_URL.replace('{parcelId}', encodeURIComponent(id)))
+    const url = PARCEL_BBOX_URL.replace('{parcelId}', encodeURIComponent(id))
+    const response = await (signal ? fetch(url, { signal }) : fetch(url))
     if (!response.ok) {
       return null
     }
