@@ -1,5 +1,6 @@
 import Joi from 'joi'
 import { OS_MIN_ZOOM, OS_MAX_ZOOM } from './os-maps.js'
+import { OS_BASEMAP_STYLE_IDS, OS_BASEMAP_STYLE_OUTDOOR } from '~/src/shared/os-basemap-styles.js'
 
 /**
  * Builds a per-route tile-param schema that clamps `z` to a valid zoom range and
@@ -33,3 +34,12 @@ const PARCEL_MAX_ZOOM = 22
 // source.
 export const osTileParams = makeTileParams({ minZoom: OS_MIN_ZOOM, maxZoom: OS_MAX_ZOOM })
 export const parcelTileParams = makeTileParams({ minZoom: OS_MIN_ZOOM, maxZoom: PARCEL_MAX_ZOOM })
+
+// The basemap style document: Outdoor unless one of the other styles is named.
+export const osBasemapQuery = {
+  query: Joi.object({
+    style: Joi.string()
+      .valid(...OS_BASEMAP_STYLE_IDS)
+      .default(OS_BASEMAP_STYLE_OUTDOOR)
+  })
+}

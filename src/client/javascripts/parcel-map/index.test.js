@@ -20,6 +20,9 @@ vi.mock('@defra/interactive-map/plugins/interact', () => ({
 vi.mock('@defra/interactive-map/plugins/search', () => ({
   default: vi.fn((options) => ({ id: 'search', ...options }))
 }))
+vi.mock('@defra/interactive-map/plugins/map-styles', () => ({
+  default: vi.fn((options) => ({ id: 'mapStyles', handlesMapStyle: true, ...options }))
+}))
 import InteractiveMap from '@defra/interactive-map'
 import createInteractPlugin from '@defra/interactive-map/plugins/interact'
 import createSearchPlugin from '@defra/interactive-map/plugins/search'
@@ -38,7 +41,7 @@ import {
   SELECTION_SOURCE_MAP,
   SELECTION_SOURCE_SEARCH
 } from './config.js'
-import { makeMlMap } from './test-helpers.js'
+import { makeMlMap, setMapScale } from './test-helpers.js'
 
 const PARCELS_RESPONSE = {
   features: [
@@ -367,16 +370,154 @@ describe('parcel-map web component', () => {
     })
   })
 
+  describe('inside the page form', () => {
+    /** Mounts the map inside a form with a Continue button, as on the parcel page. */
+    async function mountInForm() {
+      global.fetch = fetchOk(PARCELS_RESPONSE)
+      const form = document.createElement('form')
+      const el = document.createElement('parcel-map')
+      const continueButton = document.createElement('button')
+      form.append(el, continueButton)
+      document.body.appendChild(form)
+      await waitForEvent(el, EVENT_READY)
+      return { form, el, continueButton }
+    }
+
+    it('stops a vendor button without a type, such as a map style choice, from being a submit button', async () => {
+      const { el } = await mountInForm()
+      const styleButton = document.createElement('button')
+      el.querySelector('.parcel-map__canvas').appendChild(styleButton)
+
+      await vi.waitFor(() => expect(styleButton.type).toBe('button'))
+    })
+
+    it('leaves the page’s own Continue button as the one Enter activates', async () => {
+      const { form, el, continueButton } = await mountInForm()
+      const crossHair = document.createElement('button')
+      el.querySelector('.parcel-map__canvas').appendChild(crossHair)
+
+      await vi.waitFor(() => expect(form.querySelector('button:not([type="button"])')).toBe(continueButton))
+      expect(continueButton.type).toBe('submit')
+    })
+
+    it('leaves the map search form’s own submit button working', async () => {
+      const { el } = await mountInForm()
+      const searchForm = document.createElement('form')
+      const searchButton = document.createElement('button')
+      searchButton.setAttribute('type', 'submit')
+      const marker = document.createElement('button')
+      searchForm.append(searchButton)
+      el.querySelector('.parcel-map__canvas').append(searchForm, marker)
+      const onSubmit = vi.fn((event) => event.preventDefault())
+      searchForm.addEventListener('submit', onSubmit)
+      await vi.waitFor(() => expect(marker.type).toBe('button'))
+
+      searchButton.click()
+
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops watching once the map is removed', async () => {
+      const { el } = await mountInForm()
+      el.remove()
+      const button = document.createElement('button')
+      el.appendChild(button)
+      await Promise.resolve()
+
+      expect(button.type).toBe('submit')
+    })
+  })
+
+  describe('map size changes', () => {
+    it('regroups the parcel badges', async () => {
+      const labelSource = { setData: vi.fn(), setClusterOptions: vi.fn().mockResolvedValue(undefined) }
+      ml.getSource.mockImplementation((id) => (id === 'parcels-labels' ? labelSource : null))
+      await mountReady()
+
+      lastMapInstance()._emit('map:sizechange')
+
+      expect(labelSource.setClusterOptions).toHaveBeenCalledWith({ cluster: true, clusterRadius: 85 })
+    })
+  })
+
+  describe('basemap style changes', () => {
+    it('re-adds the parcel layers, labels and selection highlight the new style dropped', async () => {
+      const labelSource = { setData: vi.fn() }
+      ml.getSource.mockImplementation((id) => (id === 'parcels-labels' ? labelSource : null))
+      await mountReady()
+      emitSelectionChange([{ featureId: 'SD7148-9160' }])
+      ml.addSource.mockClear()
+      ml.addLayer.mockClear()
+      ml.setPaintProperty.mockClear()
+      labelSource.setData.mockClear()
+
+      lastMapInstance()._emit('map:stylechange')
+
+      expect(ml.addSource).toHaveBeenCalledWith('parcels', expect.objectContaining({ type: 'vector' }))
+      expect(ml.addLayer.mock.calls.map(([layer]) => layer.id)).toEqual(
+        expect.arrayContaining([LAYER_ID_FILL, LAYER_ID_OUTLINE, LAYER_ID_LABEL])
+      )
+      expect(labelSource.setData).toHaveBeenCalledWith(expect.objectContaining({ type: 'FeatureCollection' }))
+      expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_FILL, 'fill-opacity', [
+        'match',
+        ['get', 'id'],
+        ['SD7148-9160'],
+        0.5,
+        0.2
+      ])
+    })
+
+    it('leaves the layers alone when the style change kept them', async () => {
+      await mountReady()
+      ml.getSource.mockReturnValue({ setData: vi.fn() })
+      ml.addSource.mockClear()
+
+      lastMapInstance()._emit('map:stylechange')
+
+      expect(ml.addSource).not.toHaveBeenCalled()
+    })
+
+    it('stops restoring the layers once the map is torn down', async () => {
+      const el = await mountReady()
+      const map = lastMapInstance()
+      map.off = vi.fn((event, cb) => {
+        map._handlers[event] = (map._handlers[event] ?? []).filter((fn) => fn !== cb)
+      })
+      el.remove()
+      ml.addSource.mockClear()
+
+      map._emit('map:stylechange')
+
+      expect(map.off).toHaveBeenCalledWith('map:stylechange', expect.any(Function))
+      expect(ml.addSource).not.toHaveBeenCalled()
+    })
+  })
+
   describe('InteractiveMap options', () => {
-    it('uses the OS Maps style, OS min zoom 7, no URL sync, and an accessible mapLabel', async () => {
+    it('uses OS min zoom 7, no URL sync, and an accessible mapLabel', async () => {
       await mountReady()
 
       const [, options] = InteractiveMap.mock.calls.at(-1)
-      expect(options.mapStyle.url).toBe('/api/map/os-basemap')
       expect(options.minZoom).toBe(7)
       expect(options.cooperativeGestures).toBe(true)
       expect(options.urlPosition).toBe('none')
       expect(options.mapLabel).toEqual(expect.stringContaining('land parcels'))
+    })
+
+    it('offers the OS basemap styles, and a key, in place of a fixed map style', async () => {
+      await mountReady()
+
+      const [containerId, options] = InteractiveMap.mock.calls.at(-1)
+      expect(options.mapStyle).toBeUndefined()
+      expect(options.plugins.map((plugin) => plugin.id)).toEqual(expect.arrayContaining(['mapStyles', 'parcelMapKey']))
+      const stylesPlugin = options.plugins.find((plugin) => plugin.id === 'mapStyles')
+      expect(stylesPlugin.mapStyles.map((style) => style.url)).toEqual([
+        '/api/map/os-basemap?style=outdoor',
+        '/api/map/os-basemap?style=dark',
+        '/api/map/os-basemap?style=black-white'
+      ])
+      // Stable, so the vendor's remembered style and size apply on every visit.
+      expect(containerId).toBe('parcel-map-canvas')
     })
 
     it.each([
@@ -387,7 +528,7 @@ describe('parcel-map web component', () => {
     ])('sets the initial controls and helper text for %s', async (_device, touch, width, expanded, message) => {
       vi.stubGlobal(
         'matchMedia',
-        vi.fn(() => ({ matches: touch }))
+        vi.fn(() => ({ matches: touch, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
       )
       vi.stubGlobal('innerWidth', width)
       vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32')
@@ -636,6 +777,26 @@ describe('parcel-map web component', () => {
       await first
 
       expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_FILL, 'fill-opacity', expect.arrayContaining(['match']))
+    })
+
+    it('restores added and inspected parcel styling after the basemap style changes', async () => {
+      const el = await mountReady({ 'multi-select': 'true' })
+      el.highlightSelection(['SD7148-9160'])
+      el.highlightInspection('SD7148-9160')
+      ml.addLayer.mockClear()
+      ml.setPaintProperty.mockClear()
+
+      lastMapInstance()._emit('map:stylechange')
+
+      expect(ml.addLayer).toHaveBeenCalledWith(
+        expect.objectContaining({ id: LAYER_ID_FILL, paint: expect.objectContaining({ 'fill-color': '#1d70b8' }) })
+      )
+      expect(ml.setPaintProperty).toHaveBeenCalledWith(
+        LAYER_ID_FILL,
+        'fill-color',
+        expect.arrayContaining(['case', ['==', ['get', 'id'], 'SD7148-9160'], '#ffdd00'])
+      )
+      expect(ml.setPaintProperty).toHaveBeenCalledWith(LAYER_ID_OUTLINE, 'line-color', expect.anything())
     })
 
     it('keeps added parcels highlighted while another parcel is inspected or its inspection is cleared', async () => {
@@ -927,6 +1088,21 @@ describe('parcel-map web component', () => {
         { padding: { right: 40, bottom: 40, ...expectedPadding }, maxZoom: 18 }
       )
       expect(ml.easeTo).toHaveBeenCalledWith(camera)
+    })
+
+    it('measures an enlarged map as it appears on the page', async () => {
+      const el = await mountReady()
+      const card = document.createElement('section')
+      setMapScale(ml, 2)
+      card.getBoundingClientRect = () => ({ right: 280, bottom: 200, width: 280 })
+      global.fetch = fetchOk({ bbox })
+
+      await el.focusParcel(id, card, new AbortController().signal)
+
+      expect(ml.cameraForBounds).toHaveBeenCalledWith(expect.any(Array), {
+        padding: { left: 160, right: 20, top: 20, bottom: 20 },
+        maxZoom: 18
+      })
     })
 
     it.each(['cancelled', 'disconnected', 'missing bounds', 'hidden map', 'hidden card', 'no camera'])(

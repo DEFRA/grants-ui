@@ -6,7 +6,6 @@ import {
   CLASS_TOOLTIP_TITLE,
   FILL_OPACITY_DEFAULT,
   FIT_BOUNDS_PADDING,
-  getMapStyleAttribution,
   LABEL_CLUSTER_COLOR,
   LABEL_CLUSTER_MAX_ZOOM,
   LABEL_CLUSTER_RADIUS,
@@ -16,7 +15,6 @@ import {
   LABEL_CLUSTER_LARGE_RADIUS,
   PARCEL_DETAIL_ZOOM,
   CLUSTER_EXPAND_MAX_ZOOM,
-  LABEL_CLUSTER_RADIUS_PX,
   LABEL_CLUSTER_TEXT_COLOR,
   LABEL_HALO_COLOR,
   LABEL_TEXT_COLOR,
@@ -28,7 +26,6 @@ import {
   LAYER_LINE_WIDTH,
   LAYER_TEXT_HALO_WIDTH,
   LAYER_TEXT_SIZE,
-  MAP_STYLE_URL,
   MSG_LOADING,
   MSG_UNKNOWN_AREA,
   MSG_UNKNOWN_PARCEL,
@@ -46,6 +43,7 @@ import {
 } from './config.js'
 import { formatParcelReference } from '../../../shared/format-parcel.js'
 import { boundsToLngLatPairs } from './bounds.js'
+import { getClusterRadius, getMapScale } from './map-scale.js'
 
 /**
  * @import { MapGeoJSONFeature } from 'maplibre-gl'
@@ -179,15 +177,6 @@ export function buildParcelLabelClusterLayers() {
       }
     })
   }
-}
-
-/**
- * Resolves the MapLibre style URL/attribution for the OS Maps basemap, which is
- * served through the server-side proxy.
- * @returns {{ url: string, attribution: string }}
- */
-export function getMapStyle() {
-  return { url: MAP_STYLE_URL, attribution: getMapStyleAttribution() }
 }
 
 /**
@@ -354,19 +343,22 @@ export function fitToParcels(ml, bbox, { animate = false, maxZoom, minZoom } = {
   if (!ml || !bbox) {
     return
   }
+  const scale = getMapScale(ml)
+  const padding = FIT_BOUNDS_PADDING / scale
   if (maxZoom === undefined) {
     maxZoom = singleGroupMaps.has(ml) ? CLUSTER_EXPAND_MAX_ZOOM : LABEL_CLUSTER_MAX_ZOOM
-    minZoom = singleGroupMaps.has(ml) ? PARCEL_DETAIL_ZOOM : minZoom
+    // An enlarged map may be too small for the whole group at parcel detail.
+    minZoom = singleGroupMaps.has(ml) && scale === 1 ? PARCEL_DETAIL_ZOOM : minZoom
   }
   if (minZoom !== undefined) {
-    const camera = ml.cameraForBounds(boundsToLngLatPairs(bbox), { padding: FIT_BOUNDS_PADDING, maxZoom })
+    const camera = ml.cameraForBounds(boundsToLngLatPairs(bbox), { padding, maxZoom })
     if (camera) {
       ml.easeTo({ ...camera, zoom: Math.max(minZoom, camera.zoom ?? minZoom), animate })
       return
     }
   }
   ml.fitBounds(boundsToLngLatPairs(bbox), {
-    padding: FIT_BOUNDS_PADDING,
+    padding,
     animate,
     maxZoom
   })
@@ -381,7 +373,17 @@ export function fitToParcels(ml, bbox, { animate = false, maxZoom, minZoom } = {
  */
 export function addParcelsToMap(ml, { bbox }, colorExpr) {
   fitToParcels(ml, bbox)
+  addParcelLayers(ml, colorExpr)
+}
 
+/**
+ * Adds the parcel sources and layers unless they are already on the map.
+ * Switching the basemap style replaces the whole MapLibre style, taking these
+ * with it, so this also runs after every style change.
+ * @param {import('maplibre-gl').Map} ml
+ * @param {string | unknown[]} colorExpr  Solid colour or MapLibre expression
+ */
+export function addParcelLayers(ml, colorExpr) {
   if (ml.getSource(SOURCE_ID_PARCELS)) {
     return
   }
@@ -400,7 +402,7 @@ export function addParcelsToMap(ml, { bbox }, colorExpr) {
     type: 'geojson',
     data: EMPTY_FEATURE_COLLECTION,
     cluster: true,
-    clusterRadius: LABEL_CLUSTER_RADIUS_PX,
+    clusterRadius: getClusterRadius(ml),
     clusterMaxZoom: LABEL_CLUSTER_MAX_ZOOM
   })
   const layers = buildParcelLayers(colorExpr)

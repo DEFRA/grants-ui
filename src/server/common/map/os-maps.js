@@ -1,5 +1,10 @@
 import { config } from '~/src/config/config.js'
 import { ROUTES } from './map-routes.js'
+import {
+  OS_BASEMAP_STYLE_BLACK_WHITE,
+  OS_BASEMAP_STYLE_DARK,
+  OS_BASEMAP_STYLE_OUTDOOR
+} from '~/src/shared/os-basemap-styles.js'
 
 const OS_MAPS_LAYER = 'Outdoor_3857'
 const MAP_STYLE_SPEC_VERSION = 8
@@ -42,13 +47,36 @@ export function publicOrigin(request) {
   return baseUrl
 }
 
+// The OpenData plan has no dark or greyscale raster layer, so those styles
+// recolour the Outdoor tiles in the browser. Every style shares one tile proxy,
+// and so one set of metered, cached tile requests. Outdoor is not listed because
+// it is served unpainted.
+/** @type {Record<string, Record<string, number> | undefined>} */
+const OS_BASEMAP_PAINT = {
+  // Greyscale with the brightness range reversed: a white background turns
+  // near-black and dark linework turns light.
+  [OS_BASEMAP_STYLE_DARK]: {
+    'raster-saturation': -1,
+    'raster-brightness-min': 0.9,
+    'raster-brightness-max': 0.1
+  },
+  // Greyscale only: the Outdoor tiles are pale, and since MapLibre pivots
+  // contrast around mid-grey, adding any bleaches the linework away.
+  [OS_BASEMAP_STYLE_BLACK_WHITE]: {
+    'raster-saturation': -1
+  }
+}
+
 /**
  * Builds a locally hosted MapLibre style for the OS Maps raster basemap: one
- * raster source pointing at our key-injecting tile proxy and one raster layer.
+ * raster source pointing at our key-injecting tile proxy and one raster layer,
+ * recoloured for the requested style.
  * @param {Request} request
+ * @param {string} [styleId]  one of OS_BASEMAP_STYLE_IDS; defaults to Outdoor
  */
-export function buildOsBasemapStyle(request) {
+export function buildOsBasemapStyle(request, styleId = OS_BASEMAP_STYLE_OUTDOOR) {
   const origin = publicOrigin(request)
+  const paint = OS_BASEMAP_PAINT[styleId]
   return {
     version: MAP_STYLE_SPEC_VERSION,
     sources: {
@@ -61,7 +89,7 @@ export function buildOsBasemapStyle(request) {
         attribution: `© Crown copyright and database rights ${new Date().getFullYear()} OS`
       }
     },
-    layers: [{ id: 'os-basemap', type: 'raster', source: 'os-raster' }]
+    layers: [{ id: 'os-basemap', type: 'raster', source: 'os-raster', ...(paint ? { paint } : {}) }]
   }
 }
 

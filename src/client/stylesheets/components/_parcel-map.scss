@@ -103,6 +103,39 @@ $parcel-map-button-shadow:
   }
 }
 
+// The Key panel (parcel-map/map-key.js), laid out like the vendor's own key
+// and coloured from its panel theme so it suits the light app scheme.
+.parcel-map-key__heading {
+  margin: 5px 0 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--foreground-color);
+}
+
+.parcel-map-key__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parcel-map-key__item {
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+  padding: 10px 0;
+  font-size: 1rem;
+  color: var(--foreground-color);
+
+  &:last-child {
+    padding-bottom: 5px;
+  }
+}
+
+.parcel-map-key__symbol {
+  flex-shrink: 0;
+  margin-left: 3px;
+}
+
 // Bottom-left, clear of the search box the vendor map places top-left.
 .map-reset-view-button {
   position: absolute;

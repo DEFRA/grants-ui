@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { attachTooltip } from './tooltip.js'
 import { LAYER_ID_FILL, LAYER_ID_LABEL_CLUSTER } from './config.js'
-import { makeMlMap } from './test-helpers.js'
+import { makeMlMap, setMapScale } from './test-helpers.js'
 
 const META_INDEX = {
   'SD7148-9160': { id: 'SD7148-9160', sheet_id: 'SD7148', parcel_id: '9160', areaHa: 2.5 }
@@ -49,6 +49,22 @@ describe('attachTooltip', () => {
     expect(tooltip.textContent).toContain('SD7148 9160')
     expect(tooltip.textContent).toContain('2.5000 ha')
     expect(tooltip.textContent).not.toContain('Available actions')
+  })
+
+  it('follows the pointer when the map is enlarged', () => {
+    const mapEl = makeMapEl()
+    Object.defineProperty(mapEl, 'offsetWidth', { value: 600 })
+    setMapScale(ml, 2)
+    const tooltip = attachTooltip({ ml, store: { metaIndex: META_INDEX }, mapEl, cleanups })
+
+    ml._emitLayer('mousemove', LAYER_ID_FILL, {
+      features: [{ properties: { id: 'SD7148-9160' } }],
+      lngLat: { lng: 0, lat: 0 }
+    })
+
+    // project() gives (100, 200) in the map's own pixels.
+    expect(tooltip.style.left).toBe('212px')
+    expect(tooltip.style.top).toBe('390px')
   })
 
   it('ignores a fill-layer hover move that carries no feature', () => {

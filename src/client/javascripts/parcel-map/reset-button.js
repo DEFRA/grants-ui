@@ -2,6 +2,7 @@ import { fitToParcels } from './helpers.js'
 import { createAnnouncer } from './announcer.js'
 import { boundsCentre } from './bounds.js'
 import {
+  EVENT_MAP_SIZE_CHANGE,
   MSG_SHOW_ALL_PARCELS,
   MSG_SHOW_ALL_PARCELS_AVAILABLE,
   SHOW_ALL_BUTTON_ID,
@@ -69,10 +70,13 @@ export function attachResetButton({ mapInstance, ml, store, mapEl, cleanups }) {
   }
 
   // Real center/zoom are only known once fitBounds settles. Listens once.
-  const onIdle = () => {
-    ml.off('idle', onIdle)
+  const recordInitialView = () => {
     initialCenter = ml.getCenter()
     initialZoom = ml.getZoom()
+  }
+  const onIdle = () => {
+    ml.off('idle', onIdle)
+    recordInitialView()
   }
   // Skips the reset's own moveend — its easing can briefly overshoot.
   let isResetting = false
@@ -92,6 +96,22 @@ export function attachResetButton({ mapInstance, ml, store, mapEl, cleanups }) {
     fitToParcels(ml, bbox, { animate: true })
   }
 
+  // A map size change keeps the zoom but shows a different amount of ground, so
+  // someone looking at all their parcels would lose some off the edge. The
+  // vendor resizes the map later, so resize it now for the fit to use.
+  const onSizeChange = () => {
+    if (!hidden) {
+      return
+    }
+    ml.resize()
+    isResetting = true
+    fitToParcels(ml, bbox)
+    isResetting = false
+    recordInitialView()
+  }
+
+  mapInstance.on(EVENT_MAP_SIZE_CHANGE, onSizeChange)
+  cleanups.push(() => mapInstance.off?.(EVENT_MAP_SIZE_CHANGE, onSizeChange))
   ml.on('idle', onIdle)
   cleanups.push(() => ml.off('idle', onIdle))
   ml.on('moveend', onMoveEnd)

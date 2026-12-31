@@ -1,6 +1,14 @@
 // @ts-nocheck
 import { vi } from 'vitest'
 
+/** Makes the map look enlarged, as the Styles panel's Medium (1.5) and Large (2) do. */
+export function setMapScale(ml, scale) {
+  const container = ml.getCanvasContainer()
+  const width = 300
+  Object.defineProperty(container, 'offsetWidth', { configurable: true, value: width })
+  container.getBoundingClientRect = () => ({ left: 0, top: 0, right: width * scale, bottom: 500, width: width * scale })
+}
+
 export function makeMlMap(overrides = {}) {
   const listeners = {}
 
@@ -33,6 +41,8 @@ export function makeMlMap(overrides = {}) {
 
   return {
     fitBounds: vi.fn(),
+    resize: vi.fn(),
+    setPixelRatio: vi.fn(),
     cameraForBounds: vi.fn().mockReturnValue(undefined),
     easeTo: vi.fn(),
     setLayerZoomRange: vi.fn(),

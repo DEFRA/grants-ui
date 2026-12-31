@@ -1,4 +1,4 @@
-import { osTileParams, parcelTileParams } from './tile-params.js'
+import { osBasemapQuery, osTileParams, parcelTileParams } from './tile-params.js'
 
 describe.each([
   ['osTileParams', osTileParams],
@@ -53,5 +53,21 @@ describe('parcelTileParams max zoom', () => {
 
   it('rejects z above the parcel max zoom', () => {
     expect(validate({ z: 23, x: 0, y: 0 })).toBeDefined()
+  })
+})
+
+describe('osBasemapQuery', () => {
+  const validate = (query) => osBasemapQuery.query.validate(query)
+
+  it('defaults to the Outdoor style', () => {
+    expect(validate({}).value).toEqual({ style: 'outdoor' })
+  })
+
+  it.each(['outdoor', 'dark', 'black-white'])('accepts the %s style', (style) => {
+    expect(validate({ style })).toEqual({ value: { style } })
+  })
+
+  it.each(['satellite', '', 'DARK'])('rejects the unknown style %j', (style) => {
+    expect(validate({ style }).error).toBeDefined()
   })
 })

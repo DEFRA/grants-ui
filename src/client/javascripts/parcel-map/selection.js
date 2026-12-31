@@ -1,29 +1,48 @@
 import { COMPOUND_ID_EXPR, hideTooltip } from './helpers.js'
 import {
-  COLOR_GOV_UK_BLUE,
-  COLOR_SELECTED_PARCEL_OUTLINE,
   LAYER_ID_FILL,
   LAYER_ID_OUTLINE,
   FILL_OPACITY_DEFAULT,
   FILL_OPACITY_SELECTED,
+  PARCEL_STYLE_ADDED,
+  PARCEL_STYLE_AVAILABLE,
+  PARCEL_STYLE_INSPECTED,
   SELECTION_NONE_SENTINEL,
   SELECT_FEATURE_EVENT,
   EVENT_SELECTION,
   SELECTION_SOURCE_MAP
 } from './config.js'
 
-/**
- * @import { MapContext } from './element.js'
- */
+/** @import { MapContext } from './element.js' */
+/** @import { ExpressionSpecification } from 'maplibre-gl' */
+/** @import { ParcelStyle } from './config.js' */
 
 /**
+ * @template {string | number} T
  * @param {string | undefined} inspectedId
- * @param {string} inspectedColour
- * @param {string | import('maplibre-gl').ExpressionSpecification} defaultColour
- * @returns {string | import('maplibre-gl').ExpressionSpecification}
+ * @param {T} inspectedValue
+ * @param {T | ExpressionSpecification} defaultValue
+ * @returns {T | ExpressionSpecification}
  */
-function highlightInspectedParcel(inspectedId, inspectedColour, defaultColour) {
-  return inspectedId ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], inspectedColour, defaultColour] : defaultColour
+function highlightInspectedParcel(inspectedId, inspectedValue, defaultValue) {
+  return inspectedId ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], inspectedValue, defaultValue] : defaultValue
+}
+
+/**
+ * The paint value for one property of the multi-select parcel styles.
+ * @template {keyof ParcelStyle} K
+ * @param {K} property
+ * @param {string[]} addedIds
+ * @param {string | undefined} inspectedId
+ * @returns {ParcelStyle[K] | ExpressionSpecification}
+ */
+function multiSelectPaint(property, addedIds, inspectedId) {
+  const available = PARCEL_STYLE_AVAILABLE[property]
+  const added = PARCEL_STYLE_ADDED[property]
+  /** @type {ParcelStyle[K] | ExpressionSpecification} */
+  const paint =
+    addedIds.length && added !== available ? ['match', COMPOUND_ID_EXPR, addedIds, added, available] : available
+  return highlightInspectedParcel(inspectedId, PARCEL_STYLE_INSPECTED[property], paint)
 }
 
 /**
@@ -32,12 +51,9 @@ function highlightInspectedParcel(inspectedId, inspectedColour, defaultColour) {
  * @param {string | undefined} inspectedId
  */
 function styleMultiSelectParcels(ml, addedIds, inspectedId) {
-  ml.setPaintProperty(LAYER_ID_FILL, 'fill-color', highlightInspectedParcel(inspectedId, '#ffdd00', COLOR_GOV_UK_BLUE))
-  /** @type {string | import('maplibre-gl').ExpressionSpecification} */
-  const addedOutline = addedIds.length
-    ? ['match', COMPOUND_ID_EXPR, addedIds, COLOR_SELECTED_PARCEL_OUTLINE, COLOR_GOV_UK_BLUE]
-    : COLOR_GOV_UK_BLUE
-  ml.setPaintProperty(LAYER_ID_OUTLINE, 'line-color', highlightInspectedParcel(inspectedId, '#000000', addedOutline))
+  ml.setPaintProperty(LAYER_ID_FILL, 'fill-color', multiSelectPaint('fill', addedIds, inspectedId))
+  ml.setPaintProperty(LAYER_ID_OUTLINE, 'line-color', multiSelectPaint('outline', addedIds, inspectedId))
+  ml.setPaintProperty(LAYER_ID_FILL, 'fill-opacity', multiSelectPaint('fillOpacity', addedIds, inspectedId))
   // Draw the inspected outline last so neighbouring borders cannot cover shared edges.
   ml.setLayoutProperty(
     LAYER_ID_OUTLINE,
@@ -59,21 +75,20 @@ export function attachSelectionRelay({ host, mapInstance, ml, tooltip, cleanups,
   /** @type {string[]} */
   let addedIds = []
 
-  /** @param {string[]} ids @param {number} [selectedOpacity] */
-  const applyHighlight = (ids, selectedOpacity = FILL_OPACITY_SELECTED) => {
+  /** @param {string[]} ids */
+  const applyHighlight = (ids) => {
     const matchList = ids.length > 0 ? ids : [SELECTION_NONE_SENTINEL]
-    /** @type {import('maplibre-gl').ExpressionSpecification} */
-    const opacity = ['match', COMPOUND_ID_EXPR, matchList, selectedOpacity, FILL_OPACITY_DEFAULT]
+    /** @type {ExpressionSpecification} */
+    const opacity = ['match', COMPOUND_ID_EXPR, matchList, FILL_OPACITY_SELECTED, FILL_OPACITY_DEFAULT]
     ml.setPaintProperty(
       LAYER_ID_FILL,
       'fill-opacity',
-      inspectedId ? ['case', ['==', COMPOUND_ID_EXPR, inspectedId], 1, opacity] : opacity
+      highlightInspectedParcel(inspectedId, PARCEL_STYLE_INSPECTED.fillOpacity, opacity)
     )
   }
 
   const applyMultiSelectHighlights = () => {
     styleMultiSelectParcels(ml, addedIds, inspectedId)
-    applyHighlight(addedIds, 1)
   }
 
   /** @type {{ featureId: string | number, layerId?: unknown, idProperty?: unknown, properties?: Record<string, unknown>, geometry?: unknown } | null} */
@@ -121,6 +136,15 @@ export function attachSelectionRelay({ host, mapInstance, ml, tooltip, cleanups,
   cleanups.push(() => mapInstance.off?.('interact:selectionchange', onSelectionChange))
 
   return {
+    // A basemap style change re-creates the parcel layers with their default
+    // paint, so put the current highlight back.
+    reapply: () => {
+      if (highlightControlled) {
+        applyMultiSelectHighlights()
+      } else {
+        applyHighlight([...selectedIds])
+      }
+    },
     /** @param {string[]} ids */
     highlightSelection: (ids) => {
       highlightControlled = true

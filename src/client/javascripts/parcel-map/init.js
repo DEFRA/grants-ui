@@ -5,13 +5,17 @@ import InteractiveMap from '@defra/interactive-map'
 import maplibreProvider from '@defra/interactive-map/providers/maplibre'
 // @ts-ignore — no type declarations shipped with this package
 import createInteractPlugin from '@defra/interactive-map/plugins/interact'
-import { getMapStyle, withParcelMapProvider } from './helpers.js'
+import { withParcelMapProvider } from './helpers.js'
+import { createParcelMapKeyPlugin } from './map-key.js'
+import { createParcelMapStylesPlugin } from './map-styles.js'
 import { attachWheelZoom } from './parcel-map-wheel-zoom.js'
 import { createParcelSearchPlugin } from './search.js'
 import {
+  CANVAS_ID,
   CLASS_CANVAS,
   CLASS_WRAPPER,
   CSS_VAR_MAP_HEIGHT,
+  EVENT_MAP_STYLE_CHANGE,
   MAP_LABEL,
   PARCEL_ID_PROPERTY,
   LAYER_ID_FILL,
@@ -38,7 +42,7 @@ function createMapContainer(host, skeleton) {
   wrapper.style.setProperty(CSS_VAR_MAP_HEIGHT, containerHeight)
 
   const mapEl = /** @type {HTMLDivElement} */ (document.createElement('div'))
-  mapEl.id = `parcel-map-${crypto.randomUUID()}`
+  mapEl.id = CANVAS_ID
   mapEl.className = CLASS_CANVAS
   wrapper.appendChild(mapEl)
 
@@ -52,9 +56,9 @@ function createMapContainer(host, skeleton) {
 }
 
 /**
- * Builds the map DOM, boots InteractiveMap with the interact and search
- * plugins, and resolves the raw MapLibre instance once the style is ready — or
- * null on load failure or the load timeout.
+ * Builds the map DOM, boots InteractiveMap with the interact, search, map
+ * styles and map key plugins, and resolves the raw MapLibre instance once the
+ * style is ready — or null on load failure or the load timeout.
  * @param {HTMLElement} host  the <parcel-map> element (DOM parent)
  * @param {{
  *   multiSelect: boolean,
@@ -98,8 +102,12 @@ export function initMap(host, { multiSelect, skeleton, isLoading, cleanups }) {
     mapLabel: MAP_LABEL,
     containerHeight,
     mapProvider: withParcelMapProvider(maplibreProvider()),
-    mapStyle: getMapStyle(),
-    plugins: [interactPlugin, createParcelSearchPlugin()],
+    plugins: [
+      interactPlugin,
+      createParcelSearchPlugin(),
+      createParcelMapStylesPlugin(),
+      createParcelMapKeyPlugin({ multiSelect })
+    ],
     center: MAP_DEFAULT_CENTER,
     zoom: MAP_DEFAULT_ZOOM,
     minZoom: MAP_MIN_ZOOM,
@@ -136,7 +144,7 @@ export function initMap(host, { multiSelect, skeleton, isLoading, cleanups }) {
         m.on('error', onError)
         cleanups.push(() => m.off('error', onError))
       })
-      mapInstance.on('map:stylechange', () => {
+      mapInstance.on(EVENT_MAP_STYLE_CHANGE, () => {
         if (mlInstance && isLoading()) {
           globalThis.clearTimeout(timeout)
           resolve(mlInstance)

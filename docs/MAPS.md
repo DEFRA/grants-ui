@@ -76,6 +76,7 @@ http://localhost:3000/example-grant-with-map/start, then continue to `/select-la
 
 - The OS basemap draws (roads, field boundaries), not a blank grey pane.
 - Parcel polygons render on top in the GOV.UK palette, each labelled with its `SHEET-PARCEL` ID.
+- **Styles** and **Key** buttons sit in the top-right of the map. Picking another basemap in Styles keeps the parcels and their highlights.
 - Clicking a parcel selects it, highlights it, and shows a tooltip with the parcel's total area.
 - <kbd>Tab</kbd> into the map opens the keyboard listbox of parcels; <kbd>Enter</kbd> selects at the crosshair.
 - **Continue** is clickable regardless of selection; submitting with nothing selected re-renders the page with an inline error (see `MapSelectPageController` below). On a successful submission the next page receives `?parcelId=`.
@@ -85,7 +86,7 @@ http://localhost:3000/example-grant-with-map/start, then continue to `/select-la
 
 The existing MapLibre GeoJSON clustering groups nearby parcel label points below zoom 11. At overview zoom, unclustered points also show a `1` badge. Badge radii are 14px for 1–4 parcels, 20px for 5–19, and 26px for 20 or more. At zoom 11, badges give way to individual parcel boundaries and references.
 
-The initial view fits the holding at overview zoom. Once MapLibre has clustered the complete holding, a single group opens at parcel detail instead. The existing bulk locate request supplies each parcel's full bounds, and badges use one stable point per parcel at its bounds centre. Badge clicks fit those bounds and cross the detail threshold. Polygon tiles only draw boundaries: parcels omitted at low tile zooms still contribute to badge counts. This requires the land-grants API locate response to include `parcels: [{ id, bounds }]`; no extra location requests or grant configuration are needed.
+The initial view fits the holding at overview zoom. Once MapLibre has clustered the complete holding, a single group opens at parcel detail instead. The existing bulk locate request supplies each parcel's full bounds, and badges use one stable point per parcel at its bounds centre. Badge clicks fit those bounds and cross the detail threshold. On an enlarged map (see [map size](#map-size)), a group too wide for parcel detail is fitted as smaller badges instead. Polygon tiles only draw boundaries: parcels omitted at low tile zooms still contribute to badge counts. This requires the land-grants API locate response to include `parcels: [{ id, bounds }]`; no extra location requests or grant configuration are needed.
 
 ### When it doesn't work
 
@@ -329,7 +330,28 @@ The `@defra/interactive-map` CSS must also be loaded. It is copied by webpack's 
 
 ### Basemap provider
 
-The basemap is Ordnance Survey's raster basemap, served through the server-side proxy described below. `getMapStyle` in `helpers.js` resolves its style/attribution. It is authoritative UK survey data, including the farmland/parcel boundary detail the journey depends on.
+The basemap is Ordnance Survey's raster basemap, served through the server-side proxy described below. It is authoritative UK survey data, including the farmland/parcel boundary detail the journey depends on.
+
+### Map controls: Styles and Key
+
+Two labelled buttons sit in the top-right of the map:
+
+- **Styles** opens the `@defra/interactive-map` **map-styles plugin** (`map-styles.js`). It offers the **Outdoor**, **Dark** and **Black/White** basemaps and the **Small**, **Medium** and **Large** map sizes. On a narrow map, which includes the two-thirds page column, it opens as a drawer along the bottom of the map. The vendor saves the user's choice in localStorage, keyed by the map container's stable id (`parcel-map-canvas`). All three styles come from the same OS Outdoor raster tiles; see [`GET /api/map/os-basemap`](#get-apimapos-basemap). The thumbnails in `src/client/assets/images/map-styles` are the vendor's OS Outdoor raster thumbnail with each style's raster paint applied.
+- **Key** opens a legend panel (`map-key.js`) drawn from the same `PARCEL_STYLE_*` definitions in `config.js` that `selection.js` paints the parcels with, so changing one updates both the map and its key. On a multi-select map it lists Available, Selected, Added to application and Group of land parcels. On a single-select map, where each parcel has its own colour, it lists only the selection outline and groups.
+
+Switching style replaces the whole MapLibre style, which removes the parcel sources and layers. The component re-adds them on `map:stylechange`, then refills the labels and re-applies the current selection paint. The interact plugin restores its own selection outline.
+
+#### Map size
+
+The vendor enlarges the map by rendering it into a smaller box and stretching that with a CSS transform: 1.5 times for Medium and 2 times for Large. MapLibre's pixels are then smaller than the page's. Code that mixes the two, such as placing an element over the map or measuring one to work out padding, must convert with `getMapScale()` (`map-scale.js`).
+
+An enlarged map also shows less ground at the same zoom. The component therefore groups parcels over a smaller area, and re-fits all parcels after a size change unless the user has moved the map.
+
+The vendor only reads the screen's pixel density at load and on a size change. `pixel-ratio.js` updates it when the density changes, so the map stays sharp after a browser zoom or a move to another monitor.
+
+#### Buttons and the page form
+
+The map sits inside the page's form, and some vendor buttons have no `type`, which would make them submit buttons. The component gives those `type="button"`, so that they do not submit the page and pressing Enter in the parcel list activates **Continue**. The search box is a form of its own and keeps its submit button.
 
 ---
 
@@ -364,7 +386,7 @@ Proxies MapLibre vector tile requests to the land-grants API. Fetches the curren
 
 ### `GET /api/map/os-basemap`
 
-Serves a locally built MapLibre style for the OS Maps **raster** basemap. No upstream call is involved. The style contains one raster source pointing at the `/api/map/os-tiles` proxy (layer fixed server-side by `OS_MAPS_LAYER`, zooms 7–20) and one raster layer. No `glyphs` URL is set: parcel-label text is generated locally in the browser by MapLibre (TinySDF), so no font files are hosted or fetched. Absolute URLs are built from the configured `APP_BASE_URL` (falling back to the request origin for bare local dev). Served with `Cache-Control: private, max-age=3600`.
+Serves a locally built MapLibre style for the OS Maps **raster** basemap. No upstream call is involved. The style contains one raster source pointing at the `/api/map/os-tiles` proxy (layer fixed server-side by `OS_MAPS_LAYER`, zooms 7–20) and one raster layer. An optional `style` query (`outdoor`, the default, `dark` or `black-white`; anything else is a `400`) selects the Styles panel's basemap. The OpenData plan has no dark or greyscale raster layer, so `dark` and `black-white` recolour the same Outdoor tiles with raster paint properties: greyscale with the brightness range reversed, and greyscale only. Every style therefore shares one tile proxy and cache. No `glyphs` URL is set: parcel-label text is generated locally in the browser by MapLibre (TinySDF), so no font files are hosted or fetched. Absolute URLs are built from the configured `APP_BASE_URL` (falling back to the request origin for bare local dev). Served with `Cache-Control: private, max-age=3600`.
 
 ### `GET /api/map/os-tiles/{z}/{x}/{y}`
 

@@ -3,6 +3,7 @@ import createSearchPlugin from '@defra/interactive-map/plugins/search'
 import { compactParcelReference, formatParcelReference } from '../../../shared/format-parcel.js'
 import { boundsToLngLatPairs } from './bounds.js'
 import { fitToParcels, htmlEncode } from './helpers.js'
+import { getMapScale } from './map-scale.js'
 import { createAnnouncer } from './announcer.js'
 import {
   CLASS_SEARCH_STATUS,
@@ -101,7 +102,7 @@ export function animateToBounds(ml, bbox) {
   let retried = false
   const atTarget = () => {
     const target = ml.cameraForBounds(boundsToLngLatPairs(bbox), {
-      padding: FIT_BOUNDS_PADDING,
+      padding: FIT_BOUNDS_PADDING / getMapScale(ml),
       maxZoom: SEARCH_FIT_MAX_ZOOM
     })
     if (!target) {

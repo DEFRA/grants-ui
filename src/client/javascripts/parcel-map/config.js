@@ -4,6 +4,7 @@ export const PARCEL_BBOX_URL = '/api/map/parcels/{parcelId}/bbox'
 export const PARCEL_TILES_URL = '/api/map/parcel-tiles/{z}/{x}/{y}'
 
 export const MAP_STYLE_URL = '/api/map/os-basemap'
+export const MAP_STYLES_THUMBNAIL_PATH = '/public/assets/defra/images/map-styles'
 
 export function getMapStyleAttribution() {
   return `© Crown copyright and database rights ${new Date().getFullYear()} OS`
@@ -16,7 +17,6 @@ export const ENABLED_LAND_ACTIONS_ATTRIBUTE = 'data-enabled-land-actions'
 export const DEFER_LOADING_ATTRIBUTE = 'defer-loading'
 
 export const COLOR_GOV_UK_BLUE = '#1d70b8'
-export const COLOR_SELECTED_PARCEL_OUTLINE = '#003078'
 export const PARCEL_COLORS = [
   COLOR_GOV_UK_BLUE, // govuk-blue
   '#d4351c', // govuk-red
@@ -78,6 +78,37 @@ export const SEARCH_FIT_MAX_ZOOM = 18
 
 export const FILL_OPACITY_DEFAULT = 0.2
 export const FILL_OPACITY_SELECTED = 0.5
+
+/**
+ * How a parcel looks in each state. selection.js paints the map from these and
+ * map-key.js draws the key from them, so a change here updates both.
+ * @typedef {{ fill: string, fillOpacity: number, outline: string }} ParcelStyle
+ */
+/** @type {ParcelStyle} */
+export const PARCEL_STYLE_AVAILABLE = {
+  fill: COLOR_GOV_UK_BLUE,
+  fillOpacity: FILL_OPACITY_DEFAULT,
+  outline: COLOR_GOV_UK_BLUE
+}
+/**
+ * The parcel open in the multi-select card ("Selected" in the key).
+ * @type {ParcelStyle}
+ */
+export const PARCEL_STYLE_INSPECTED = { fill: '#ffdd00', fillOpacity: 1, outline: '#000000' }
+/** @type {ParcelStyle} */
+export const PARCEL_STYLE_ADDED = { fill: COLOR_GOV_UK_BLUE, fillOpacity: 1, outline: '#003078' }
+/**
+ * Single-select parcels take their fill from PARCEL_COLORS, so this fill only
+ * illustrates the key. The interact plugin draws the outline, in its default
+ * selectedColor for a light basemap.
+ * @type {ParcelStyle}
+ */
+export const PARCEL_STYLE_SINGLE_SELECTED = {
+  fill: COLOR_GOV_UK_BLUE,
+  fillOpacity: FILL_OPACITY_SELECTED,
+  outline: '#0b0c0c'
+}
+
 export const MAP_DEFAULT_HEIGHT = '500px'
 export const MAP_DEFAULT_LNG = -1.5
 export const MAP_DEFAULT_LAT = 52.5
@@ -113,6 +144,8 @@ export const STATE_LOADING = 'loading'
 export const STATE_READY = 'ready'
 export const STATE_ERROR = 'error'
 export const SELECT_FEATURE_EVENT = 'interact:selectFeature'
+export const EVENT_MAP_STYLE_CHANGE = 'map:stylechange'
+export const EVENT_MAP_SIZE_CHANGE = 'map:sizechange'
 export const SELECT_LISTENER_POLL_MS = 20
 export const SELECT_LISTENER_MAX_POLLS = 25
 
@@ -146,6 +179,7 @@ export const ERROR_REASON_NO_PARCELS = 'no-parcels'
 // Styled in src/client/stylesheets/components/_parcel-map.scss.
 export const CLASS_WRAPPER = 'parcel-map__wrapper'
 export const CLASS_CANVAS = 'parcel-map__canvas'
+export const CANVAS_ID = 'parcel-map-canvas'
 export const CLASS_OVERLAY = 'parcel-map__overlay'
 export const CLASS_OVERLAY_LABEL = 'parcel-map__overlay-label'
 export const CLASS_TOOLTIP = 'parcel-map__tooltip'
@@ -168,3 +202,20 @@ export const ZOOM_DRIFT_TOLERANCE = 0.1
 
 export const MSG_SHOW_ALL_PARCELS = 'View all land parcels'
 export const MSG_SHOW_ALL_PARCELS_AVAILABLE = 'View all land parcels button now available'
+
+// Styles and Key buttons share the top-right of the map, Styles first.
+export const MAP_CONTROLS_SLOT = 'top-right'
+export const MAP_STYLES_BUTTON_ORDER = 1
+export const MAP_KEY_BUTTON_ORDER = 2
+export const MAP_KEY_ID = 'parcelMapKey'
+export const MAP_KEY_PANEL_SLOT = 'right-top'
+export const MAP_KEY_PANEL_WIDTH = '280px'
+export const MAP_KEY_ICON_SVG =
+  '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>'
+
+export const MSG_KEY = 'Key'
+export const MSG_KEY_MULTI_SELECT = 'Multi-select'
+export const MSG_KEY_AVAILABLE = 'Available'
+export const MSG_KEY_SELECTED = 'Selected'
+export const MSG_KEY_ADDED = 'Added to application'
+export const MSG_KEY_GROUP = 'Group of land parcels (select to zoom in)'

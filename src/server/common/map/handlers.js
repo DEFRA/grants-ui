@@ -197,13 +197,14 @@ export async function tilesHandler(request, h) {
 }
 
 /**
- * Serves the locally built MapLibre style for the OS Maps raster basemap.
+ * Serves the locally built MapLibre style for the OS Maps raster basemap, in
+ * the style named by the validated `style` query.
  * @param {Request} request
  * @param {ResponseToolkit} h
  */
 export function osBasemapHandler(request, h) {
   return h
-    .response(buildOsBasemapStyle(request))
+    .response(buildOsBasemapStyle(request, /** @type {string | undefined} */ (request.query?.style)))
     .code(statusCodes.ok)
     .type('application/json')
     .header(CACHE_CONTROL_HEADER, `private, max-age=${TILE_CACHE_MAX_AGE_SECONDS}`)
