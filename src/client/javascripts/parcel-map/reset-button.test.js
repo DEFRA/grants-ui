@@ -30,7 +30,9 @@ function attachResetButtonToMap(context) {
   const button = { hidden: false, click: () => mapInstance.addButton.mock.calls[0][1].onClick() }
   mapInstance = {
     addButton: vi.fn((id, config) => (button.hidden = config.isHidden)),
-    toggleButtonState: vi.fn((id, prop, value) => (button[prop] = value))
+    toggleButtonState: vi.fn((id, prop, value) => (button[prop] = value)),
+    on: vi.fn(),
+    off: vi.fn()
   }
   attachResetButton({ mapInstance, ...context })
   return mapInstance.addButton.mock.calls.length ? button : undefined
@@ -69,6 +71,51 @@ describe('attachResetButton', () => {
   it('returns undefined when there is no bbox', () => {
     const mapEl = makeMapEl()
     expect(attachResetButton({ ml: makeMl(), store: { bbox: null }, mapEl, cleanups })).toBeUndefined()
+  })
+
+  describe('when the map size changes', () => {
+    const changeSize = () => mapInstance.on.mock.calls.find(([event]) => event === 'map:sizechange')[1]()
+
+    it('keeps every parcel in view for someone who has not moved the map', () => {
+      const ml = makeMl()
+      const button = attachResetButtonToMap({ ml, store: { bbox: BBOX }, mapEl: makeMapEl(), cleanups })
+      ml.fitBounds.mockImplementation(() => {
+        ml.getZoom.mockReturnValue(INITIAL_ZOOM - 1)
+        ml._emit('moveend')
+      })
+
+      changeSize()
+
+      expect(ml.resize.mock.invocationCallOrder[0]).toBeLessThan(ml.fitBounds.mock.invocationCallOrder[0])
+      expect(ml.fitBounds).toHaveBeenCalledWith(
+        [
+          [-1, 51],
+          [1, 53]
+        ],
+        expect.objectContaining({ animate: false })
+      )
+      ml._emit('moveend')
+      expect(button.hidden).toBe(true)
+    })
+
+    it('leaves the view alone for someone who has moved the map', () => {
+      const ml = makeMl({ offsetPx: SHOW_ALL_MOVE_THRESHOLD_PX })
+      ml.getCenter.mockReturnValueOnce(INITIAL_CENTER).mockReturnValue({ lng: 5, lat: 52 })
+      attachResetButtonToMap({ ml, store: { bbox: BBOX }, mapEl: makeMapEl(), cleanups })
+      ml._emit('idle')
+      ml._emit('moveend')
+
+      changeSize()
+
+      expect(ml.fitBounds).not.toHaveBeenCalled()
+    })
+
+    it('stops listening once the map is torn down', () => {
+      attachResetButtonToMap({ ml: makeMl(), store: { bbox: BBOX }, mapEl: makeMapEl(), cleanups })
+      cleanups.forEach((off) => off())
+
+      expect(mapInstance.off).toHaveBeenCalledWith('map:sizechange', expect.any(Function))
+    })
   })
 
   it('is hidden by default, in the bottom-left slot, and labelled "View all land parcels"', () => {
@@ -286,12 +333,12 @@ describe('attachResetButton', () => {
     expect(announcer.textContent).toBe('sentinel-not-cleared')
   })
 
-  it('registers a cleanup for the idle and moveend listeners', () => {
+  it('registers a cleanup for the idle, moveend and size change listeners', () => {
     const mapEl = makeMapEl()
     const ml = makeMl()
     attachResetButtonToMap({ ml, store: { bbox: BBOX }, mapEl, cleanups })
 
-    expect(cleanups).toHaveLength(2)
+    expect(cleanups).toHaveLength(3)
     cleanups.forEach((off) => off())
     expect(ml.off).toHaveBeenCalledWith('idle', expect.any(Function))
     expect(ml.off).toHaveBeenCalledWith('moveend', expect.any(Function))

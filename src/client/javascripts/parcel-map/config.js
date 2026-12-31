@@ -145,6 +145,7 @@ export const STATE_READY = 'ready'
 export const STATE_ERROR = 'error'
 export const SELECT_FEATURE_EVENT = 'interact:selectFeature'
 export const EVENT_MAP_STYLE_CHANGE = 'map:stylechange'
+export const EVENT_MAP_SIZE_CHANGE = 'map:sizechange'
 export const SELECT_LISTENER_POLL_MS = 20
 export const SELECT_LISTENER_MAX_POLLS = 25
 

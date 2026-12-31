@@ -86,7 +86,7 @@ http://localhost:3000/example-grant-with-map/start, then continue to `/select-la
 
 The existing MapLibre GeoJSON clustering groups nearby parcel label points below zoom 11. At overview zoom, unclustered points also show a `1` badge. Badge radii are 14px for 1–4 parcels, 20px for 5–19, and 26px for 20 or more. At zoom 11, badges give way to individual parcel boundaries and references.
 
-The initial view fits the holding at overview zoom. Once MapLibre has clustered the complete holding, a single group opens at parcel detail instead. The existing bulk locate request supplies each parcel's full bounds, and badges use one stable point per parcel at its bounds centre. Badge clicks fit those bounds and cross the detail threshold. Polygon tiles only draw boundaries: parcels omitted at low tile zooms still contribute to badge counts. This requires the land-grants API locate response to include `parcels: [{ id, bounds }]`; no extra location requests or grant configuration are needed.
+The initial view fits the holding at overview zoom. Once MapLibre has clustered the complete holding, a single group opens at parcel detail instead. The existing bulk locate request supplies each parcel's full bounds, and badges use one stable point per parcel at its bounds centre. Badge clicks fit those bounds and cross the detail threshold. On an enlarged map (see [map size](#map-size)), a group too wide for parcel detail is fitted as smaller badges instead. Polygon tiles only draw boundaries: parcels omitted at low tile zooms still contribute to badge counts. This requires the land-grants API locate response to include `parcels: [{ id, bounds }]`; no extra location requests or grant configuration are needed.
 
 ### When it doesn't work
 
@@ -340,6 +340,18 @@ Two labelled buttons sit in the top-right of the map:
 - **Key** opens a legend panel (`map-key.js`) drawn from the same `PARCEL_STYLE_*` definitions in `config.js` that `selection.js` paints the parcels with, so changing one updates both the map and its key. On a multi-select map it lists Available, Selected, Added to application and Group of land parcels. On a single-select map, where each parcel has its own colour, it lists only the selection outline and groups.
 
 Switching style replaces the whole MapLibre style, which removes the parcel sources and layers. The component re-adds them on `map:stylechange`, then refills the labels and re-applies the current selection paint. The interact plugin restores its own selection outline.
+
+#### Map size
+
+The vendor enlarges the map by rendering it into a smaller box and stretching that with a CSS transform: 1.5 times for Medium and 2 times for Large. MapLibre's pixels are then smaller than the page's. Code that mixes the two, such as placing an element over the map or measuring one to work out padding, must convert with `getMapScale()` (`map-scale.js`).
+
+An enlarged map also shows less ground at the same zoom. The component therefore groups parcels over a smaller area, and re-fits all parcels after a size change unless the user has moved the map.
+
+The vendor only reads the screen's pixel density at load and on a size change. `pixel-ratio.js` updates it when the density changes, so the map stays sharp after a browser zoom or a move to another monitor.
+
+#### Buttons and the page form
+
+The map sits inside the page's form, and some vendor buttons have no `type`, which would make them submit buttons. The component gives those `type="button"`, so that they do not submit the page and pressing Enter in the parcel list activates **Continue**. The search box is a form of its own and keeps its submit button.
 
 ---
 

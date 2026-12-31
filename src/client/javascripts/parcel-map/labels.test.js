@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fitToParcels } from './helpers.js'
 import { attachParcelLabels } from './labels.js'
-import { makeMlMap } from './test-helpers.js'
+import { makeMlMap, setMapScale } from './test-helpers.js'
 import { CLUSTER_EXPAND_MAX_ZOOM } from './config.js'
 
 const bounds = { minLng: -2.5, minLat: 51.4, maxLng: -2.4, maxLat: 51.5 }
@@ -112,6 +112,52 @@ describe('attachParcelLabels', () => {
           expect.objectContaining({ maxZoom: CLUSTER_EXPAND_MAX_ZOOM })
         )
       )
+    })
+
+    describe('on an enlarged map', () => {
+      const leaves = [
+        { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [-2.5, 51.4] } },
+        { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [-2.4, 51.5] } }
+      ]
+
+      it.each([
+        ['shows the whole group when it is too wide for parcel detail', 2, 10.2, 9, 10.2],
+        ['zooms at least far enough to split the group', 2, 9.4, 10, 10],
+        ['never needs to go beyond parcel detail to split the group', 2, 9.4, 12, 11],
+        ['still goes to parcel detail at the Small size', 1, 10.2, 9, 11]
+      ])('%s', async (_name, scale, fitZoom, expansionZoom, expectedZoom) => {
+        const { ml, cluster } = setupCluster({ pointCount: 2, leaves })
+        const source = ml.getSource()
+        source.getClusterExpansionZoom = vi.fn().mockResolvedValue(expansionZoom)
+        ml.cameraForBounds.mockReturnValue({ center: [-2.45, 51.45], zoom: fitZoom })
+        setMapScale(ml, scale)
+
+        ml._emitLayer('click', 'parcels-label-cluster', { features: [cluster] })
+
+        await vi.waitFor(() =>
+          expect(ml.easeTo).toHaveBeenCalledWith({ center: [-2.45, 51.45], zoom: expectedZoom, animate: true })
+        )
+        expect(ml.cameraForBounds).toHaveBeenCalledWith(expect.any(Array), { padding: 40 / scale, maxZoom: 14 })
+      })
+
+      it('groups parcels over a smaller area after the map size changes', () => {
+        const setClusterOptions = vi.fn().mockResolvedValue(undefined)
+        const ml = makeMlMap({ getSource: vi.fn().mockReturnValue({ setClusterOptions }) })
+        const labels = attachParcelLabels({ ml, cleanups: [] })
+
+        for (const scale of [1.5, 2, 1]) {
+          setMapScale(ml, scale)
+          labels.regroup()
+        }
+
+        const radii = setClusterOptions.mock.calls.map(([options]) => options.clusterRadius)
+        expect(radii).toEqual([85 / 1.5, 52, 85])
+      })
+
+      it('has nothing to regroup before the label source exists', () => {
+        const ml = makeMlMap()
+        expect(() => attachParcelLabels({ ml, cleanups: [] }).regroup()).not.toThrow()
+      })
     })
 
     it('does nothing when the click carries no cluster feature', () => {
@@ -234,6 +280,24 @@ describe('attachParcelLabels', () => {
     expect(ml.easeTo).toHaveBeenLastCalledWith({ center: [-2.45, 51.45], zoom: 11, animate: false })
     fitToParcels(ml, bbox, { animate: true })
     expect(ml.easeTo).toHaveBeenLastCalledWith({ center: [-2.45, 51.45], zoom: 11, animate: true })
+  })
+
+  it('fits a complete single cluster rather than forcing parcel detail on an enlarged map', () => {
+    const ml = makeMlMap({
+      getSource: vi.fn().mockReturnValue({ setData: vi.fn() }),
+      querySourceFeatures: vi.fn().mockReturnValue([{ properties: { cluster_id: 5, point_count: 2 } }])
+    })
+    setMapScale(ml, 2)
+    attachParcelLabels({
+      ml,
+      cleanups: [],
+      store: { ...makeStore(['a', 'b']), bbox: { minLng: -2.5, minLat: 51.4, maxLng: -2.4, maxLat: 51.5 } }
+    })
+    ml._emit('idle')
+    ml._emit('idle')
+
+    expect(ml.easeTo).not.toHaveBeenCalled()
+    expect(ml.fitBounds).toHaveBeenLastCalledWith(expect.any(Array), { padding: 20, animate: false, maxZoom: 14 })
   })
 
   it('expands a singleton badge using its parcel bounds, rather than only its label point', () => {

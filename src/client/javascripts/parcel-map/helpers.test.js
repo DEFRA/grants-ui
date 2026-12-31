@@ -355,6 +355,7 @@ describe('withParcelMapProvider fitToBounds', () => {
     provider.map = {
       getZoom: () => 12,
       fitBounds: vi.fn(),
+      getCanvasContainer: () => document.createElement('div'),
       getBounds: () => ({ toArray: () => view })
     }
 

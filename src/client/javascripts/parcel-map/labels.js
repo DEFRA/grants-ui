@@ -1,6 +1,7 @@
 import { formatParcelReference } from '../../../shared/format-parcel.js'
 import { boundsCentre, boundsOfPositions, unionBounds } from './bounds.js'
 import { fitToParcels, showSingleParcelGroup } from './helpers.js'
+import { getClusterRadius, getMapScale } from './map-scale.js'
 import {
   CLUSTER_EXPAND_MAX_ZOOM,
   PARCEL_DETAIL_ZOOM,
@@ -63,8 +64,29 @@ export function attachParcelLabels({ ml, cleanups, store }) {
     restore: () => {
       labelsAdded = false
       recompute()
+    },
+    // The map size changes how much ground one group may cover.
+    regroup: () => {
+      const source = /** @type {GeoJSONSource | undefined} */ (ml.getSource(SOURCE_ID_PARCEL_LABELS))
+      source?.setClusterOptions({ cluster: true, clusterRadius: getClusterRadius(ml) }).catch(Boolean) // ignore: the map was removed
     }
   }
+}
+
+/**
+ * The lowest zoom a badge click may end at. Normally that is parcel detail. An
+ * enlarged map may be too small to show the whole group there, so it only has
+ * to reach the zoom where the group splits up, and the rest stay as badges.
+ * @param {MLMap} ml
+ * @param {GeoJSONSource | undefined} source
+ * @param {number | undefined} clusterId
+ * @returns {Promise<number>}
+ */
+async function clusterMinZoom(ml, source, clusterId) {
+  if (!source || clusterId == null || getMapScale(ml) === 1) {
+    return PARCEL_DETAIL_ZOOM
+  }
+  return Math.min(PARCEL_DETAIL_ZOOM, await source.getClusterExpansionZoom(clusterId))
 }
 
 /**
@@ -90,12 +112,12 @@ function attachClusters(ml, cleanups) {
       return
     }
     const leaves = clusterId == null ? Promise.resolve([cluster]) : source?.getClusterLeaves(clusterId, pointCount, 0)
-    leaves
-      ?.then((points) => {
+    Promise.all([leaves ?? [], clusterMinZoom(ml, source, clusterId)])
+      .then(([points, minZoom]) => {
         fitToParcels(ml, boundsOfPoints(points), {
           animate: true,
           maxZoom: CLUSTER_EXPAND_MAX_ZOOM,
-          minZoom: PARCEL_DETAIL_ZOOM
+          minZoom
         })
       })
       .catch(Boolean) // ignore: e.g. the cluster no longer exists after a concurrent setData

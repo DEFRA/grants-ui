@@ -8,6 +8,8 @@ import {
 } from './helpers.js'
 import { fetchParcelData } from './loader.js'
 import { initMap } from './init.js'
+import { getMapScale } from './map-scale.js'
+import { attachPixelRatio } from './pixel-ratio.js'
 import { attachTooltip } from './tooltip.js'
 import { attachParcelLabels } from './labels.js'
 import { attachSelectionRelay } from './selection.js'
@@ -31,6 +33,7 @@ import {
   MSG_ERROR_UNAVAILABLE,
   EVENT_READY,
   EVENT_ERROR,
+  EVENT_MAP_SIZE_CHANGE,
   EVENT_MAP_STYLE_CHANGE,
   SELECTION_SOURCE_MAP,
   ERROR_REASON_UNAVAILABLE,
@@ -54,6 +57,27 @@ import {
  * @property {Array<() => void>} cleanups  each module registers its own `off`s here
  * @property {boolean} multiSelect
  */
+
+/**
+ * Map padding that keeps a fitted parcel clear of the card. The boxes are
+ * measured on the page, then converted to the enlarged map's own pixels.
+ * @param {DOMRect} viewport
+ * @param {DOMRect} overlay
+ * @param {number} scale
+ */
+function paddingAroundCard(viewport, overlay, scale) {
+  const margin = FIT_BOUNDS_PADDING
+  let left = margin
+  let top = margin
+  if (viewport.right - overlay.right > margin * 2) {
+    left += overlay.right - viewport.left
+  } else if (viewport.bottom - overlay.bottom > margin * 2) {
+    top += overlay.bottom - viewport.top
+  } else {
+    // Keep even padding when neither side of the card can fit the parcel.
+  }
+  return { left: left / scale, right: margin / scale, top: top / scale, bottom: margin / scale }
+}
 
 // <parcel-map multi-select="true|false">
 // Lifecycle shell: owns the state machine and event dispatch, and delegates map
@@ -102,21 +126,17 @@ export class ParcelMap extends HTMLElement {
 
   static observedAttributes = [DEFER_LOADING_ATTRIBUTE]
 
-  // The map sits inside the page's form, and some vendor buttons (the Styles
-  // panel's style and size choices, the touch crosshair) have no type, so the
-  // browser treats them as submit buttons. No control inside the map should
-  // ever submit the page.
-  #preventMapButtonSubmit = (/** @type {MouseEvent} */ event) => {
-    const button = event.target instanceof globalThis.Element ? event.target.closest('button') : null
-    if (button?.type === 'submit' && button.form && this.contains(button)) {
-      event.preventDefault()
+  // Remove once @defra/interactive-map sets type="button" on its own buttons.
+  #stopMapButtonsSubmittingPage = new globalThis.MutationObserver(() => {
+    for (const button of this.querySelectorAll('button:not([type])')) {
+      button.setAttribute('type', 'button')
     }
-  }
+  })
 
   connectedCallback() {
     this.#state = STATE_IDLE
     this.#lastEvent = null
-    this.addEventListener('click', this.#preventMapButtonSubmit)
+    this.#stopMapButtonsSubmittingPage.observe(this, { childList: true, subtree: true })
     if (!this.hasAttribute(DEFER_LOADING_ATTRIBUTE)) {
       this.#init().catch(() => this.#fail(ERROR_REASON_UNAVAILABLE))
     }
@@ -130,7 +150,7 @@ export class ParcelMap extends HTMLElement {
   }
 
   disconnectedCallback() {
-    this.removeEventListener('click', this.#preventMapButtonSubmit)
+    this.#stopMapButtonsSubmittingPage.disconnect()
     this.#teardown()
   }
 
@@ -214,13 +234,17 @@ export class ParcelMap extends HTMLElement {
       const labels = attachParcelLabels(context)
       const tooltip = attachTooltip(context)
       attachResetButton(context)
+      attachPixelRatio(context)
       this.#selectionRelay = attachSelectionRelay({ ...context, tooltip })
       attachParcelSearch(context)
-      this.#restoreParcelsOnStyleChange(() => {
+      // Picking a basemap replaces the whole MapLibre style, removing the parcel
+      // sources and layers. The interact plugin restores its own outline.
+      this.#onMapEvent(EVENT_MAP_STYLE_CHANGE, () => {
         addParcelLayers(ml, parcelColours)
         labels.restore()
         this.#selectionRelay?.reapply()
       })
+      this.#onMapEvent(EVENT_MAP_SIZE_CHANGE, labels.regroup)
       this.#interactPlugin?.enable()
 
       this.#state = STATE_READY
@@ -232,15 +256,14 @@ export class ParcelMap extends HTMLElement {
   }
 
   /**
-   * Picking a basemap in the Styles panel replaces the whole MapLibre style,
-   * removing the parcel sources and layers; `restore` puts them back. The
-   * interact plugin re-applies its own selection outline after the change.
-   * @param {() => void} restore
+   * Handles a Styles panel event until the map is torn down.
+   * @param {string} event
+   * @param {() => void} handler
    */
-  #restoreParcelsOnStyleChange(restore) {
+  #onMapEvent(event, handler) {
     const mapInstance = this.#mapInstance
-    mapInstance?.on(EVENT_MAP_STYLE_CHANGE, restore)
-    this.#mlCleanup.push(() => mapInstance?.off?.(EVENT_MAP_STYLE_CHANGE, restore))
+    mapInstance?.on(event, handler)
+    this.#mlCleanup.push(() => mapInstance?.off?.(event, handler))
   }
 
   /**
@@ -308,20 +331,12 @@ export class ParcelMap extends HTMLElement {
       return
     }
 
-    const viewport = ml.getContainer().getBoundingClientRect()
+    const viewport = ml.getCanvasContainer().getBoundingClientRect()
     const overlay = card.getBoundingClientRect()
     if (!viewport.width || !overlay.width) {
       return
     }
-    const margin = FIT_BOUNDS_PADDING
-    const padding = { left: margin, right: margin, top: margin, bottom: margin }
-    if (viewport.right - overlay.right > margin * 2) {
-      padding.left = overlay.right - viewport.left + margin
-    } else if (viewport.bottom - overlay.bottom > margin * 2) {
-      padding.top = overlay.bottom - viewport.top + margin
-    } else {
-      // Keep even padding when neither side of the card can fit the parcel.
-    }
+    const padding = paddingAroundCard(viewport, overlay, getMapScale(ml))
     const camera = ml.cameraForBounds(boundsToLngLatPairs(bbox), { padding, maxZoom: SEARCH_FIT_MAX_ZOOM })
     if (camera) {
       ml.easeTo(camera)

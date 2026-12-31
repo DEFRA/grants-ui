@@ -1,4 +1,5 @@
 import { resolveFeatureId, showTooltip, hideTooltip } from './helpers.js'
+import { getMapScale } from './map-scale.js'
 import { CLASS_TOOLTIP, LAYER_ID_FILL, LAYER_ID_LABEL_CLUSTER } from './config.js'
 
 /**
@@ -57,8 +58,10 @@ export function attachTooltip({ ml, store, mapEl, cleanups, multiSelect }) {
     }
     const id = resolveFeatureId(feature)
     const props = /** @type {ParcelProperties} */ ({ ...feature.properties, ...metaIndex[id] })
+    // The tooltip sits outside the enlarged canvas, so place it in page pixels.
+    const scale = getMapScale(ml)
     const point = ml.project(e.lngLat)
-    showTooltip(tooltip, id, props, point.x, point.y, mapEl)
+    showTooltip(tooltip, id, props, point.x * scale, point.y * scale, mapEl)
   }
   const onTooltipLeave = () => hideTooltip(tooltip)
   ml.on('mousemove', LAYER_ID_FILL, onTooltipMove)

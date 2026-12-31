@@ -15,7 +15,6 @@ import {
   LABEL_CLUSTER_LARGE_RADIUS,
   PARCEL_DETAIL_ZOOM,
   CLUSTER_EXPAND_MAX_ZOOM,
-  LABEL_CLUSTER_RADIUS_PX,
   LABEL_CLUSTER_TEXT_COLOR,
   LABEL_HALO_COLOR,
   LABEL_TEXT_COLOR,
@@ -44,6 +43,7 @@ import {
 } from './config.js'
 import { formatParcelReference } from '../../../shared/format-parcel.js'
 import { boundsToLngLatPairs } from './bounds.js'
+import { getClusterRadius, getMapScale } from './map-scale.js'
 
 /**
  * @import { MapGeoJSONFeature } from 'maplibre-gl'
@@ -343,19 +343,22 @@ export function fitToParcels(ml, bbox, { animate = false, maxZoom, minZoom } = {
   if (!ml || !bbox) {
     return
   }
+  const scale = getMapScale(ml)
+  const padding = FIT_BOUNDS_PADDING / scale
   if (maxZoom === undefined) {
     maxZoom = singleGroupMaps.has(ml) ? CLUSTER_EXPAND_MAX_ZOOM : LABEL_CLUSTER_MAX_ZOOM
-    minZoom = singleGroupMaps.has(ml) ? PARCEL_DETAIL_ZOOM : minZoom
+    // An enlarged map may be too small for the whole group at parcel detail.
+    minZoom = singleGroupMaps.has(ml) && scale === 1 ? PARCEL_DETAIL_ZOOM : minZoom
   }
   if (minZoom !== undefined) {
-    const camera = ml.cameraForBounds(boundsToLngLatPairs(bbox), { padding: FIT_BOUNDS_PADDING, maxZoom })
+    const camera = ml.cameraForBounds(boundsToLngLatPairs(bbox), { padding, maxZoom })
     if (camera) {
       ml.easeTo({ ...camera, zoom: Math.max(minZoom, camera.zoom ?? minZoom), animate })
       return
     }
   }
   ml.fitBounds(boundsToLngLatPairs(bbox), {
-    padding: FIT_BOUNDS_PADDING,
+    padding,
     animate,
     maxZoom
   })
@@ -399,7 +402,7 @@ export function addParcelLayers(ml, colorExpr) {
     type: 'geojson',
     data: EMPTY_FEATURE_COLLECTION,
     cluster: true,
-    clusterRadius: LABEL_CLUSTER_RADIUS_PX,
+    clusterRadius: getClusterRadius(ml),
     clusterMaxZoom: LABEL_CLUSTER_MAX_ZOOM
   })
   const layers = buildParcelLayers(colorExpr)

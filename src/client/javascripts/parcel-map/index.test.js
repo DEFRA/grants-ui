@@ -41,7 +41,7 @@ import {
   SELECTION_SOURCE_MAP,
   SELECTION_SOURCE_SEARCH
 } from './config.js'
-import { makeMlMap } from './test-helpers.js'
+import { makeMlMap, setMapScale } from './test-helpers.js'
 
 const PARCELS_RESPONSE = {
   features: [
@@ -383,36 +383,60 @@ describe('parcel-map web component', () => {
       return { form, el, continueButton }
     }
 
-    /** @returns {boolean} whether the click's default action (submitting) was cancelled */
-    const clickIsCancelled = (target) =>
-      !target.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }))
-
-    it('stops a vendor button without a type, such as a map style choice, from submitting the form', async () => {
+    it('stops a vendor button without a type, such as a map style choice, from being a submit button', async () => {
       const { el } = await mountInForm()
       const styleButton = document.createElement('button')
-      styleButton.innerHTML = '<span>Dark</span>'
       el.querySelector('.parcel-map__canvas').appendChild(styleButton)
 
-      expect(clickIsCancelled(styleButton.querySelector('span'))).toBe(true)
+      await vi.waitFor(() => expect(styleButton.type).toBe('button'))
     })
 
-    it('leaves plain buttons in the map and the form’s own Continue button alone', async () => {
-      const { el, continueButton } = await mountInForm()
-      const plainButton = document.createElement('button')
-      plainButton.type = 'button'
-      el.querySelector('.parcel-map__canvas').appendChild(plainButton)
+    it('leaves the page’s own Continue button as the one Enter activates', async () => {
+      const { form, el, continueButton } = await mountInForm()
+      const crossHair = document.createElement('button')
+      el.querySelector('.parcel-map__canvas').appendChild(crossHair)
 
-      expect(clickIsCancelled(plainButton)).toBe(false)
-      expect(clickIsCancelled(continueButton)).toBe(false)
+      await vi.waitFor(() => expect(form.querySelector('button:not([type="button"])')).toBe(continueButton))
+      expect(continueButton.type).toBe('submit')
     })
 
-    it('stops guarding once the map is removed', async () => {
+    it('leaves the map search form’s own submit button working', async () => {
       const { el } = await mountInForm()
-      const styleButton = document.createElement('button')
-      el.appendChild(styleButton)
-      el.remove()
+      const searchForm = document.createElement('form')
+      const searchButton = document.createElement('button')
+      searchButton.setAttribute('type', 'submit')
+      const marker = document.createElement('button')
+      searchForm.append(searchButton)
+      el.querySelector('.parcel-map__canvas').append(searchForm, marker)
+      const onSubmit = vi.fn((event) => event.preventDefault())
+      searchForm.addEventListener('submit', onSubmit)
+      await vi.waitFor(() => expect(marker.type).toBe('button'))
 
-      expect(clickIsCancelled(styleButton)).toBe(false)
+      searchButton.click()
+
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops watching once the map is removed', async () => {
+      const { el } = await mountInForm()
+      el.remove()
+      const button = document.createElement('button')
+      el.appendChild(button)
+      await Promise.resolve()
+
+      expect(button.type).toBe('submit')
+    })
+  })
+
+  describe('map size changes', () => {
+    it('regroups the parcel badges', async () => {
+      const labelSource = { setData: vi.fn(), setClusterOptions: vi.fn().mockResolvedValue(undefined) }
+      ml.getSource.mockImplementation((id) => (id === 'parcels-labels' ? labelSource : null))
+      await mountReady()
+
+      lastMapInstance()._emit('map:sizechange')
+
+      expect(labelSource.setClusterOptions).toHaveBeenCalledWith({ cluster: true, clusterRadius: 85 })
     })
   })
 
@@ -504,7 +528,7 @@ describe('parcel-map web component', () => {
     ])('sets the initial controls and helper text for %s', async (_device, touch, width, expanded, message) => {
       vi.stubGlobal(
         'matchMedia',
-        vi.fn(() => ({ matches: touch }))
+        vi.fn(() => ({ matches: touch, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
       )
       vi.stubGlobal('innerWidth', width)
       vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32')
@@ -1064,6 +1088,21 @@ describe('parcel-map web component', () => {
         { padding: { right: 40, bottom: 40, ...expectedPadding }, maxZoom: 18 }
       )
       expect(ml.easeTo).toHaveBeenCalledWith(camera)
+    })
+
+    it('measures an enlarged map as it appears on the page', async () => {
+      const el = await mountReady()
+      const card = document.createElement('section')
+      setMapScale(ml, 2)
+      card.getBoundingClientRect = () => ({ right: 280, bottom: 200, width: 280 })
+      global.fetch = fetchOk({ bbox })
+
+      await el.focusParcel(id, card, new AbortController().signal)
+
+      expect(ml.cameraForBounds).toHaveBeenCalledWith(expect.any(Array), {
+        padding: { left: 160, right: 20, top: 20, bottom: 20 },
+        maxZoom: 18
+      })
     })
 
     it.each(['cancelled', 'disconnected', 'missing bounds', 'hidden map', 'hidden card', 'no camera'])(
