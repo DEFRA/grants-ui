@@ -48,13 +48,13 @@ describe('parcel view before the page modules load', () => {
   }
 
   it.each([undefined, 'map', 'invalid'])(
-    'uses the wide map layout immediately with preference %s and deferred modules still unloaded',
+    'uses the map layout immediately with preference %s and deferred modules still unloaded',
     (preference) => {
       const dom = openPage({ preference })
       const { document, getComputedStyle } = dom.window
       expect(document.querySelector('.govuk-skip-link + script[nonce="test-nonce"]')).not.toBeNull()
       expect(document.body.classList.contains('map-select-parcel--map')).toBe(true)
-      expect(getComputedStyle(document.querySelector('.govuk-width-container')).maxWidth).toBe('1400px')
+      expect(document.getElementById('parcel-map').closest('.govuk-grid-column-two-thirds-from-desktop')).not.toBeNull()
       expect(getComputedStyle(document.getElementById('land-parcels')).display).toBe('none')
       expect(getComputedStyle(document.getElementById('parcel-map-view')).display).toBe('block')
       expect(getComputedStyle(document.getElementById('parcel-map-view')).minHeight).toBe(MAP_DEFAULT_HEIGHT)
@@ -194,6 +194,16 @@ describe('map-select-parcel.html', () => {
     const $ = renderPage({ formAction: '/test-grant/select-land-parcel?origin=confirm-land-and-actions' })
     expect($('#parcel-view-toggle').attr('href')).toBe('/test-grant/select-land-parcel?origin=confirm-land-and-actions')
     expect($('#parcel-view-toggle').is('a')).toBe(true)
+  })
+
+  it('lays the map out in a compact two-thirds column beside a one-third totals column', () => {
+    const $ = renderPage()
+    expect(
+      $('#parcel-map').closest('.parcel-selection-main').hasClass('govuk-grid-column-two-thirds-from-desktop')
+    ).toBe(true)
+    expect(
+      $('#parcel-map-totals').closest('.parcel-selection-sidebar').hasClass('govuk-grid-column-one-third-from-desktop')
+    ).toBe(true)
   })
 
   it('constrains the parcel guidance inset to the same responsive grid column as the radio list', () => {

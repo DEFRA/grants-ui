@@ -6,7 +6,6 @@ import {
   buildParcelLayers,
   buildParcelLabelLayer,
   buildParcelLabelClusterLayers,
-  getMapStyle,
   withParcelMapProvider,
   nearestFeatureToPoint,
   getScreenBounds,
@@ -125,13 +124,6 @@ describe('buildParcelLabelClusterLayers', () => {
     const { circle, count } = buildParcelLabelClusterLayers()
     expect(circle.source).toBe('parcels-labels')
     expect(count.source).toBe('parcels-labels')
-  })
-})
-
-describe('getMapStyle', () => {
-  it('returns the OS Maps style', () => {
-    const style = getMapStyle()
-    expect(style.url).toBe('/api/map/os-basemap')
   })
 })
 

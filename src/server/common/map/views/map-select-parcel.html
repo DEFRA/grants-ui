@@ -41,7 +41,7 @@
     <div class="govuk-grid-row">
       <div class="{{ gridColumnClass(page, 'full') }}">
         <div class="govuk-grid-row">
-          <div class="govuk-grid-column-three-quarters-from-desktop parcel-selection-main">
+          <div class="govuk-grid-column-two-thirds-from-desktop parcel-selection-main">
             {% if errors %}
               {{
                 govukErrorSummary({
@@ -74,7 +74,7 @@
           <input type="hidden" name="crumb" value="{{ crumb }}" />
 
           <div class="govuk-grid-row">
-            <div class="govuk-grid-column-three-quarters-from-desktop parcel-selection-main">
+            <div class="govuk-grid-column-two-thirds-from-desktop parcel-selection-main">
               <p class="govuk-body" id="parcel-view-toggle-container" hidden>
                 <a class="govuk-link govuk-link--no-visited-state" href="{{ formAction }}" id="parcel-view-toggle"
                   >View parcels as a list</a
@@ -183,7 +183,7 @@
               </div>
             </div>
 
-            <div class="govuk-grid-column-one-quarter-from-desktop parcel-selection-sidebar">
+            <div class="govuk-grid-column-one-third-from-desktop parcel-selection-sidebar">
               <table class="govuk-table" id="parcel-map-totals">
                 <caption class="govuk-table__caption">
                   {{ accountBar.organisationName }}
@@ -228,7 +228,7 @@
             <div class="govuk-grid-row" id="parcel-map-details-view" hidden>
               <div
                 id="selected-parcel-details"
-                class="govuk-grid-column-three-quarters-from-desktop"
+                class="govuk-grid-column-two-thirds-from-desktop"
                 tabindex="-1"
                 hidden
               >
@@ -285,7 +285,7 @@
             </div>
           {% endif %}
           <div class="govuk-grid-row">
-            <div class="govuk-grid-column-three-quarters-from-desktop">
+            <div class="govuk-grid-column-two-thirds-from-desktop">
               {{
                 govukButton({
                 text: "Continue",

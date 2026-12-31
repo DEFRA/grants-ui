@@ -1,3 +1,4 @@
 @use 'pkg:@defra/interactive-map/css';
 @use 'pkg:@defra/interactive-map/plugins/search/css' as search-css;
+@use 'pkg:@defra/interactive-map/plugins/map-styles/css' as map-styles-css;
 @use 'components/parcel-map';

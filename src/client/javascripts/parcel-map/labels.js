@@ -57,6 +57,14 @@ export function attachParcelLabels({ ml, cleanups, store }) {
   cleanups.push(() => ml.off('idle', recompute))
 
   attachClusters(ml, cleanups)
+
+  return {
+    // A basemap style change re-creates the label source empty; refill it.
+    restore: () => {
+      labelsAdded = false
+      recompute()
+    }
+  }
 }
 
 /**

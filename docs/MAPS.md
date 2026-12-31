@@ -76,6 +76,7 @@ http://localhost:3000/example-grant-with-map/start, then continue to `/select-la
 
 - The OS basemap draws (roads, field boundaries), not a blank grey pane.
 - Parcel polygons render on top in the GOV.UK palette, each labelled with its `SHEET-PARCEL` ID.
+- **Styles** and **Key** buttons sit in the top-right of the map. Picking another basemap in Styles keeps the parcels and their highlights.
 - Clicking a parcel selects it, highlights it, and shows a tooltip with the parcel's total area.
 - <kbd>Tab</kbd> into the map opens the keyboard listbox of parcels; <kbd>Enter</kbd> selects at the crosshair.
 - **Continue** is clickable regardless of selection; submitting with nothing selected re-renders the page with an inline error (see `MapSelectPageController` below). On a successful submission the next page receives `?parcelId=`.
@@ -329,7 +330,16 @@ The `@defra/interactive-map` CSS must also be loaded. It is copied by webpack's 
 
 ### Basemap provider
 
-The basemap is Ordnance Survey's raster basemap, served through the server-side proxy described below. `getMapStyle` in `helpers.js` resolves its style/attribution. It is authoritative UK survey data, including the farmland/parcel boundary detail the journey depends on.
+The basemap is Ordnance Survey's raster basemap, served through the server-side proxy described below. It is authoritative UK survey data, including the farmland/parcel boundary detail the journey depends on.
+
+### Map controls: Styles and Key
+
+Two labelled buttons sit in the top-right of the map:
+
+- **Styles** opens the `@defra/interactive-map` **map-styles plugin** (`map-styles.js`). It offers the **Outdoor**, **Dark** and **Black/White** basemaps and the **Small**, **Medium** and **Large** map sizes. On a narrow map, which includes the two-thirds page column, it opens as a drawer along the bottom of the map. The vendor saves the user's choice in localStorage, keyed by the map container's stable id (`parcel-map-canvas`). All three styles come from the same OS Outdoor raster tiles; see [`GET /api/map/os-basemap`](#get-apimapos-basemap). The thumbnails in `src/client/assets/images/map-styles` are the vendor's OS Outdoor raster thumbnail with each style's raster paint applied.
+- **Key** opens a legend panel (`map-key.js`) drawn from the same `PARCEL_STYLE_*` definitions in `config.js` that `selection.js` paints the parcels with, so changing one updates both the map and its key. On a multi-select map it lists Available, Selected, Added to application and Group of land parcels. On a single-select map, where each parcel has its own colour, it lists only the selection outline and groups.
+
+Switching style replaces the whole MapLibre style, which removes the parcel sources and layers. The component re-adds them on `map:stylechange`, then refills the labels and re-applies the current selection paint. The interact plugin restores its own selection outline.
 
 ---
 
@@ -364,7 +374,7 @@ Proxies MapLibre vector tile requests to the land-grants API. Fetches the curren
 
 ### `GET /api/map/os-basemap`
 
-Serves a locally built MapLibre style for the OS Maps **raster** basemap. No upstream call is involved. The style contains one raster source pointing at the `/api/map/os-tiles` proxy (layer fixed server-side by `OS_MAPS_LAYER`, zooms 7–20) and one raster layer. No `glyphs` URL is set: parcel-label text is generated locally in the browser by MapLibre (TinySDF), so no font files are hosted or fetched. Absolute URLs are built from the configured `APP_BASE_URL` (falling back to the request origin for bare local dev). Served with `Cache-Control: private, max-age=3600`.
+Serves a locally built MapLibre style for the OS Maps **raster** basemap. No upstream call is involved. The style contains one raster source pointing at the `/api/map/os-tiles` proxy (layer fixed server-side by `OS_MAPS_LAYER`, zooms 7–20) and one raster layer. An optional `style` query (`outdoor`, the default, `dark` or `black-white`; anything else is a `400`) selects the Styles panel's basemap. The OpenData plan has no dark or greyscale raster layer, so `dark` and `black-white` recolour the same Outdoor tiles with raster paint properties: greyscale with the brightness range reversed, and greyscale only. Every style therefore shares one tile proxy and cache. No `glyphs` URL is set: parcel-label text is generated locally in the browser by MapLibre (TinySDF), so no font files are hosted or fetched. Absolute URLs are built from the configured `APP_BASE_URL` (falling back to the request origin for bare local dev). Served with `Cache-Control: private, max-age=3600`.
 
 ### `GET /api/map/os-tiles/{z}/{x}/{y}`
 

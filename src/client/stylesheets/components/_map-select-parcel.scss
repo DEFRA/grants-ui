@@ -12,9 +12,8 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
     2
   );
 
-.map-select-parcel--map .govuk-width-container {
-  @include govuk-width-container(1400px);
-}
+$parcel-map-controls-height: 66px;
+$parcel-map-card-beside-controls: 980px;
 
 .map-select-parcel {
   [hidden] {
@@ -64,18 +63,6 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
   .parcel-list-tag {
     max-width: none;
   }
-
-  &:not(.map-select-parcel--map) {
-    @include govuk-media-query($from: desktop) {
-      .parcel-selection-main {
-        width: 66.6667%;
-      }
-
-      .parcel-selection-sidebar {
-        width: 33.3333%;
-      }
-    }
-  }
 }
 
 .parcel-selection-summary__heading,
@@ -102,7 +89,7 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
 .parcel-map-choice {
   position: absolute;
   z-index: 3;
-  inset-block-start: govuk-spacing(2);
+  inset-block-start: $parcel-map-controls-height;
   inset-inline-start: govuk-spacing(2);
   box-sizing: border-box;
   width: 220px;
@@ -112,10 +99,13 @@ $parcel-list-details-margin-left: math.div($parcel-list-touch-target-size, 2) - 
   box-shadow: 0 1px 4px rgb(govuk-colour('black'), 0.3);
 
   @include govuk-media-query($from: desktop) {
-    inset-block-start: govuk-spacing(3);
     inset-inline-start: govuk-spacing(3);
     width: 45%;
     padding: govuk-spacing(3);
+  }
+
+  @include govuk-media-query($from: $parcel-map-card-beside-controls) {
+    inset-block-start: govuk-spacing(3);
   }
 }
 

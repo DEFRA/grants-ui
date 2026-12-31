@@ -16,7 +16,7 @@ vi.mock('~/src/server/common/helpers/logging/log.js', () => ({
 import { config } from '~/src/config/config.js'
 import { mapPlugin } from './map.plugin.js'
 import { ROUTES } from './map-routes.js'
-import { osTileParams, parcelTileParams } from './tile-params.js'
+import { osBasemapQuery, osTileParams, parcelTileParams } from './tile-params.js'
 import { parcelsQuery, parcelSearchQuery, parcelBboxParams } from './parcels-query.js'
 import { LogCodes } from '~/src/server/common/helpers/logging/log.js'
 
@@ -64,7 +64,7 @@ describe('mapPlugin route registration', () => {
     expect(byPath[ROUTES.parcels].options.validate).toBe(parcelsQuery)
     expect(byPath[ROUTES.parcelSearch].options.validate).toBe(parcelSearchQuery)
     expect(byPath[ROUTES.parcelBbox].options.validate).toBe(parcelBboxParams)
-    expect(byPath[ROUTES.osBasemap].options.validate).toBeUndefined()
+    expect(byPath[ROUTES.osBasemap].options.validate).toBe(osBasemapQuery)
   })
 
   it('logs a startup error when the OS Maps API key is not set', () => {

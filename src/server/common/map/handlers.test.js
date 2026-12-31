@@ -75,12 +75,13 @@ function makeRequest(params = {}, query = {}) {
   }
 }
 
-function makeOsRequest(params = {}) {
+function makeOsRequest(params = {}, query = {}) {
   return {
     auth: { credentials: { sbi: '123456789' } },
     server: { info: { protocol: 'http' } },
     info: { host: 'localhost:3000' },
-    params
+    params,
+    query
   }
 }
 
@@ -482,6 +483,20 @@ describe('osBasemapHandler', () => {
     expect(style.layers).toEqual([{ id: 'os-basemap', type: 'raster', source: 'os-raster' }])
     expect(style.sources['os-raster'].attribution).toContain('Crown copyright')
     expect(style.sources['os-raster'].attribution).toContain(String(new Date().getFullYear()))
+  })
+
+  it.each([
+    ['outdoor', undefined],
+    ['dark', { 'raster-saturation': -1, 'raster-brightness-min': 0.9, 'raster-brightness-max': 0.1 }],
+    ['black-white', { 'raster-saturation': -1 }]
+  ])('recolours the same OS tiles for the %s style', (styleId, paint) => {
+    const h = makeH()
+
+    osBasemapHandler(makeOsRequest({}, { style: styleId }), h)
+
+    const [style] = h.response.mock.calls[0]
+    expect(style.sources['os-raster'].tiles).toEqual(['http://localhost:3000/api/map/os-tiles/{z}/{x}/{y}'])
+    expect(style.layers).toEqual([{ id: 'os-basemap', type: 'raster', source: 'os-raster', ...(paint && { paint }) }])
   })
 
   it('prefers the configured baseUrl over the request origin', () => {

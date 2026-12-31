@@ -6,7 +6,6 @@ import {
   CLASS_TOOLTIP_TITLE,
   FILL_OPACITY_DEFAULT,
   FIT_BOUNDS_PADDING,
-  getMapStyleAttribution,
   LABEL_CLUSTER_COLOR,
   LABEL_CLUSTER_MAX_ZOOM,
   LABEL_CLUSTER_RADIUS,
@@ -28,7 +27,6 @@ import {
   LAYER_LINE_WIDTH,
   LAYER_TEXT_HALO_WIDTH,
   LAYER_TEXT_SIZE,
-  MAP_STYLE_URL,
   MSG_LOADING,
   MSG_UNKNOWN_AREA,
   MSG_UNKNOWN_PARCEL,
@@ -179,15 +177,6 @@ export function buildParcelLabelClusterLayers() {
       }
     })
   }
-}
-
-/**
- * Resolves the MapLibre style URL/attribution for the OS Maps basemap, which is
- * served through the server-side proxy.
- * @returns {{ url: string, attribution: string }}
- */
-export function getMapStyle() {
-  return { url: MAP_STYLE_URL, attribution: getMapStyleAttribution() }
 }
 
 /**
@@ -381,7 +370,17 @@ export function fitToParcels(ml, bbox, { animate = false, maxZoom, minZoom } = {
  */
 export function addParcelsToMap(ml, { bbox }, colorExpr) {
   fitToParcels(ml, bbox)
+  addParcelLayers(ml, colorExpr)
+}
 
+/**
+ * Adds the parcel sources and layers unless they are already on the map.
+ * Switching the basemap style replaces the whole MapLibre style, taking these
+ * with it, so this also runs after every style change.
+ * @param {import('maplibre-gl').Map} ml
+ * @param {string | unknown[]} colorExpr  Solid colour or MapLibre expression
+ */
+export function addParcelLayers(ml, colorExpr) {
   if (ml.getSource(SOURCE_ID_PARCELS)) {
     return
   }

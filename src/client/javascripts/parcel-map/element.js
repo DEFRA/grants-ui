@@ -1,4 +1,11 @@
-import { buildSkeleton, buildOverlay, buildColorExpr, addParcelsToMap, fitToParcels } from './helpers.js'
+import {
+  buildSkeleton,
+  buildOverlay,
+  buildColorExpr,
+  addParcelsToMap,
+  addParcelLayers,
+  fitToParcels
+} from './helpers.js'
 import { fetchParcelData } from './loader.js'
 import { initMap } from './init.js'
 import { attachTooltip } from './tooltip.js'
@@ -9,7 +16,7 @@ import { boundsToLngLatPairs } from './bounds.js'
 import { attachParcelSearch, fetchParcelBbox } from './search.js'
 import { createParcelStore } from './store.js'
 import {
-  COLOR_GOV_UK_BLUE,
+  PARCEL_STYLE_AVAILABLE,
   FIT_BOUNDS_PADDING,
   PARCEL_DETAIL_ZOOM,
   SEARCH_FIT_MAX_ZOOM,
@@ -24,6 +31,7 @@ import {
   MSG_ERROR_UNAVAILABLE,
   EVENT_READY,
   EVENT_ERROR,
+  EVENT_MAP_STYLE_CHANGE,
   SELECTION_SOURCE_MAP,
   ERROR_REASON_UNAVAILABLE,
   ERROR_REASON_NO_PARCELS,
@@ -94,9 +102,21 @@ export class ParcelMap extends HTMLElement {
 
   static observedAttributes = [DEFER_LOADING_ATTRIBUTE]
 
+  // The map sits inside the page's form, and some vendor buttons (the Styles
+  // panel's style and size choices, the touch crosshair) have no type, so the
+  // browser treats them as submit buttons. No control inside the map should
+  // ever submit the page.
+  #preventMapButtonSubmit = (/** @type {MouseEvent} */ event) => {
+    const button = event.target instanceof globalThis.Element ? event.target.closest('button') : null
+    if (button?.type === 'submit' && button.form && this.contains(button)) {
+      event.preventDefault()
+    }
+  }
+
   connectedCallback() {
     this.#state = STATE_IDLE
     this.#lastEvent = null
+    this.addEventListener('click', this.#preventMapButtonSubmit)
     if (!this.hasAttribute(DEFER_LOADING_ATTRIBUTE)) {
       this.#init().catch(() => this.#fail(ERROR_REASON_UNAVAILABLE))
     }
@@ -110,6 +130,7 @@ export class ParcelMap extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.removeEventListener('click', this.#preventMapButtonSubmit)
     this.#teardown()
   }
 
@@ -177,7 +198,7 @@ export class ParcelMap extends HTMLElement {
     } else {
       Object.assign(this.#store, data)
       this.#ml = ml
-      const parcelColours = multiSelect ? COLOR_GOV_UK_BLUE : buildColorExpr(data.parcelIds)
+      const parcelColours = multiSelect ? PARCEL_STYLE_AVAILABLE.fill : buildColorExpr(data.parcelIds)
       addParcelsToMap(ml, data, parcelColours)
       /** @type {MapContext} */
       const context = {
@@ -190,11 +211,16 @@ export class ParcelMap extends HTMLElement {
         cleanups: this.#mlCleanup,
         multiSelect
       }
-      attachParcelLabels(context)
+      const labels = attachParcelLabels(context)
       const tooltip = attachTooltip(context)
       attachResetButton(context)
       this.#selectionRelay = attachSelectionRelay({ ...context, tooltip })
       attachParcelSearch(context)
+      this.#restoreParcelsOnStyleChange(() => {
+        addParcelLayers(ml, parcelColours)
+        labels.restore()
+        this.#selectionRelay?.reapply()
+      })
       this.#interactPlugin?.enable()
 
       this.#state = STATE_READY
@@ -203,6 +229,18 @@ export class ParcelMap extends HTMLElement {
 
       this.#dispatchTerminal(EVENT_READY, { parcelIds: data.parcelIds, metaIndex: data.metaIndex })
     }
+  }
+
+  /**
+   * Picking a basemap in the Styles panel replaces the whole MapLibre style,
+   * removing the parcel sources and layers; `restore` puts them back. The
+   * interact plugin re-applies its own selection outline after the change.
+   * @param {() => void} restore
+   */
+  #restoreParcelsOnStyleChange(restore) {
+    const mapInstance = this.#mapInstance
+    mapInstance?.on(EVENT_MAP_STYLE_CHANGE, restore)
+    this.#mlCleanup.push(() => mapInstance?.off?.(EVENT_MAP_STYLE_CHANGE, restore))
   }
 
   /**
