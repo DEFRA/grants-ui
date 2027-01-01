@@ -1,0 +1,132 @@
+{
+  "code": "example-grant-with-doc-upload",
+  "metadata": {
+    "description": "Example grant with document upload",
+    "startDate": {
+      "$date": "2026-09-28T00:00:00.000Z"
+    }
+  },
+  "actions": [],
+  "phases": [
+    {
+      "code": "PRE_AWARD",
+      "name": "Pre-award",
+      "description": "Pre-award phase",
+      "questions": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ExampleGrantWithDocUploadApplicationPayload",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["supportingDocuments"],
+        "properties": {
+          "referenceNumber": {
+            "type": "string"
+          },
+          "detailsConfirmed": {
+            "type": "boolean"
+          },
+          "detailsConfirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "applicant": {
+            "type": "object",
+            "description": "Business and customer details sourced from the DAL via the check-details controller"
+          },
+          "supportingDocuments": {
+            "type": "array",
+            "minItems": 1,
+            "description": "References to documents held by the SFD object processor, retrievable by fileId",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["fileId", "filename", "documentType", "submissionId", "uosr"],
+              "properties": {
+                "fileId": {
+                  "type": "string"
+                },
+                "filename": {
+                  "type": "string"
+                },
+                "contentType": {
+                  "type": "string"
+                },
+                "contentLength": {
+                  "type": "number"
+                },
+                "documentType": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "submissionId": {
+                  "type": "string"
+                },
+                "uosr": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "stages": [
+        {
+          "code": "REVIEW_APPLICATION",
+          "name": "Review Application",
+          "description": "Review the application and its supporting documents",
+          "statuses": [
+            {
+              "code": "APPLICATION_RECEIVED",
+              "validFrom": []
+            },
+            {
+              "code": "IN_REVIEW",
+              "validFrom": [
+                {
+                  "code": "APPLICATION_RECEIVED",
+                  "processes": []
+                }
+              ]
+            },
+            {
+              "code": "APPLICATION_WITHDRAWN",
+              "validFrom": [
+                {
+                  "code": "IN_REVIEW",
+                  "processes": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "externalStatusMap": {
+    "phases": [
+      {
+        "code": "PRE_AWARD",
+        "stages": [
+          {
+            "code": "REVIEW_APPLICATION",
+            "statuses": [
+              {
+                "code": "IN_REVIEW",
+                "source": "CW",
+                "mappedTo": "PRE_AWARD:REVIEW_APPLICATION:IN_REVIEW"
+              },
+              {
+                "code": "APPLICATION_REJECTED",
+                "source": "CW",
+                "mappedTo": "PRE_AWARD:REVIEW_APPLICATION:APPLICATION_REJECTED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "amendablePositions": []
+}

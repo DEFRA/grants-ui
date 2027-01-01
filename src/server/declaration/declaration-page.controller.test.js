@@ -709,6 +709,41 @@ describe('DeclarationPageController', () => {
       )
     })
 
+    test('should send SFD document references instead of raw upload state', () => {
+      const document = {
+        fileId: '9fcaabe5-77ec-44db-8356-3a6e8dc51b13',
+        filename: 'invoice.pdf',
+        contentType: 'application/pdf',
+        contentLength: 100,
+        uploadId: 'u1',
+        documentType: 'GS_Water_Management_Claim_Evidence',
+        description: 'Invoice',
+        submissionId: 'REF123',
+        uosr: '106284736_REF123'
+      }
+
+      controller.buildApplicationData(mockRequest, {
+        ...mockContext,
+        relevantState: { field1: 'value1', invoices: [{ uploadId: 'u1', status: { uploadStatus: 'ready' } }] },
+        state: { ...mockContext.state, sfdDocuments: { '/upload-invoices': { documents: [document] } } }
+      })
+
+      const [, submissionState] = transformStateObjectToGasApplication.mock.calls.at(-1)
+      expect(submissionState).not.toHaveProperty('invoices')
+      expect(submissionState.supportingDocuments).toEqual([
+        {
+          fileId: document.fileId,
+          filename: 'invoice.pdf',
+          contentType: 'application/pdf',
+          contentLength: 100,
+          documentType: 'GS_Water_Management_Claim_Evidence',
+          description: 'Invoice',
+          submissionId: 'REF123',
+          uosr: '106284736_REF123'
+        }
+      ])
+    })
+
     test('uses woodland transformer when grant code is woodland', () => {
       const woodlandRequest = mockHapiRequest({
         ...mockRequest,

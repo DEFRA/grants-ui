@@ -18,6 +18,7 @@ export const viewPaths = (() => {
     path.join(serverDir, 'check-responses/views'),
     path.join(serverDir, 'claims/views'),
     path.join(serverDir, 'details-page/views'),
+    path.join(serverDir, 'documents/views'),
     path.join(serverDir, 'common/components'),
     ...templatePaths,
     path.join(serverDir, 'common/templates'),

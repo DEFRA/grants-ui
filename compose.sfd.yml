@@ -1,0 +1,90 @@
+# SFD document upload proof of concept. See docs/SFD-DOCUMENT-UPLOAD-POC.md.
+#
+# Runs the Single Front Door fcp-sfd-object-processor and CDP Uploader (with its mock virus
+# scanner) alongside the local stack, reusing its MongoDB replica set, Redis and Floci:
+#
+#   docker compose -f compose.infra.yml -f compose.grants-ui.yml -f compose.sfd.yml up -d
+#
+# The object processor runs with auth disabled locally; in CDP environments Grants UI sends a
+# Cognito client-credentials token (SFD_OBJECT_PROCESSOR_AUTH_ENABLED=true).
+services:
+  grants-ui:
+    depends_on:
+      sfd-object-processor:
+        condition: service_started
+    environment:
+      SFD_OBJECT_PROCESSOR_URL: http://sfd-object-processor:3004
+      SFD_OBJECT_PROCESSOR_AUTH_ENABLED: 'false'
+      # Local stand-in for CDP's /upload-and-scan routing on the service domain
+      SFD_UPLOAD_PROXY_ENABLED: 'true'
+      SFD_UPLOAD_PROXY_UPLOADER_URL: http://sfd-cdp-uploader:7337
+
+  floci:
+    volumes:
+      - ./compose/floci/sfd/20-sfd.sh:/etc/floci/init/start.d/20-sfd.sh:ro
+
+  sfd-cdp-uploader:
+    image: defradigital/cdp-uploader:${CDP_UPLOADER_VERSION:-latest}
+    depends_on:
+      floci:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - 'compose/aws.env'
+    environment:
+      PORT: 7337
+      NODE_ENV: development
+      REDIS_HOST: redis
+      USE_SINGLE_INSTANCE_CACHE: 'true'
+      MOCK_VIRUS_SCAN_ENABLED: 'true'
+      # Files whose name contains "virus" are rejected by the mock scanner
+      MOCK_VIRUS_RESULT_DELAY: 3
+      SQS_ENDPOINT: http://floci:4566
+      S3_ENDPOINT: http://floci:4566
+      CONSUMER_BUCKETS: fcp-sfd-object-processor-bucket
+    ports:
+      - '7337:7337'
+    networks:
+      - grants-ui-net
+
+  sfd-object-processor:
+    image: defradigital/fcp-sfd-object-processor:${SFD_OBJECT_PROCESSOR_VERSION:-latest}
+    depends_on:
+      floci:
+        condition: service_healthy
+      mongo-ready:
+        condition: service_completed_successfully
+      sfd-cdp-uploader:
+        condition: service_started
+    environment:
+      NODE_ENV: development
+      ENVIRONMENT: local
+      PORT: 3004
+      CDP_UPLOADER_URL: http://sfd-cdp-uploader:7337
+      CDP_UPLOADER_S3_BUCKET: fcp-sfd-object-processor-bucket
+      CDP_UPLOADER_S3_PATH: scanned
+      CDP_UPLOADER_CALLBACK_URL: http://sfd-object-processor:3004/api/v1/callback
+      CDP_UPLOADER_MAX_FILE_SIZE: ${CDP_UPLOADER_MAX_FILE_SIZE:-10485760}
+      CDP_UPLOADER_MIME_TYPES: image/png,image/jpeg,image/gif,image/tiff,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-word.document.macroEnabled.12,application/x-cfb,application/vnd.oasis.opendocument.text,text/plain,image/jfif
+      CDP_UPLOADER_DOCUMENT_TYPES: CS_Application_Evidence,CS_Agreement_Evidence,GS_SIG_App_Evidence,GS_Water_Management_Claim,GS_Water_Management_Claim_Evidence,GS_Water_Management_Amendment
+      PUBLIC_API_BASE_URL: http://localhost:3004
+      MONGO_URI: mongodb://mongodb:27017/?replicaSet=mongoRepl
+      MONGO_DATABASE: fcp-sfd-object-processor
+      MONGO_READ_PREFERENCE: primary
+      AWS_REGION: eu-west-2
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_S3_FORCE_PATH_STYLE: 'true'
+      # Only used to sign pre-signed download URLs, so it must be reachable from the browser
+      S3_ENDPOINT: http://localhost:4566
+      SNS_ENDPOINT: http://floci:4566
+      DOCUMENT_UPLOAD_EVENTS_TOPIC_ARN: arn:aws:sns:eu-west-2:000000000000:fcp_sfd_object_processor_events
+      AUDIT_TOPIC_ARN: arn:aws:sns:eu-west-2:000000000000:fcp_audit_fcp_sfd_object_processor
+      AUTH_ENTRA_ENABLED: 'false'
+      AUTH_COGNITO_ENABLED: 'false'
+      ENABLE_METRICS: 'false'
+    ports:
+      - '3004:3004'
+    networks:
+      - grants-ui-net

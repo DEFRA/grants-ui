@@ -8,6 +8,7 @@ import defraId from './defra-id.js'
 import landGrants from './land-grants.js'
 import agreements from './agreements.js'
 import externalLinks from './external-links.js'
+import sfdDocuments from './sfd-documents.js'
 import { sessionSchema } from './session.js'
 import { redisSchema } from './redis.js'
 import { devToolsSchema } from './dev-tools.js'
@@ -415,7 +416,8 @@ export const config = convict({
     defraId: defraId.getProperties(),
     landGrants: landGrants.getProperties(),
     agreements: agreements.getProperties(),
-    externalLinks: externalLinks.getProperties()
+    externalLinks: externalLinks.getProperties(),
+    sfdDocuments: sfdDocuments.getProperties()
   }
 })
 
